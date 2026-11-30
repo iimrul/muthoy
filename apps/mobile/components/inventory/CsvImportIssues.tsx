@@ -1,10 +1,12 @@
 import { Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
+import { DOSAGE_FORM_LABEL, normalizeDosageForm } from "../../domain/dosageForm";
 import type {
   InventoryCsvIssue,
   InventoryCsvIssueCode,
   InventoryCsvWarning,
+  InventoryCsvWarningCode,
 } from "../../domain/inventoryCsvIssue";
 import { INVENTORY_CSV_COLUMNS } from "../../domain/inventoryCsvTemplate";
 import type { CatalogKey } from "../../i18n/catalog";
@@ -37,8 +39,27 @@ const ISSUE_KEY: Readonly<Record<InventoryCsvIssueCode, CatalogKey>> = {
   bad_barcode: "csvIssueBadBarcode",
   duplicate_row: "csvIssueDuplicateRow",
   ambiguous_medicine: "csvIssueAmbiguous",
+  duplicate_inventory_medicine: "csvIssueDuplicateInventory",
   batch_exists: "csvIssueBatchExists",
 };
+
+const WARNING_KEY: Readonly<Record<InventoryCsvWarningCode, CatalogKey>> = {
+  similar_company: "csvWarnSimilarCompany",
+  barcode_leading_zero: "csvWarnBarcodeZero",
+  unknown_form: "csvWarnUnknownForm",
+  unknown_column: "csvWarnUnknownColumn",
+};
+
+/** "tablet, capsule" (internal keys) as the owner reads them: "ট্যাবলেট, ক্যাপসুল". */
+function formNames(keys: string, t: T): string {
+  return keys
+    .split(", ")
+    .map((key) => {
+      const form = normalizeDosageForm(key);
+      return form ? t(DOSAGE_FORM_LABEL[form]) : key;
+    })
+    .join(", ");
+}
 
 const COLUMN_LABEL = new Map(INVENTORY_CSV_COLUMNS.map((column) => [column.key, column.label]));
 
@@ -55,7 +76,7 @@ function columnName(column: string, t: T): string {
 /** One line: "মেয়াদ: “31/12/2027” — তারিখ YYYY-MM-DD আকারে লিখুন". */
 export function issueLine(issue: InventoryCsvIssue, t: T): string {
   if (issue.code === "ambiguous_medicine") {
-    return fillText(t(ISSUE_KEY[issue.code]), { value: issue.value ?? "" });
+    return fillText(t(ISSUE_KEY[issue.code]), { value: formNames(issue.value ?? "", t) });
   }
   const message = t(ISSUE_KEY[issue.code]);
   if (!issue.column) return message;
@@ -147,13 +168,15 @@ export function CsvWarningList({
         <Feather name="alert-triangle" size={16} color={colors.warning} />
         <Text className="flex-1 font-sans-semibold text-sm text-richBlack">{t("csvWarningsTitle")}</Text>
       </View>
-      {warnings.map((warning) => (
-        <View key={`${warning.rowNumber}-${warning.code}`} className="gap-0.5 rounded-xl bg-white p-3">
+      {warnings.map((warning, index) => (
+        <View key={`${warning.rowNumber ?? "file"}-${warning.code}-${index}`} className="gap-0.5 rounded-xl bg-white p-3">
           <Text className="font-sans-bold text-sm text-richBlack">
-            {`${t("csvRowLabel")} ${formatNumber(warning.rowNumber)} · ${warning.medicineName}`}
+            {warning.rowNumber === null
+              ? t("csvIssueFileLevel")
+              : `${t("csvRowLabel")} ${formatNumber(warning.rowNumber)} · ${warning.medicineName ?? t("csvNoName")}`}
           </Text>
           <Text className="font-sans text-xs text-richBlack">
-            {fillText(t("csvWarnSimilarCompany"), { value: warning.value, existing: warning.existing })}
+            {fillText(t(WARNING_KEY[warning.code]), { value: warning.value, existing: warning.existing ?? "" })}
           </Text>
         </View>
       ))}

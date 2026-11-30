@@ -39,7 +39,11 @@ export async function pickInventoryCsv(): Promise<PickedCsv | null> {
   // An Excel workbook is binary; reading it as text yields garbage columns.
   if (/\.xlsx?$/i.test(file.name)) throw new CsvPickError("not_csv");
   if (file.size > MAX_CSV_BYTES) throw new CsvPickError("too_large");
-  return { name: file.name, text: await file.text() };
+  const text = await file.text();
+  // A content:// file (WhatsApp, Drive) can report its size as 0: the limit
+  // is checked again on what was actually read (review, 2026-11-28).
+  if (text.length > MAX_CSV_BYTES) throw new CsvPickError("too_large");
+  return { name: file.name, text };
 }
 
 export async function shareInventoryCsvTemplate(dialogTitle: string): Promise<void> {

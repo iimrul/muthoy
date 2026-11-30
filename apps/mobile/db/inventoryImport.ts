@@ -112,7 +112,7 @@ function isIsoDate(text: string): boolean {
 function parseRow(
   rowNumber: number,
   cell: CellReader,
-): { row: ParsedImportRow | null; issues: InventoryCsvIssue[] } {
+): { row: ParsedImportRow | null; issues: InventoryCsvIssue[]; warnings: InventoryCsvWarning[] } {
   const issues: InventoryCsvIssue[] = [];
   // Every problem names its column AND quotes what the cell held, so the
   // owner can find it in the sheet without hunting.
@@ -136,9 +136,20 @@ function parseRow(
   const barcode = readImportedBarcode(cell("barcode"));
   if (barcode.isLost) flag("bad_barcode", "barcode", cell("barcode"));
   if (issues.length > 0 || stock === null || purchasePrice === null || salePrice === null || barcode.isLost) {
-    return { row: null, issues };
+    return { row: null, issues, warnings: [] };
+  }
+  const warnings: InventoryCsvWarning[] = [];
+  // A type the app does not know ("N/A", "-", "Medicine") says nothing about
+  // the form: saved without one, and said so (review, 2026-11-28).
+  const typeText = cell("type");
+  const stated = normalizeDosageForm(typeText);
+  const type = stated === "other" ? null : stated;
+  if (stated === "other") warnings.push({ rowNumber, code: "unknown_form", value: typeText });
+  if (barcode.possibleOriginal && barcode.value) {
+    warnings.push({ rowNumber, code: "barcode_leading_zero", value: barcode.value, existing: barcode.possibleOriginal });
   }
   return {
+    warnings,
     row: {
       rowNumber,
       name: cell("name"),
@@ -149,7 +160,7 @@ function parseRow(
       purchasePrice,
       salePrice,
       // Stored as the canonical key the picker writes ("Tab" -> "tablet").
-      type: normalizeDosageForm(cell("type")),
+      type,
       expiryDate,
       lowStockThresholdOverride: threshold,
       barcode: barcode.value,
@@ -179,7 +190,18 @@ function readCsvRows(text: string): string[][] {
   }
 }
 
-function parseInventoryCsv(text: string): { rows: ParsedImportRow[]; issues: InventoryCsvIssue[]; rowCount: number } {
+/** Every header the importer reads; anything else is ignored, and reported. */
+const KNOWN_HEADERS = new Set([
+  ...REQUIRED_HEADERS, "type", "expiry_date", "expiry", "unit", "unit_of_measure",
+  "threshold", "low_stock_threshold", "barcode",
+]);
+
+function parseInventoryCsv(text: string): {
+  rows: ParsedImportRow[];
+  issues: InventoryCsvIssue[];
+  warnings: InventoryCsvWarning[];
+  rowCount: number;
+} {
   const lines = readCsvRows(text);
   // The header is the first non-blank line; every row keeps its sheet number.
   const headerAt = lines.findIndex((cells) => cells.length > 0);
@@ -199,6 +221,12 @@ function parseInventoryCsv(text: string): { rows: ParsedImportRow[]; issues: Inv
 
   const rows: ParsedImportRow[] = [];
   const issues: InventoryCsvIssue[] = [];
+  // "Exp" instead of "expiry_date" used to drop every expiry silently: null
+  // expiries sort last in FEFO and escape the expiry alerts (review, 2026-11-28).
+  const warnings: InventoryCsvWarning[] = header
+    .map((name, index) => ({ name, raw: (lines[headerAt] ?? [])[index]?.trim() ?? "" }))
+    .filter(({ name, raw }) => name !== "" && raw !== "" && !KNOWN_HEADERS.has(name))
+    .map(({ raw }) => ({ rowNumber: null, code: "unknown_column" as const, value: raw }));
   const seen = new Set<string>();
   for (const { cells, rowNumber } of data) {
     // Excel's ="0123" (how a sheet keeps leading zeros) reads as 0123 everywhere.
@@ -217,6 +245,7 @@ function parseInventoryCsv(text: string): { rows: ParsedImportRow[]; issues: Inv
     }
     const parsed = parseRow(rowNumber, cell);
     issues.push(...parsed.issues.map(named));
+    warnings.push(...parsed.warnings.map((warning) => (medicineName ? { ...warning, medicineName } : warning)));
     if (!parsed.row) continue;
     const identity = `${csvMedicineKey(parsed.row)}|${normalized(parsed.row.batchNo)}`;
     if (seen.has(identity)) {
@@ -226,7 +255,7 @@ function parseInventoryCsv(text: string): { rows: ParsedImportRow[]; issues: Inv
     seen.add(identity);
     rows.push(parsed.row);
   }
-  return { rows, issues, rowCount: data.length };
+  return { rows, issues, warnings, rowCount: data.length };
 }
 
 export type InventoryImportPreviewRow = MatchedRow<ParsedImportRow>;
@@ -246,7 +275,10 @@ function validatedRows(
     (a, b) => (a.rowNumber ?? 0) - (b.rowNumber ?? 0),
   );
   if (issues.length > 0) throw new InventoryCsvError(issues, parsed.rowCount);
-  return { rows: matched.rows, warnings: matched.warnings };
+  const warnings = [...parsed.warnings, ...matched.warnings].sort(
+    (a, b) => (a.rowNumber ?? 0) - (b.rowNumber ?? 0),
+  );
+  return { rows: matched.rows, warnings };
 }
 
 const EXISTING_MEDICINE_COLUMNS = {

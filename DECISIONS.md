@@ -6375,3 +6375,47 @@ Founder: "দুটোই করো এবং কয়টা ঔষধের �
   - Screen (11): the grouped Bangla cards, 80 bad rows all shown, and the
     warning beside a still-enabled Import.
   - Mutation run: 8 of 8 caught.
+
+### 2026-11-30 — CSV review fixes (founder: "১. করো")
+
+The review of everything since 2026-11-27 found these; each is fixed.
+
+- **Barcodes are never rewritten** (supersedes "a dropped leading zero is
+  restored" above). One random number in ten passes a GTIN check digit, so a
+  shop's own 9-digit label could have been padded and then never scan.
+  - The code is saved exactly as written.
+  - When an 11- or 7-digit code passes the check digit, a warning shows the
+    code the box probably carries.
+- **A form the app does not know** ("Suppository", "N/A") is saved with no
+  form and listed as a warning. It used to be saved as "other", which then
+  never matched the same medicine again.
+- **A column the importer does not read** ("Exp" for `expiry_date`) is listed
+  as a whole-file warning. Before, every expiry in it was dropped silently:
+  a medicine with no expiry sorts last in FEFO and escapes expiry alerts.
+- **Company names**:
+  - only words meaning "drug company" are dropped ("ACI" and "ACI
+    HealthCare" stay two companies);
+  - Bangla vowel signs and the hasanta are kept (two different Bangla names
+    used to collapse to one key);
+  - Unicode composition and zero-width joiners are ignored.
+- **Which medicine a row joins**:
+  - a blank form takes the one form the file states for that medicine (a
+    tablet on batch 1 and a blank on batch 2 is one medicine);
+  - a blank row whose medicine the file states in two forms is asked for its
+    form;
+  - when the shop holds that name as a tablet AND once with no form, a blank
+    row is asked for its form, instead of being called a duplicate;
+  - only when no form can pick one (the same form twice in inventory) does
+    the error say the inventory itself is duplicated;
+  - two rows that would put the same batch on one medicine are refused with
+    the row number, instead of failing at import with none.
+- **File size** is checked again after reading: a file shared from WhatsApp
+  or Drive can report its size as 0.
+- The "ambiguous" message now reads "this name is more than one medicine",
+  because it covers the file as well as the inventory.
+- **Tests.**
+  - 62 across the importer (real SQLite), the screen, and new unit files for
+    the match and company rules.
+  - Mutation run: 18 of 19 caught. The survivor drops a guard that cannot
+    change the result: a row that names its form only ever gets candidates of
+    that one form, or ones with no form.

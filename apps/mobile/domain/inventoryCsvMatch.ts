@@ -50,7 +50,11 @@ export type MatchedRow<R extends CsvMatchRow> = R & {
 
 const fold = (value: string | null | undefined) => (value ?? "").trim().toLocaleLowerCase();
 
-const formOf = (value: string | null | undefined) => normalizeDosageForm(value);
+/** A stored form, or null when none is known — legacy free text ("Allopathic") reads as "other", which says nothing. */
+const formOf = (value: string | null | undefined) => {
+  const form = normalizeDosageForm(value);
+  return form === "other" ? null : form;
+};
 
 /** Same name and generic — the medicine, regardless of company or form. */
 function isSameMedicineName(medicine: { name: string; generic: string | null }, row: CsvMatchRow): boolean {
@@ -85,20 +89,77 @@ function similarCompany(
   return twin?.manufacturer ?? null;
 }
 
+/** Name + generic + company: one medicine, whatever form a row states. */
+const productKey = (row: CsvMatchRow) => [fold(row.name), fold(row.generic), manufacturerKey(row.manufacturer)].join("|");
+
+/** The forms each product is stated as somewhere in the file. */
+function statedForms(parsed: readonly CsvMatchRow[]): Map<string, Set<string>> {
+  const stated = new Map<string, Set<string>>();
+  for (const row of parsed) {
+    if (row.type === null) continue;
+    const forms = stated.get(productKey(row)) ?? new Set<string>();
+    forms.add(row.type);
+    stated.set(productKey(row), forms);
+  }
+  return stated;
+}
+
+/**
+ * A row with the form left blank, in a file whose other rows of the same
+ * medicine state exactly ONE form, is that form: "Napa" tablet on batch 1 and
+ * "Napa" (blank) on batch 2 is one medicine, not two (review, 2026-11-28).
+ * With two stated forms the blank row stays blank and is asked for its form.
+ */
+function inheritStatedForms<R extends CsvMatchRow>(parsed: readonly R[], stated: Map<string, Set<string>>): R[] {
+  return parsed.map((row) => {
+    if (row.type !== null) return row;
+    const forms = stated.get(productKey(row));
+    return forms && forms.size === 1 ? { ...row, type: [...forms][0] ?? null } : row;
+  });
+}
+
+type RowAt = { rowNumber: number; medicineName: string };
+
+const askForForm = (at: RowAt, forms: readonly string[]): InventoryCsvIssue => ({
+  ...at, code: "ambiguous_medicine", column: "type", value: forms.join(", "),
+});
+
+function ambiguityIssue(row: CsvMatchRow, at: RowAt, matches: readonly ExistingMedicineForMatch[]): InventoryCsvIssue {
+  const known = [...new Set(matches.map((medicine) => formOf(medicine.type)).filter((form) => form !== null))];
+  const hasFormless = matches.some((medicine) => formOf(medicine.type) === null);
+  // A blank row can still be steered by writing a form: "tablet" picks the
+  // tablet, any other form the one with no form recorded. A row that already
+  // names its form reaches here only when the shop holds that form (or no
+  // form) twice — no cell in the sheet can fix that.
+  const sheetCanChoose = row.type === null && (known.length > 1 || (known.length === 1 && hasFormless));
+  return sheetCanChoose ? askForForm(at, known) : { ...at, code: "duplicate_inventory_medicine" };
+}
+
 export function matchCsvRows<R extends CsvMatchRow>(
-  parsed: readonly R[],
+  rawRows: readonly R[],
   existingMedicines: readonly ExistingMedicineForMatch[],
   existingBatches: readonly ExistingBatchForMatch[],
 ): { rows: MatchedRow<R>[]; issues: InventoryCsvIssue[]; warnings: InventoryCsvWarning[] } {
+  const stated = statedForms(rawRows);
+  const parsed = inheritStatedForms(rawRows, stated);
   const proposed = new Map<string, R>();
   const issues: InventoryCsvIssue[] = [];
   const warnings: InventoryCsvWarning[] = [];
+  // Where each row's batch will land: two rows on one medicine and batch would
+  // break the (medicine, batch) unique key at import with no row number.
+  const landing = new Set<string>();
   const rows = parsed.flatMap((row): MatchedRow<R>[] => {
     const at = { rowNumber: row.rowNumber, medicineName: row.name };
+    // Still blank after inheriting: the file names this medicine in two forms
+    // and the row could be either (review, 2026-11-28).
+    const fileForms = row.type === null ? stated.get(productKey(row)) : undefined;
+    if (fileForms && fileForms.size > 1) {
+      issues.push(askForForm(at, [...fileForms]));
+      return [];
+    }
     const matches = candidatesFor(row, existingMedicines);
     if (matches.length > 1) {
-      const forms = [...new Set(matches.map((medicine) => formOf(medicine.type) ?? "?"))].join(", ");
-      issues.push({ ...at, code: "ambiguous_medicine", column: "type", value: forms });
+      issues.push(ambiguityIssue(row, at, matches));
       return [];
     }
     const match = matches[0];
@@ -109,6 +170,12 @@ export function matchCsvRows<R extends CsvMatchRow>(
       return [];
     }
     const medicineKey = csvMedicineKey(row);
+    const target = `${match?.id ?? medicineKey}|${fold(row.batchNo)}`;
+    if (landing.has(target)) {
+      issues.push({ ...at, code: "duplicate_row", column: "batch_no", value: row.batchNo });
+      return [];
+    }
+    landing.add(target);
     const isNewMedicine = !match && !proposed.has(medicineKey);
     if (isNewMedicine) {
       const existing = similarCompany(row, [...existingMedicines, ...proposed.values()]);

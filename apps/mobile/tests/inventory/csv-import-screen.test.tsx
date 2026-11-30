@@ -193,6 +193,27 @@ describe("CSV import screen", () => {
     expect(screen.getByLabelText("Import").textContent).toBe("Import (2)");
   });
 
+  it("names an unread column under the whole file, and a barcode that may have lost its zero", async () => {
+    deps.preview.mockResolvedValueOnce({
+      fingerprint: "fp-1",
+      rows: ROWS,
+      warnings: [
+        { rowNumber: null, code: "unknown_column", value: "Exp" },
+        { rowNumber: 2, code: "barcode_leading_zero", medicineName: "Tums", value: "36000291452", existing: "036000291452" },
+        { rowNumber: 5, code: "unknown_form", medicineName: "Ometid 20", value: "Suppository" },
+      ],
+    });
+    render(createElement(InventoryImportScreen));
+    await chooseFile();
+    const warnings = (await screen.findByTestId("csv-warnings")).textContent ?? "";
+    expect(warnings).toContain("Whole file");
+    expect(warnings).toContain("Column “Exp” is not read");
+    expect(warnings).toContain("Row 2 · Tums");
+    expect(warnings).toContain("Barcode “36000291452” may have lost a leading 0 in Excel (the box may show “036000291452”)");
+    expect(warnings).toContain("Form “Suppository” is not one the app knows");
+    expect(screen.getByLabelText("Import").textContent).toBe("Import (2)");
+  });
+
   it("explains an Excel workbook pick", async () => {
     deps.pick.mockRejectedValueOnce(new CsvPickError("not_csv"));
     render(createElement(InventoryImportScreen));

@@ -11,22 +11,31 @@
 
 import { levenshteinDistance } from "./medicineMatch";
 
-const NOISE_WORDS = new Set([
+// Only words that say "this is a (registered) drug company". Words that tell
+// two companies apart stay: "ACI" and "ACI HealthCare", "Drug International"
+// and "International" are different companies (review, 2026-11-28).
+const LEGAL_WORDS = new Set([
   "pharma", "pharmaceutical", "pharmaceuticals", "ltd", "limited", "plc",
   "laboratories", "laboratory", "labs", "lab", "company", "co", "inc",
-  "industries", "industry", "bangladesh", "bd", "healthcare", "health",
-  "the", "and", "of", "group", "drug", "drugs", "international", "intl",
 ]);
+
+// Zero-width (non-)joiners shape Bangla conjuncts; they are not part of a name.
+const ZERO_WIDTH_JOINERS = /[‌‍]/g;
+// Letters, combining marks (Bangla vowel signs and the hasanta live here) and
+// digits. Without \p{M}, "বেক্সিমকো" and "বাক্সামকো" both became "ব ক স মক".
+const NOT_NAME_CHARACTER = /[^\p{L}\p{M}\p{N}]+/gu;
 
 /** The comparable core of a company name; "" when there is none. */
 export function manufacturerKey(value: string | null | undefined): string {
   const words = (value ?? "")
+    .normalize("NFC")
     .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(ZERO_WIDTH_JOINERS, "")
+    .replace(NOT_NAME_CHARACTER, " ")
     .trim()
     .split(/\s+/)
     .filter(Boolean);
-  const core = words.filter((word) => !NOISE_WORDS.has(word));
+  const core = words.filter((word) => !LEGAL_WORDS.has(word));
   return (core.length > 0 ? core : words).join(" ");
 }
 

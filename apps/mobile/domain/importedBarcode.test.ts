@@ -27,12 +27,25 @@ describe("a barcode from a spreadsheet", () => {
     expect(readImportedBarcode("9E+12")).toEqual({ isLost: true });
   });
 
-  it("restores the leading zero Excel dropped from a UPC-A, as the camera reads it", () => {
-    expect(readImportedBarcode("36000291452")).toEqual({ isLost: false, value: "036000291452" });
+  it("keeps a UPC-A that lost its leading zero as written, and only suggests the padded code", () => {
+    expect(readImportedBarcode("36000291452")).toEqual({
+      isLost: false,
+      value: "36000291452",
+      possibleOriginal: "036000291452",
+    });
   });
 
-  it("restores an EAN-8's leading zero", () => {
-    expect(readImportedBarcode("1234565")).toEqual({ isLost: false, value: "01234565" });
+  it("keeps an EAN-8 that lost its leading zero as written, and only suggests the padded code", () => {
+    expect(readImportedBarcode("1234565")).toEqual({ isLost: false, value: "1234565", possibleOriginal: "01234565" });
+  });
+
+  it("never rewrites a shop's own 9-digit label that happens to pass the check digit", () => {
+    expect(readImportedBarcode("123456784")).toMatchObject({ isLost: false, value: "123456784" });
+  });
+
+  it("suggests nothing for an 8-, 12- or 13-digit code — those are whole GTIN lengths", () => {
+    expect(readImportedBarcode("01234565")).toEqual({ isLost: false, value: "01234565" });
+    expect(readImportedBarcode("8941234567896")).toEqual({ isLost: false, value: "8941234567896" });
   });
 
   it("does not pad a number whose check digit fails — it is the shop's own code", () => {

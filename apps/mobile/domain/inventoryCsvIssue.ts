@@ -20,6 +20,7 @@ export type InventoryCsvIssueCode =
   | "bad_barcode"
   | "duplicate_row"
   | "ambiguous_medicine"
+  | "duplicate_inventory_medicine"
   | "batch_exists";
 
 export interface InventoryCsvIssue {
@@ -36,17 +37,27 @@ export interface InventoryCsvIssue {
 
 /**
  * Not a reason to refuse the file — something the owner should look at before
- * importing. similar_company: a new medicine whose company is spelled almost
- * like one already used for the same medicine ("Sqaure" beside "Square").
+ * importing:
+ * - similar_company: a new medicine whose company is spelled almost like one
+ *   already used for the same medicine ("Sqaure" beside "Square");
+ * - barcode_leading_zero: a code Excel may have stripped a 0 from — saved as
+ *   written, the likely original shown;
+ * - unknown_form: a type cell the app does not know ("N/A", "-") — saved
+ *   without a form;
+ * - unknown_column: a header the importer does not read ("Exp") — its values
+ *   are ignored.
  */
+export type InventoryCsvWarningCode = "similar_company" | "barcode_leading_zero" | "unknown_form" | "unknown_column";
+
 export interface InventoryCsvWarning {
-  rowNumber: number;
-  code: "similar_company";
-  medicineName: string;
-  /** The company as this row spells it. */
+  /** The sheet row, or null for the header. */
+  rowNumber: number | null;
+  code: InventoryCsvWarningCode;
+  medicineName?: string;
+  /** What the sheet holds (the company, the barcode, the type, the header). */
   value: string;
-  /** The spelling already in inventory (or earlier in the file). */
-  existing: string;
+  /** similar_company: the spelling already used; barcode_leading_zero: the likely code. */
+  existing?: string;
 }
 
 /** A cell's text as the error list quotes it: trimmed, at most 60 characters. */
@@ -73,6 +84,7 @@ const ISSUE_TEXT: Readonly<Record<InventoryCsvIssueCode, string>> = {
   bad_barcode: "the spreadsheet turned the barcode into a rounded number (e.g. 8.94E+12)",
   duplicate_row: "duplicate medicine/batch row",
   ambiguous_medicine: "medicine match is ambiguous",
+  duplicate_inventory_medicine: "inventory already holds this medicine twice",
   batch_exists: "batch already exists",
 };
 

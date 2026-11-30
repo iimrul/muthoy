@@ -210,8 +210,21 @@ describe('files as spreadsheets really save them', () => {
     // Row numbers stay the spreadsheet's own, blank lines included.
     expect(preview.rows).toMatchObject([
       { rowNumber: 3, name: 'Monas 10', type: 'tablet', expiryDate: '2027-05-31', stock: 30 },
-      { rowNumber: 5, name: 'Ometid 20', type: 'other', expiryDate: null, stock: 0 },
+      { rowNumber: 5, name: 'Ometid 20', type: null, expiryDate: null, stock: 0 },
     ]);
+    // A form the app does not know is saved as none, and said so.
+    expect(preview.warnings).toEqual([
+      { rowNumber: 5, code: 'unknown_form', value: 'Suppository', medicineName: 'Ometid 20' },
+    ]);
+  });
+
+  it('warns about a column it does not read, instead of dropping it silently', async () => {
+    const preview = await previewInventoryCsv(
+      'shop', 'owner',
+      'name,generic,manufacturer,type,batch_no,Exp,stock,purchase_price,sale_price\nZinc,Zinc,Square,tablet,UX-1,2027-01-31,5,1.00,2.00',
+    );
+    expect(preview.rows[0]).toMatchObject({ expiryDate: null });
+    expect(preview.warnings).toEqual([{ rowNumber: null, code: 'unknown_column', value: 'Exp' }]);
   });
 
   it('names the row an unquoted comma split, and reads the others', async () => {
@@ -230,7 +243,7 @@ describe('files as spreadsheets really save them', () => {
     expect(await issuesOf(tooMany)).toEqual([{ rowNumber: null, code: 'too_many_rows' }]);
   });
 
-  it('refuses a barcode Excel rounded, and repairs one it only stripped zeros from', async () => {
+  it('refuses a barcode Excel rounded, and keeps — but flags — one that may have lost a zero', async () => {
     const head = `${HEADER},barcode`;
     expect(await issuesOf(`${head}\nNapa,Paracetamol,Beximco,tablet,BC-1,,5,1.00,2.00,8.94123E+12`)).toEqual([
       { rowNumber: 2, code: 'bad_barcode', column: 'barcode' },
@@ -240,10 +253,15 @@ describe('files as spreadsheets really save them', () => {
       'Tums,Calcium,Haleon,tablet,BC-2,,5,1.00,2.00,36000291452',
       'Ace,Paracetamol,Square,tablet,="0012",,5,1.00,2.00,="8941234567896"',
     ].join('\n'));
+    // Kept as written: one valid check digit in ten is luck, so a shop's own
+    // label is never rewritten; the owner is told what the box may show.
     expect(preview.rows).toMatchObject([
-      { barcode: '036000291452' },
+      { barcode: '36000291452' },
       { batchNo: '0012', barcode: '8941234567896' },
     ]);
+    expect(preview.warnings).toEqual([{
+      rowNumber: 2, code: 'barcode_leading_zero', medicineName: 'Tums', value: '36000291452', existing: '036000291452',
+    }]);
   });
 
   it('leaves the form empty when the type column is', async () => {
