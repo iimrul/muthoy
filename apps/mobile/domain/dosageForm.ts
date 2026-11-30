@@ -46,8 +46,21 @@ const SYNONYMS: Readonly<Record<Exclude<DosageForm, "other">, readonly string[]>
 const SYNONYM_ENTRIES = Object.entries(SYNONYMS) as [Exclude<DosageForm, "other">, readonly string[]][];
 const WORD = /[\p{L}\p{M}]+/gu;
 
+// "Soft Gel" / "Softgel" / "soft gelatin" is a capsule. Read word by word it
+// would say "gel", which is a cream (review, 2026-11-28).
+const SOFT_GEL = /\bsoft[\s-]*gel(?:atin)?s?\b/g;
+// Zero-width (non-)joiners shape Bangla conjuncts; they are not word breaks.
+const ZERO_WIDTH_JOINERS = /[‌‍]/g;
+
 function wordsOf(text: string): string[] {
-  return text.toLocaleLowerCase().normalize("NFC").match(WORD) ?? [];
+  return (
+    text
+      .toLocaleLowerCase()
+      .normalize("NFC")
+      .replace(ZERO_WIDTH_JOINERS, "")
+      .replace(SOFT_GEL, "capsule")
+      .match(WORD) ?? []
+  );
 }
 
 /** The forms the words name, in order of first appearance. */
