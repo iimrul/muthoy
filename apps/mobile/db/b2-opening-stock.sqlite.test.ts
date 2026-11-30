@@ -14,6 +14,8 @@ import { ALWAYS_LIVE } from './errors';
 const { db } = await import('./client');
 const schema = await import('./schema');
 const { createOpeningStock } = await import('./inventoryImport');
+const { createSupplier, DuplicateSupplierError } = await import('./suppliers');
+const { DuplicateBatchError } = await import('./errors');
 
 function applyMigration(name: string): void {
   sqlite.exec(readFileSync(resolve('apps/mobile/db/migrations', name), 'utf8'));
@@ -116,6 +118,37 @@ describe('opening stock: a medicine added without a supplier (item 12)', () => {
       medicine: { name: 'Zero', unitOfMeasure: 'piece', requiresPrescription: false }, batch: { ...BATCH, batchNo: 'Z', quantity: 0 },
     })).rejects.toThrow('positive whole number');
     expect(db.select().from(schema.syncQueue).all()).toHaveLength(before);
+  });
+
+  it('says a repeated batch already exists (typed), and refuses numbers the server cannot hold', async () => {
+    const medicine = db.select().from(schema.medicines).get();
+    if (!medicine) throw new Error('fixture missing');
+    const before = db.select().from(schema.syncQueue).all().length;
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE, existingMedicineId: medicine.id, batch: BATCH,
+    })).rejects.toBeInstanceOf(DuplicateBatchError);
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE,
+      medicine: { name: 'Huge', unitOfMeasure: 'piece', requiresPrescription: false },
+      batch: { ...BATCH, batchNo: 'HUGE-1', quantity: 1_000_001 },
+    })).rejects.toThrow('too large');
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE,
+      medicine: { name: 'Pricey', unitOfMeasure: 'piece', requiresPrescription: false },
+      batch: { ...BATCH, batchNo: 'PRICE-1', salePrice: asPaisa(100_000_001) },
+    })).rejects.toThrow('too large');
+    expect(db.select().from(schema.syncQueue).all()).toHaveLength(before);
+  });
+
+  it('treats 017… and +8801… as the same supplier phone', async () => {
+    await createSupplier('shop', 'owner', { name: 'Ma Pharma', phone: '01712345678' }, ALWAYS_LIVE);
+    await expect(createSupplier('shop', 'owner', { name: 'ma pharma ', phone: '+8801712345678' }, ALWAYS_LIVE))
+      .rejects.toBeInstanceOf(DuplicateSupplierError);
+    await expect(createSupplier('shop', 'owner', { name: 'Ma Pharma', phone: '8801712345678' }, ALWAYS_LIVE))
+      .rejects.toBeInstanceOf(DuplicateSupplierError);
+    // A different number under the same name is a different supplier.
+    await expect(createSupplier('shop', 'owner', { name: 'Ma Pharma', phone: '01812345678' }, ALWAYS_LIVE))
+      .resolves.toMatchObject({ name: 'Ma Pharma' });
   });
 
   it('a capsule with the same name is allowed once the owner confirms it is a different product', async () => {

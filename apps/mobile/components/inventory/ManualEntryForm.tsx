@@ -28,6 +28,7 @@ import {
   listSupplierPickerOptions,
 } from "../../db/suppliers";
 import { createOpeningStock } from "../../db/inventoryImport";
+import { MAX_BATCH_QUANTITY, MAX_LOW_STOCK_THRESHOLD } from "../../domain/stockLimits";
 import { colors } from "@muthoy/constants";
 import { parseScannedMedicineStrip } from "../../domain/ocrText";
 import type { MedicinePrefill } from "../../domain/catalogPrefill";
@@ -246,6 +247,14 @@ export function ManualEntryForm({
         input.firstBatch.quantity < 1
       ) {
         setErrorMessage(t("quantityMinimumLabel"));
+        return;
+      }
+      // Past these the server refuses the whole sync group (int4), stranding it.
+      if (
+        input.firstBatch.quantity > MAX_BATCH_QUANTITY ||
+        (input.threshold ?? 0) > MAX_LOW_STOCK_THRESHOLD
+      ) {
+        setErrorMessage(t("quantityTooLargeLabel"));
         return;
       }
       if (input.firstBatch.salePrice <= input.firstBatch.purchasePrice) {

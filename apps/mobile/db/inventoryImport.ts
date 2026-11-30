@@ -3,7 +3,12 @@ import { parseCsv, parseTakaTextToPaisa, assertIsoDate } from "@muthoy/utils";
 import type { Paisa } from "@muthoy/types";
 import { requireOwner } from "./auth";
 import { db } from "./client";
-import { assertSessionLive } from "./errors";
+import { assertSessionLive, DuplicateBatchError } from "./errors";
+import {
+  MAX_BATCH_QUANTITY,
+  MAX_LOW_STOCK_THRESHOLD,
+  MAX_UNIT_PRICE_PAISA,
+} from "../domain/stockLimits";
 import { auditLogs, batches, inventoryImports, medicines } from "./schema";
 import { addStock } from "./stockLedger";
 import { recordChange, type SyncOperationGroup } from "./sync-helpers";
@@ -424,6 +429,13 @@ export async function createOpeningStock(
   const { batch } = input;
   if (!Number.isSafeInteger(batch.quantity) || batch.quantity < 1)
     throw new Error("Opening stock quantity must be a positive whole number");
+  // The server refuses anything past int4 and the whole group would strand.
+  if (batch.quantity > MAX_BATCH_QUANTITY)
+    throw new Error("Opening stock quantity is too large");
+  if (batch.purchasePrice > MAX_UNIT_PRICE_PAISA || batch.salePrice > MAX_UNIT_PRICE_PAISA)
+    throw new Error("Opening stock price is too large");
+  if ((input.medicine?.threshold ?? 0) > MAX_LOW_STOCK_THRESHOLD)
+    throw new Error("Low-stock threshold is too large");
   if (!batch.batchNo.trim()) throw new Error("Batch number is required");
   if (batch.expiryDate) assertIsoDate(batch.expiryDate);
   if (!input.existingMedicineId && !input.medicine?.name.trim())
@@ -455,7 +467,9 @@ export async function createOpeningStock(
           eq(batches.batchNo, batch.batchNo.trim()),
         ))
         .get();
-      if (duplicate) throw new Error("This batch already exists for the medicine");
+      // Typed, so the form says "this batch already exists" instead of a
+      // "try again" that can never succeed (review, 2026-11-28).
+      if (duplicate) throw new DuplicateBatchError(medicineId, batch.batchNo.trim());
     } else if (!input.confirmDistinctMedicine) {
       // A name is a warning, never proof of identity (same rule as a purchase).
       const sameName = tx
