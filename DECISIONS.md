@@ -6255,3 +6255,50 @@ cost record.
   - The app still asks Staff for a supplier. That change ships in its own PR
     and must not reach a PROD build before migration 45 does, or a staff
     member's add would sit in the failed-sync list.
+
+## 2026-11-30 — Migration 46: staff opening stock hardened, and never below the current price
+
+The review of 2026-11-28 found what migration 45's graph could still carry.
+Founder: "১. করো" (fix them all) and "২. খ": Staff may add stock to an
+EXISTING medicine, but its sale price must not be below that medicine's current
+price.
+
+- **Refused now** (`20261130000000_staff_opening_stock_hardening.sql`; the
+  whole operation writes nothing):
+  - an audit or movement id that already exists — `on conflict do nothing`
+    would have skipped it, leaving stock with no audit row;
+  - a `created_at`/`updated_at` more than an hour ahead of the server. Under
+    last-write-wins it would beat every later Owner edit of that medicine or
+    batch until that time passed. An hour still allows a fast phone clock;
+  - quantity over 1,000,000, a price over ৳10,00,000, a threshold over
+    1,000,000 — the app's own limits (`domain/stockLimits.ts`);
+  - a row arriving already soft-deleted (`deleted_at` / `deleted_by`).
+- **Decision খ — the price floor.** Price lives on the batch, so "current
+  price" is defined as:
+  - the highest sale price among the medicine's live batches that still hold
+    stock (never undercut stock on the shelf);
+  - when every batch is sold out, the newest live batch's price;
+  - no batch at all: no floor. A new medicine has no floor.
+  - The Owner is never limited.
+- **W4-05**, which 45 missed: the two renamed `_pre_staff_opening` functions
+  lose service_role EXECUTE; they are reachable only through their wrappers.
+- Only the staff branch of `sync_apply_operation` changes; the header gate is
+  untouched. No schema change. Rollback class B: redeploy 45's
+  `sync_apply_operation` and grant service_role EXECUTE on both renamed
+  functions again.
+- **Known, not changed here:** the staff purchase path
+  (`inventory_add_purchase`, live in PROD) has the same gap for future
+  timestamps. It is tracked separately and needs its own approval.
+- **Tests** (`staff-opening-stock.pgtest.ts`, 19 + 18):
+  - the floor at, below and above; sold-out and deleted batches ignored while
+    stock remains; the newest price when sold out; the Owner unlimited;
+  - a clock half an hour fast accepted, `created_at` and `updated_at` two
+    hours ahead refused;
+  - each limit exceeded refused, the limits themselves accepted;
+  - a soft-deleted batch or audit row, a reused audit id, a reused movement id;
+  - the wrappers reachable by service_role, the renamed functions by nobody.
+  - Mutation run: 20 of 20 caught (every check above, the floor's three
+    rules, the one-hour window both ways, an off-by-one cap, and the Owner
+    exemption).
+- **Rollout.** DEV first (founder approval for DEV). PROD needs migrations 44,
+  45 and 46, each with the founder's separate approval (rule 16).

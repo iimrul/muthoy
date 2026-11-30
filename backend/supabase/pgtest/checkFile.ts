@@ -104,6 +104,9 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // Migration 45: Staff with inventory_add may add one-row opening stock
   // without a supplier (founder decision B2, 2026-11-27).
   '20261127000000_staff_opening_stock.sql',
+  // Migration 46: hardens 45; staff never below an existing medicine's
+  // current sale price (founder decision খ, 2026-11-28).
+  '20261130000000_staff_opening_stock_hardening.sql',
 ]);
 
 /**

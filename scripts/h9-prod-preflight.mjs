@@ -102,6 +102,8 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261126000000_sync_pull_server_clock.sql',
   // Migration 45: Staff one-row opening stock without a supplier (founder B2, 2026-11-27).
   '20261127000000_staff_opening_stock.sql',
+  // Migration 46: hardens 45 (limits, dates, reused ids, price floor খ).
+  '20261130000000_staff_opening_stock_hardening.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //

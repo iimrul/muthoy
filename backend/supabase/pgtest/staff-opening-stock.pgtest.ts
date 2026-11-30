@@ -1,7 +1,9 @@
 // Migration 45 (founder decision B2, 2026-11-27): a staff member with the
 // explicit inventory_add grant may add ONE row of opening stock without a
 // supplier — the same one-row inventory_import graph the Owner sends — and
-// nothing wider. Every rejection must leave nothing behind.
+// nothing wider. Every rejection must leave nothing behind. Migration 46
+// (review, 2026-11-28) adds the limits, the future-date and reused-id checks,
+// and decision খ: never below an existing medicine's current sale price.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHarness, type Harness, OWNER_A, seedShops, SHOP_A, STAFF_A, T0 } from "./harness";
 
@@ -248,5 +250,143 @@ describe("staff opening stock (migration 45)", () => {
     expect((await h!.one<{ v: string }>(
       `select coalesce(current_setting('muthoy.staff_opening_stock', true),'') v`,
     )).v).toBe("");
+  });
+});
+
+/** A batch already on the shelf of EXISTING_MEDICINE, its stock set as the ledger would. */
+async function shelfBatch(id: string, salePrice: number, stock: number, createdAt: string, isDeleted = false) {
+  await h!.exec(`begin;
+    select set_config('muthoy.ledger_apply','on',true);
+    insert into batches(id,shop_id,medicine_id,batch_no,expiry_date,stock,purchase_price,sale_price,
+                        is_deleted,deleted_at,created_at,updated_at)
+    values('${id}','${SHOP_A}','${EXISTING_MEDICINE}','SHELF-${id.slice(-2)}',null,${stock},1,${salePrice},
+           ${isDeleted},${isDeleted ? `'${createdAt}'` : "null"},'${createdAt}','${createdAt}');
+    commit;`);
+}
+
+const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
+// graph() derives the batch, movement and new-medicine ids from the import id,
+// so each test below applies at most ONE graph after any refused one.
+describe("staff opening stock hardening (migration 46)", () => {
+  /** The 4-row existing-medicine graph with its batch priced at `salePrice`. */
+  function existingAt(salePrice: number, importId?: string) {
+    const built = graph({ existingMedicineId: EXISTING_MEDICINE, importId });
+    built.rows[1]!.payload.sale_price = salePrice;
+    return built;
+  }
+
+  it("refuses a sale price below the highest price on the shelf, and writes nothing (decision খ)", async () => {
+    await grantInventoryAdd();
+    await shelfBatch("99000000-0000-4000-8400-000000000001", 900, 5, T0);
+    await shelfBatch("99000000-0000-4000-8400-000000000002", 1000, 3, T0);
+    const { importId, batchId, rows } = existingAt(950);
+    await expect(stage(importId, rows)).rejects.toMatchObject({ code: "MU024" });
+    expect(await written(importId, batchId)).toEqual(NOTHING);
+    const equal = existingAt(1000, "99000000-0000-4000-8100-0000000000b1");
+    expect((await stage(equal.importId, equal.rows)).result.status).toBe("applied");
+  });
+
+  it("ignores sold-out and deleted batches while any batch still holds stock", async () => {
+    await grantInventoryAdd();
+    await shelfBatch("99000000-0000-4000-8400-000000000003", 2000, 0, T0);
+    await shelfBatch("99000000-0000-4000-8400-000000000004", 5000, 4, T0, true);
+    await shelfBatch("99000000-0000-4000-8400-000000000005", 700, 2, T0);
+    const { importId, rows } = existingAt(700);
+    expect((await stage(importId, rows)).result.status).toBe("applied");
+  });
+
+  it("uses the newest batch's price when every batch is sold out", async () => {
+    await grantInventoryAdd();
+    await shelfBatch("99000000-0000-4000-8400-000000000006", 1200, 0, "2026-10-01T00:00:00.000Z");
+    await shelfBatch("99000000-0000-4000-8400-000000000007", 800, 0, "2026-11-01T00:00:00.000Z");
+    const below = existingAt(799);
+    await expect(stage(below.importId, below.rows)).rejects.toMatchObject({ code: "MU024" });
+    const at = existingAt(800, "99000000-0000-4000-8100-0000000000b2");
+    expect((await stage(at.importId, at.rows)).result.status).toBe("applied");
+  });
+
+  it("never limits the Owner's price", async () => {
+    await shelfBatch("99000000-0000-4000-8400-000000000008", 900, 5, T0);
+    const built = graph({ actor: OWNER_A, existingMedicineId: EXISTING_MEDICINE });
+    built.rows[1]!.payload.sale_price = 100;
+    expect((await stage(built.importId, built.rows, OWNER_A)).result.status).toBe("applied");
+  });
+
+  it("accepts a phone clock half an hour fast", async () => {
+    await grantInventoryAdd();
+    const { importId, rows } = graph();
+    for (const r of rows) r.payload.created_at = r.payload.updated_at = inHours(0.5);
+    expect((await stage(importId, rows)).result.status).toBe("applied");
+  });
+
+  it.each(["created_at", "updated_at"])("refuses a %s hours ahead, which would win every later Owner edit", async (column) => {
+    await grantInventoryAdd();
+    const { importId, batchId, rows } = graph();
+    rows[1]!.payload[column] = inHours(2);
+    await expect(stage(importId, rows)).rejects.toMatchObject({ code: "MU024" });
+    expect(await written(importId, batchId)).toEqual(NOTHING);
+  });
+
+  it.each<[string, (rows: SyncRow[]) => void]>([
+    ["a quantity over 1,000,000", (rows) => { rows[3]!.payload.change_qty = 1_000_001; }],
+    ["a sale price over ৳10,00,000", (rows) => { rows[2]!.payload.sale_price = 100_000_001; }],
+    ["a purchase price over ৳10,00,000", (rows) => { rows[2]!.payload.purchase_price = 100_000_001; }],
+    ["a threshold over 1,000,000", (rows) => { rows[1]!.payload.threshold = 1_000_001; }],
+    ["a threshold override over 1,000,000", (rows) => { rows[1]!.payload.low_stock_threshold_override = 1_000_001; }],
+    ["a batch already soft-deleted", (rows) => { rows[2]!.payload.deleted_at = CREATED_AT; }],
+    ["an audit row already deleted by someone", (rows) => { rows[4]!.payload.deleted_by = OWNER_A; }],
+  ])("refuses %s and writes nothing", async (_label, tamper) => {
+    await grantInventoryAdd();
+    const { importId, batchId, rows } = graph();
+    tamper(rows);
+    await expect(stage(importId, rows)).rejects.toMatchObject({ code: "MU024" });
+    expect(await written(importId, batchId)).toEqual(NOTHING);
+  });
+
+  it("accepts the limits themselves", async () => {
+    await grantInventoryAdd();
+    const { importId, rows } = graph();
+    rows[3]!.payload.change_qty = 1_000_000;
+    rows[2]!.payload.sale_price = 100_000_000;
+    rows[1]!.payload.threshold = 1_000_000;
+    expect((await stage(importId, rows)).result.status).toBe("applied");
+  });
+
+  it("refuses an audit id that already exists, so no stock lands without its audit row", async () => {
+    await grantInventoryAdd();
+    const { importId, batchId, rows } = graph();
+    await h!.exec(`insert into audit_logs(id,shop_id,actor_id,action,target,meta,created_at,updated_at)
+      values('${String(rows[4]!.payload.id)}','${SHOP_A}','${OWNER_A}','unrelated','elsewhere','{}','${T0}','${T0}')`);
+    await expect(stage(importId, rows)).rejects.toMatchObject({ code: "MU024" });
+    expect(await written(importId, batchId)).toEqual(NOTHING);
+  });
+
+  it("refuses a movement id that already exists", async () => {
+    await grantInventoryAdd();
+    const { importId, batchId, rows } = graph();
+    await shelfBatch("99000000-0000-4000-8400-000000000009", 100, 0, T0);
+    await h!.exec(`insert into inventory_movements(id,shop_id,batch_id,change_qty,reason,ref_id,created_by,created_at,updated_at)
+      values('${String(rows[3]!.payload.id)}','${SHOP_A}','99000000-0000-4000-8400-000000000009',1,'csv_import',
+             '99000000-0000-4000-8400-0000000000ff','${OWNER_A}','${T0}','${T0}')`);
+    await expect(stage(importId, rows)).rejects.toMatchObject({ code: "MU024" });
+    expect(await written(importId, batchId)).toMatchObject({ imports: 0, batches: 0, audits: 0 });
+  });
+
+  it("reaches the renamed functions only through their wrappers (W4-05)", async () => {
+    const reach = async (signature: string) => h!.one<{ service: boolean; anon: boolean; authenticated: boolean }>(
+      `select has_function_privilege('service_role',$1,'execute') service,
+              has_function_privilege('anon',$1,'execute') anon,
+              has_function_privilege('authenticated',$1,'execute') authenticated`,
+      [signature],
+    );
+    for (const wrapper of [
+      "sync_apply_operation(uuid,uuid,text,uuid,text,jsonb)",
+      "sync_apply_b2_row(text,text,jsonb,uuid,uuid,text)",
+    ]) expect(await reach(wrapper)).toEqual({ service: true, anon: false, authenticated: false });
+    for (const renamed of [
+      "sync_apply_operation_pre_staff_opening(uuid,uuid,text,uuid,text,jsonb)",
+      "sync_apply_b2_row_pre_staff_opening(text,text,jsonb,uuid,uuid,text)",
+    ]) expect(await reach(renamed)).toEqual({ service: false, anon: false, authenticated: false });
   });
 });
