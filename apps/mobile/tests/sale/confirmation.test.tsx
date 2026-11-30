@@ -21,9 +21,12 @@ const mmkv = vi.hoisted(() => ({
 vi.mock('react-native-mmkv', () => ({ createMMKV: mmkv.createMMKV }));
 
 const back = vi.hoisted(() => ({ handler: null as null | (() => boolean), removed: 0 }));
+const screenReader = vi.hoisted(() => ({ isOn: false }));
 interface StubProps { children?: ReactNode; onPress?: () => void; accessibilityLabel?: string }
 vi.mock('react-native', () => ({
-  View: ({ children }: StubProps) => createElement('div', null, children),
+  View: ({ children, accessibilityLabel }: StubProps) =>
+    createElement('div', { 'aria-label': accessibilityLabel }, children),
+  AccessibilityInfo: { isScreenReaderEnabled: async () => screenReader.isOn },
   Text: ({ children }: StubProps) => createElement('span', null, children),
   Pressable: ({ children, onPress, accessibilityLabel }: StubProps) =>
     createElement('button', {
@@ -59,6 +62,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   back.handler = null;
   back.removed = 0;
+  screenReader.isOn = false;
   useLocaleStore.setState({ locale: 'en' });
   params.value = { invoiceNo: 'INV-2026-000009', total: '3000', paymentType: 'cash', change: '2000' };
 });
@@ -92,7 +96,7 @@ describe('sale confirmation returns to Sale by itself (item 5)', () => {
 
   it('a tap stops the countdown, and New sale still goes straight back', async () => {
     render(createElement(SaleConfirmationScreen));
-    fireEvent.click(screen.getByLabelText('Sale confirmed'));
+    fireEvent.click(screen.getByLabelText(/^Sale confirmed/));
     await advance(AUTO_RETURN_SECONDS + 5);
     expect(routerMock.dismissTo).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Stopped here');
@@ -123,5 +127,32 @@ describe('sale confirmation returns to Sale by itself (item 5)', () => {
     params.value = { invoiceNo: 'INV-2', total: '3000', paymentType: 'cash', change: '0' };
     render(createElement(SaleConfirmationScreen));
     expect(screen.queryByText('Give change')).toBeNull();
+  });
+
+  it('names a split and a free sale instead of showing "—"', () => {
+    params.value = { invoiceNo: 'INV-3', total: '3000', paymentType: 'split', change: '500' };
+    render(createElement(SaleConfirmationScreen));
+    expect(document.body.textContent).toContain('Cash + credit · INV-3');
+    // Cash is handed over in a split sale too, so its change is shown.
+    expect(screen.getByText('Give change')).toBeTruthy();
+    cleanup();
+    params.value = { invoiceNo: 'INV-4', total: '0', paymentType: 'free', change: '0' };
+    render(createElement(SaleConfirmationScreen));
+    expect(document.body.textContent).toContain('Free · INV-4');
+  });
+
+  it('gives a screen reader the amount, the change and the invoice in one item', () => {
+    render(createElement(SaleConfirmationScreen));
+    expect(screen.getByLabelText('Sale confirmed, ৳30.00, Give change ৳20.00, Cash, INV-2026-000009')).toBeTruthy();
+  });
+
+  it('waits for New sale when a screen reader is on — three seconds is too short to listen', async () => {
+    screenReader.isOn = true;
+    render(createElement(SaleConfirmationScreen));
+    await act(async () => { await Promise.resolve(); });
+    await advance(AUTO_RETURN_SECONDS + 5);
+    expect(routerMock.dismissTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Start new sale'));
+    expect(routerMock.dismissTo).toHaveBeenCalledWith('/sale');
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Pressable, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { colors } from '@muthoy/constants';
@@ -27,7 +27,7 @@ export default function SaleConfirmationScreen() {
   const params = useLocalSearchParams<{
     invoiceNo?: string;
     total?: string;
-    paymentType?: 'cash' | 'credit';
+    paymentType?: 'cash' | 'credit' | 'split' | 'free';
     change?: string;
   }>();
   const { t, formatNumber } = useI18n();
@@ -35,17 +35,44 @@ export default function SaleConfirmationScreen() {
   const change = readPaisa(params.change);
   const [secondsLeft, setSecondsLeft] = useState(AUTO_RETURN_SECONDS);
   const [isPaused, setIsPaused] = useState(false);
-  // D8: `capitalize` on the raw 'cash'/'credit' slug could never be translated,
-  // so the label is resolved from the catalog instead of styled from the value.
+  // D8: `capitalize` on the raw slug could never be translated, so the label is
+  // resolved from the catalog. Checkout also sends 'split' and 'free'.
   const paymentLabel =
     params.paymentType === 'cash'
       ? t('paymentTypeCash')
       : params.paymentType === 'credit'
         ? t('paymentTypeCredit')
-        : '—';
-  const showChange = params.paymentType === 'cash' && change > ZERO_PAISA;
+        : params.paymentType === 'split'
+          ? t('paymentTypeSplit')
+          : params.paymentType === 'free'
+            ? t('paymentTypeFree')
+            : '—';
+  const isCashTendered = params.paymentType === 'cash' || params.paymentType === 'split';
+  const showChange = isCashTendered && change > ZERO_PAISA;
+  // Read as one item by TalkBack/VoiceOver, so the amount is announced.
+  const summaryLabel = [
+    t('saleSuccessTitle'),
+    formatMoney(total),
+    showChange ? `${t('giveChangeLabel')} ${formatMoney(change)}` : null,
+    paymentLabel,
+    params.invoiceNo ?? null,
+  ].filter(Boolean).join(', ');
 
   const backToSale = useCallback(() => router.dismissTo('/sale'), []);
+
+  // Three seconds is too short to have the amount read aloud: with a screen
+  // reader on, the screen waits for "New sale".
+  useEffect(() => {
+    let isCurrent = true;
+    void AccessibilityInfo.isScreenReaderEnabled()
+      .then((isOn) => {
+        if (isCurrent && isOn) setIsPaused(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (isPaused) return undefined;
@@ -74,14 +101,19 @@ export default function SaleConfirmationScreen() {
 
   return (
     <View className="flex-1 bg-brand-softGreen">
+      {/* The tap-anywhere-to-pause area is not itself a screen-reader item: as
+          one, its label replaced everything inside it, the amount included. */}
       <Pressable
         onPress={() => setIsPaused(true)}
-        accessibilityRole="button"
-        accessibilityLabel={t('saleSuccessTitle')}
-        accessibilityHint={isPaused ? undefined : t('autoReturnPaused')}
+        accessible={false}
         className="flex-1 items-center justify-center gap-5 p-6"
       >
-        <View className="w-full items-center gap-3 rounded-3xl bg-brand-green px-6 py-8">
+        <View
+          accessible
+          accessibilityLabel={summaryLabel}
+          accessibilityLiveRegion="polite"
+          className="w-full items-center gap-3 rounded-3xl bg-brand-green px-6 py-8"
+        >
           <Feather name="check-circle" size={56} color={colors.white} />
           <Text className="text-center font-sans-bold text-lg text-white">{t('saleSuccessTitle')}</Text>
           <Text className="font-mono text-4xl text-white">{formatMoney(total)}</Text>
