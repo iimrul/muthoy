@@ -273,6 +273,9 @@ function readEvidence(rawLines: readonly OcrTextLine[]): OcrEvidence {
     });
     if (!isRegistration) {
       for (const match of text.matchAll(UNIT_STRENGTH)) {
+        // "120 mg/5 ml": the 5 ml after the slash is the dose volume, not a
+        // second strength — counted, it made every syrup only "offered".
+        if (text.slice(0, match.index).trimEnd().endsWith("/")) continue;
         const value = Number(match[1]);
         if (value > 0 && value <= MAX_STRENGTH_VALUE) explicitStrengths.add(value);
       }
@@ -347,9 +350,22 @@ interface Candidate {
 }
 
 /** Unknown unless both the medicine's form and a form on the strip are known. */
+/**
+ * What a strip may print for a medicine of each form. Insulin IS an injection
+ * (a pen or vial often says only "Injection"), and shops store a liquid as
+ * syrup or suspension interchangeably — neither is a contradiction (review,
+ * 2026-11-28). Tablet and capsule stay strictly apart.
+ */
+const PRINTED_AS: Partial<Readonly<Record<DosageForm, readonly DosageForm[]>>> = {
+  insulin: ["insulin", "injection"],
+  syrup: ["syrup", "suspension"],
+  suspension: ["suspension", "syrup"],
+};
+
 function formStatus(medicine: IndexedMedicine, evidence: OcrEvidence): StrengthStatus {
   if (!medicine.form || evidence.forms.size === 0) return "unknown";
-  return evidence.forms.has(medicine.form) ? "match" : "conflict";
+  const printable = PRINTED_AS[medicine.form] ?? [medicine.form];
+  return printable.some((form) => evidence.forms.has(form)) ? "match" : "conflict";
 }
 
 function strengthStatus(

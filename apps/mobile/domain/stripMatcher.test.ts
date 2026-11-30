@@ -401,3 +401,21 @@ describe("dosage form separates a tablet from a capsule of the same name", () =>
     expect(result).toEqual({ kind: "choose", options: [TELMI_TAB] });
   });
 });
+describe("forms a strip may print for a medicine (review, 2026-11-28)", () => {
+  const VIAL = { generic: "Insulin Human", strength: "100IU", manufacturer: "Novo Nordisk" };
+
+  it("adds an insulin whose pack says only Injection", () => {
+    const insulin = medicine("insulin", "Insulatard", { ...VIAL, dosageForm: "insulin" });
+    expect(scan([insulin], lines("Insulatard", "100 IU/ml", "Injection")).kind).toBe("match");
+  });
+
+  it("adds a syrup whose bottle says Suspension", () => {
+    const syrup = medicine("syrup", "Napa", { generic: "Paracetamol", strength: "120mg", dosageForm: "syrup" });
+    expect(scan([syrup], lines("Napa", "Paracetamol 120 mg/5 ml", "Suspension")).kind).toBe("match");
+  });
+
+  it("keeps tablet and capsule strictly apart", () => {
+    const tablet = medicine("t", "Telmepress 20", { generic: "Telmisartan", strength: "20mg", dosageForm: "tablet" });
+    expect(scan([tablet], lines("Telmepress 20", "Telmisartan 20 mg", "Soft Gel")).kind).toBe("choose");
+  });
+});

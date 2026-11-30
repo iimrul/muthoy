@@ -64,3 +64,17 @@ describe("every form has a label in both languages, an icon and a colour", () =>
     expect(new Set(Object.values(DOSAGE_FORM_TINT).map((tint) => tint.ink)).size).toBe(DOSAGE_FORMS.length);
   });
 });
+
+describe("soft gels and joined Bangla words (review, 2026-11-28)", () => {
+  it("reads Soft Gel / Softgel / soft gelatin as a capsule, never a cream", () => {
+    expect(dosageFormsInText("Vitamin E 400 IU Soft Gel")).toEqual(["capsule"]);
+    expect(dosageFormsInText("Omega 3 softgels")).toEqual(["capsule"]);
+    expect(normalizeDosageForm("Soft-gelatin capsule")).toBe("capsule");
+    // A real gel is still a cream-type form.
+    expect(dosageFormsInText("Diclofenac Gel 1%")).toEqual(["cream"]);
+  });
+
+  it("does not split a Bangla word at a zero-width joiner", () => {
+    expect(normalizeDosageForm("ক্\u200Dযাপসুল")).toBe("capsule");
+  });
+});
