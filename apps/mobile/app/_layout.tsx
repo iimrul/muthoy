@@ -17,7 +17,7 @@ import {
   HindSiliguri_700Bold,
 } from '@expo-google-fonts/hind-siliguri';
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
-import { AppState, View } from 'react-native';
+import { AppState, Keyboard, Modal, View } from 'react-native';
 import { useDatabaseMigrations } from '../db';
 import {
   registerNotificationBackgroundTaskAsync,
@@ -163,6 +163,9 @@ export default function RootLayout() {
       // Close the complete authenticated runtime synchronously on every
       // foreground/reconnect, including same-epoch rechecks.
       setAuthorityGate({ epoch: checkedEpoch, status: 'checking' });
+      // A focused field keeps the soft keyboard up and keeps taking keys (a
+      // Bluetooth barcode scanner types into it) even under the cover.
+      Keyboard.dismiss();
       stopSyncEngine();
       stopBillingHydration();
       if (checking) {
@@ -487,14 +490,25 @@ export default function RootLayout() {
         {/* Internal builds only (EXPO_PUBLIC_PERF_PROBE=1): logs tap latency. */}
         {isTapLatencyProbeEnabled ? <TapLatencyProbe>{navigation}</TapLatencyProbe> : navigation}
       </View>
-      {isRecheckingAdmittedSession ? (
+      {/* The cover is itself a Modal. Every sheet in the app (withdraw, credit
+          payment, opening cash, the scanner…) is an RN Modal: its own native
+          window, which a View in the main window can neither cover nor stop
+          touches to. A Modal shown later sits above them all, so an open sheet
+          is covered too. onRequestClose swallows Android Back. */}
+      <Modal
+        visible={isRecheckingAdmittedSession}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={() => undefined}
+      >
         <View style={COVER} accessibilityViewIsModal testID="authority-recheck-cover">
           <BrandLoader
             title={t('gateCheckingTitle')}
             message={t(gate?.status === 'retrying' ? 'gateRetryingBody' : 'gateCheckingBody')}
           />
         </View>
-      ) : null}
+      </Modal>
       {/* Phase C Pass 1. Mounted ONCE, and outside the navigator on purpose: a
           confirmation raised just before a route change used to be unmounted by
           the screen that raised it, because the toast lived in that screen. */}

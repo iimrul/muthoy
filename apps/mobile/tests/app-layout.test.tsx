@@ -47,6 +47,8 @@ const databaseGate = vi.hoisted(() => ({
 
 const native = vi.hoisted(() => ({
   addEventListener: vi.fn(),
+  keyboardDismiss: vi.fn(),
+  modalRequestClose: { current: null as null | (() => void) },
   startSyncEngine: vi.fn(),
   stopSyncEngine: vi.fn(),
   startBillingHydration: vi.fn(),
@@ -85,6 +87,16 @@ vi.mock('react-native', () => ({
   ActivityIndicator: () => createElement('div'),
   StatusBar: { setBarStyle: vi.fn() },
   Alert: { alert: vi.fn() },
+  Keyboard: { dismiss: native.keyboardDismiss },
+  // An RN Modal is its own native window. Rendered only while visible, and
+  // tagged, so "the cover is a Modal" is asserted rather than assumed.
+  Modal: ({ children, visible, onRequestClose }: {
+    children?: ReactNode; visible?: boolean; onRequestClose?: () => void;
+  }) => {
+    if (!visible) return null;
+    native.modalRequestClose.current = onRequestClose ?? null;
+    return createElement('div', { 'data-native-modal': 'true' }, children);
+  },
 }));
 
 // The marker is what 'the navigator is mounted' means below: every closed-gate
@@ -571,6 +583,15 @@ describe('the pre-navigation authority gate (H-10 #6)', () => {
     const shield = view.container.querySelector('[data-pointer-events="none"]');
     expect(shield?.textContent).toContain('navigator-mounted');
     expect(shield?.getAttribute('data-a11y-hidden')).toBe('true');
+    // The cover is itself a native Modal, so it also sits above any sheet
+    // (every app sheet is an RN Modal) that was open when the check began.
+    const cover = view.container.querySelector('[data-testid="authority-recheck-cover"]');
+    expect(cover).not.toBeNull();
+    expect(cover?.closest('[data-native-modal="true"]')).not.toBeNull();
+    // The soft keyboard (and a Bluetooth scanner typing into a focused field)
+    // is cut off, and Android Back does not close the cover.
+    expect(native.keyboardDismiss).toHaveBeenCalled();
+    act(() => { native.modalRequestClose.current?.(); });
     expect(view.container.querySelector('[data-testid="authority-recheck-cover"]')).not.toBeNull();
 
     await act(async () => {
