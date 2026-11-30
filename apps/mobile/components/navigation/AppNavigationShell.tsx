@@ -327,7 +327,8 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
       {/* A2.3: only renders when sync refused this installation as unbound. */}
       <DeviceRelinkBanner />
       {/* The one branded confirm/notice dialog every screen raises (appAlert). */}
-      <AppAlertHost />
+      {/* Keyed by person: a switch of user remounts it, emptying its queue. */}
+      <AppAlertHost key={`${session.shopId}:${session.userId}`} />
       <Modal
         visible={moreOpen}
         transparent

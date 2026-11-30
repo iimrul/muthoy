@@ -76,8 +76,15 @@ export function AppAlertHost() {
       : [{ text: t("okLabel") }]
     : [];
   const cancel = buttons.find((button) => button.style === "cancel");
-  // What Back and a tap outside the card mean: cancel, or close a notice.
-  const dismissal = cancel ?? (buttons.length === 1 ? buttons[0] : undefined);
+  // What Back and a tap outside the card mean: cancel, or close a notice. A
+  // lone DESTRUCTIVE button is never pressed by a stray tap — it just closes.
+  const lone = buttons.length === 1 ? buttons[0] : undefined;
+  const dismissal = cancel ?? (lone && lone.style !== "destructive" ? lone : undefined);
+
+  // A queued "Delete?" belongs to the screen and the person that raised it.
+  // When the host goes (sign-out, a closed gate) or is remounted for another
+  // person (the shell keys it by user), nothing queued may reappear later.
+  useEffect(() => () => useAppAlertStore.setState({ queue: [] }), []);
 
   const press = (button: AppAlertButton | undefined) => {
     if (!current) return;

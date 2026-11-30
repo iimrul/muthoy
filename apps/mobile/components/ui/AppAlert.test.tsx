@@ -140,6 +140,35 @@ describe('appAlert', () => {
   });
 });
 
+describe('a queued dialog never outlives its screen or its person (review, 2026-11-28)', () => {
+  it('is dropped when the host unmounts, so it cannot reappear after a sign-out', () => {
+    const onDelete = vi.fn();
+    const first = render(createElement(AppAlertHost));
+    act(() => appAlert('Archive shop?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Archive', style: 'destructive', onPress: onDelete },
+    ]));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    first.unmount();
+    // The shell comes back (next sign-in, or the gate reopening): nothing waits.
+    render(createElement(AppAlertHost));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('a lone destructive button is never pressed by Back or a tap outside', () => {
+    const onDelete = vi.fn();
+    render(createElement(AppAlertHost));
+    act(() => appAlert('Delete?', undefined, [{ text: 'Delete', style: 'destructive', onPress: onDelete }]));
+    act(() => { back.handler?.(); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => appAlert('Delete?', undefined, [{ text: 'Delete', style: 'destructive', onPress: onDelete }]));
+    fireEvent.click(screen.getByLabelText('Close'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+});
+
 describe('no screen falls back to the system Alert', () => {
   it('every app/ and components/ dialog goes through appAlert', async () => {
     const { readdirSync, readFileSync, statSync } = await import('node:fs');
