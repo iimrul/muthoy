@@ -104,9 +104,22 @@ file lists only what the open PRs still owe on a device. Rules for this file:
 - [ ] A sheet with several mistakes: every row's card shows the medicine name,
       the Bangla column and the exact value.
 - [ ] A Bangla company name, a near-miss company spelling (warning) and a
-      tablet/capsule pair all behave as described. *(review findings; fixes
-      pending)*
+      tablet/capsule pair all behave as described. *(review fixes done
+      2026-11-30, 3827e23)*
+- [ ] "ACI" and "ACI HealthCare" stay two companies; "Ltd" and "Limited" are
+      one.
+- [ ] A row with the form left blank, after a row of the same medicine that
+      says "tablet", joins that tablet (one medicine, not two).
+- [ ] A form the app does not know ("Suppository") is saved with no form,
+      and listed as a warning.
+- [ ] A column with a wrong name ("Exp" instead of expiry_date) is listed
+      under "Whole file" before importing.
 - [ ] An Excel-mangled barcode (E+) is refused.
+- [ ] A UPC barcode that lost its leading 0 in Excel is saved as written, and
+      the warning shows the code the box probably carries. Scan the box: if
+      it does not match, the warning's advice is right.
+- [ ] A CSV shared from WhatsApp or Drive that reports its size as 0 still
+      imports (or says "too large" over 2 MB).
 - [ ] The import syncs to DEV, and the owner's second device sees it.
 - [ ] A 1,000-row file and a bigger file both behave correctly.
 
@@ -116,7 +129,17 @@ file lists only what the open PRs still owe on a device. Rules for this file:
       (migration 45), and the owner sees the stock and the audit row.
 - [ ] Staff WITHOUT the grant cannot reach it.
 - [ ] Staff adding to an existing medicine below its current sale price is
-      refused. *(decision খ, 2026-11-30; fix pending, migration 46)*
+      refused on the phone with "ask the owner to lower it", and nothing
+      syncs. At the price, or above, it saves. *(decision খ; migration 46
+      APPLIED ON DEV 2026-11-30; app 6634a7b)*
+- [ ] The Owner can still add the same medicine at a lower price.
+- [ ] "Current price" means: the highest sale price of the batches that still
+      have stock; when all are sold out, the newest batch's price.
+- [ ] After migration 46, an ordinary staff sale, purchase and opening stock
+      still sync on DEV (migration 46 removed service_role's direct access to
+      two internal functions; the sync path never used it).
+- [ ] A production build (or production variant) asks Staff for a supplier,
+      as before. Do not install a production build on DEV.
 - [ ] Staff signed in on an owner-enrolled phone: does the server accept the
       add? *(review finding, unverified)*
 
@@ -130,6 +153,11 @@ file lists only what the open PRs still owe on a device. Rules for this file:
 
 - [ ] Migration 44 (pull server clock) on PROD.
 - [ ] Migration 45 (staff opening stock) on PROD.
-- [ ] Migration 46 (opening-stock hardening) on PROD, once written and
-      DEV-tested.
+- [ ] Migration 46 (opening-stock hardening; written and applied on DEV
+      2026-11-30) on PROD, after the DEV device tests above.
 - [ ] PR #28 must not reach a PROD build before PROD has migrations 45 and 46.
+      The app now enforces this itself (`config/serverFeatures.ts`:
+      production = off); switch it on only together with the PROD apply.
+- [ ] Not yet planned, needs its own approval: the staff purchase path
+      (`inventory_add_purchase`, live on PROD) accepts a date far in the
+      future the way 45 did. Found in the 46 review.
