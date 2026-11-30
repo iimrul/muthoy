@@ -16,12 +16,16 @@ import {
   resolvePermission,
   toRole,
   type PermissionOverrides,
+  type Role,
 } from "../domain/permissions";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Throws NotAuthorizedError unless the live actor is the Owner or holds inventory_add. */
-export function assertInventoryAddInTransaction(tx: Transaction, shopId: string, actorUserId: string): void {
+/**
+ * Throws NotAuthorizedError unless the live actor is the Owner or holds
+ * inventory_add; returns the actor's live role.
+ */
+export function assertInventoryAddInTransaction(tx: Transaction, shopId: string, actorUserId: string): Role {
   const roleRow = tx
     .select({ role: roles.name })
     .from(users)
@@ -50,4 +54,5 @@ export function assertInventoryAddInTransaction(tx: Transaction, shopId: string,
     if (permission) overrides[permission] = row.allowed;
   }
   if (!resolvePermission(role, "inventory_add", overrides)) throw new NotAuthorizedError();
+  return role;
 }

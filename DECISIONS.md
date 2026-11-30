@@ -6283,3 +6283,30 @@ only).
   - Form: staff saves without a supplier.
   - Mutation run: 3 of 3 caught. The in-transaction recheck was unproven
     until the race case was added.
+
+### 2026-11-30 — Review fixes: the server guard and the price floor (founder: "১. করো", "২. খ")
+
+- **The shipping rule is now code, not a note.** `config/serverFeatures.ts`
+  records, per app variant, whether its backend has migrations 45 and 46:
+  development and preview (DEV) yes, production (PROD) no.
+  - Where it is no, the form asks a staff member for a supplier as before,
+    and `createOpeningStock` refuses a staff add
+    (`StaffOpeningStockUnavailableError`) before anything reaches the outbox.
+  - The Owner is never affected.
+  - Production is switched on only in the change that records the
+    founder-approved PROD apply of 45 and 46.
+- **Decision খ on the phone too** (`db/currentSalePrice.ts`): the same floor
+  as migration 46. That is the highest sale price among live batches with
+  stock, else the newest live batch's, else none.
+  - A staff price below it is refused inside the save transaction
+    (`BelowCurrentPriceError`) with "ask the owner to lower it".
+  - The message has no amount: money must render in DM Mono (rule 6), and an
+    error line is one plain text.
+  - The phone's copy can lag the server (an Owner's newer batch not yet
+    pulled). The server then refuses, and the add shows in the failed-sync
+    list; it is never silently changed.
+- PR #24's review fixes (limits, typed duplicate batch, supplier phone) are
+  merged in.
+- **Tests.** Real SQLite and the form: 49 together, including the floor
+  three ways, the Owner exemption, a backend without 45/46, and the mapped
+  message. Mutation run: 11 of 11 caught.

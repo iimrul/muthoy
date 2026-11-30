@@ -5,15 +5,23 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { asPaisa } from '@muthoy/types';
 import { sqlite } from './test/expo-sqlite';
 import { ALWAYS_LIVE } from './errors';
 
+// Which backend accepts a staff add is per build (config/serverFeatures.ts);
+// a test names it rather than reading this machine's environment.
+const serverFeature = vi.hoisted(() => ({ accepts: true }));
+vi.mock('../config/serverFeatures', () => ({ serverAcceptsStaffOpeningStock: () => serverFeature.accepts }));
+
 const { db } = await import('./client');
 const schema = await import('./schema');
 const { createOpeningStock } = await import('./inventoryImport');
+const { createSupplier, DuplicateSupplierError } = await import('./suppliers');
+const { BelowCurrentPriceError, DuplicateBatchError, StaffOpeningStockUnavailableError } = await import('./errors');
+const { currentSalePriceFloor } = await import('./currentSalePrice');
 
 function applyMigration(name: string): void {
   sqlite.exec(readFileSync(resolve('apps/mobile/db/migrations', name), 'utf8'));
@@ -160,6 +168,37 @@ describe('opening stock: a medicine added without a supplier (item 12)', () => {
     expect(db.select().from(schema.syncQueue).all()).toHaveLength(before);
   });
 
+  it('says a repeated batch already exists (typed), and refuses numbers the server cannot hold', async () => {
+    const medicine = db.select().from(schema.medicines).get();
+    if (!medicine) throw new Error('fixture missing');
+    const before = db.select().from(schema.syncQueue).all().length;
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE, existingMedicineId: medicine.id, batch: BATCH,
+    })).rejects.toBeInstanceOf(DuplicateBatchError);
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE,
+      medicine: { name: 'Huge', unitOfMeasure: 'piece', requiresPrescription: false },
+      batch: { ...BATCH, batchNo: 'HUGE-1', quantity: 1_000_001 },
+    })).rejects.toThrow('too large');
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE,
+      medicine: { name: 'Pricey', unitOfMeasure: 'piece', requiresPrescription: false },
+      batch: { ...BATCH, batchNo: 'PRICE-1', salePrice: asPaisa(100_000_001) },
+    })).rejects.toThrow('too large');
+    expect(db.select().from(schema.syncQueue).all()).toHaveLength(before);
+  });
+
+  it('treats 017… and +8801… as the same supplier phone', async () => {
+    await createSupplier('shop', 'owner', { name: 'Ma Pharma', phone: '01712345678' }, ALWAYS_LIVE);
+    await expect(createSupplier('shop', 'owner', { name: 'ma pharma ', phone: '+8801712345678' }, ALWAYS_LIVE))
+      .rejects.toBeInstanceOf(DuplicateSupplierError);
+    await expect(createSupplier('shop', 'owner', { name: 'Ma Pharma', phone: '8801712345678' }, ALWAYS_LIVE))
+      .rejects.toBeInstanceOf(DuplicateSupplierError);
+    // A different number under the same name is a different supplier.
+    await expect(createSupplier('shop', 'owner', { name: 'Ma Pharma', phone: '01812345678' }, ALWAYS_LIVE))
+      .resolves.toMatchObject({ name: 'Ma Pharma' });
+  });
+
   it('a capsule with the same name is allowed once the owner confirms it is a different product', async () => {
     const capsule = await createOpeningStock({
       shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE, confirmDistinctMedicine: true,
@@ -170,5 +209,104 @@ describe('opening stock: a medicine added without a supplier (item 12)', () => {
       .where(eq(schema.medicines.name, 'Telmepress 20')).all();
     expect(rows.map((row) => row.type).sort()).toEqual(['capsule', 'tablet']);
     expect(rows.some((row) => row.id === capsule.medicineId)).toBe(true);
+  });
+});
+
+// Decision খ and migration 46: Staff never undercut an existing medicine's
+// current price, and a build whose backend lacks 45/46 never queues a staff add.
+describe('staff opening stock: the current-price floor and server support', () => {
+  const NOW = '2026-11-30T00:00:00.000Z';
+
+  function grantStaff(allowed: boolean): void {
+    db.insert(schema.userPermissions)
+      .values({ id: 'staff-inventory-add', shopId: 'shop', userId: 'staff', key: 'inventory_add', allowed, createdAt: NOW, updatedAt: NOW })
+      .onConflictDoUpdate({ target: schema.userPermissions.id, set: { allowed } })
+      .run();
+  }
+
+  /** A medicine with the given batches already on the shelf (stock set directly, as the ledger would). */
+  function shelf(id: string, rows: { id: string; price: number; stock: number; createdAt?: string; deleted?: boolean }[]): string {
+    db.insert(schema.medicines).values({ id, shopId: 'shop', name: `Floor ${id}`, createdAt: NOW, updatedAt: NOW }).run();
+    for (const row of rows) {
+      db.insert(schema.batches).values({
+        id: row.id, shopId: 'shop', medicineId: id, batchNo: `SHELF-${row.id}`, expiryDate: null,
+        stock: 0, purchasePrice: asPaisa(1), salePrice: asPaisa(row.price), isDeleted: row.deleted ?? false,
+        createdAt: row.createdAt ?? NOW, updatedAt: row.createdAt ?? NOW,
+      }).run();
+      // A batch opens at 0; its stock arrives as a movement (client ledger rule).
+      if (row.stock > 0) {
+        db.insert(schema.inventoryMovements).values({
+          id: `mv-${row.id}`, shopId: "shop", batchId: row.id, changeQty: row.stock, reason: "adjustment",
+          refId: null, createdBy: "owner", createdAt: NOW, updatedAt: NOW,
+        }).run();
+      }
+    }
+    return id;
+  }
+
+  const floorOf = (medicineId: string) => db.transaction((tx) => currentSalePriceFloor(tx, 'shop', medicineId));
+  const queued = () => db.select().from(schema.syncQueue).all().length;
+  const staffAdd = (medicineId: string, salePrice: number, batchNo: string) => createOpeningStock({
+    shopId: 'shop', actorUserId: 'staff', isStillActive: ALWAYS_LIVE, existingMedicineId: medicineId,
+    batch: { ...BATCH, batchNo, salePrice: asPaisa(salePrice) },
+  });
+
+  beforeEach(() => {
+    serverFeature.accepts = true;
+    grantStaff(true);
+  });
+
+  it('is the highest price still on the shelf, ignoring sold-out and deleted batches', () => {
+    const id = shelf('floor-shelf', [
+      { id: 'fs-1', price: 900, stock: 5 },
+      { id: 'fs-2', price: 1000, stock: 3 },
+      { id: 'fs-3', price: 2000, stock: 0 },
+      { id: 'fs-4', price: 5000, stock: 4, deleted: true },
+    ]);
+    expect(floorOf(id)).toBe(1000);
+  });
+
+  it('is the newest batch\'s price when every batch is sold out, and none without a batch', () => {
+    const soldOut = shelf('floor-sold-out', [
+      { id: 'so-1', price: 1200, stock: 0, createdAt: '2026-10-01T00:00:00.000Z' },
+      { id: 'so-2', price: 800, stock: 0, createdAt: '2026-11-01T00:00:00.000Z' },
+    ]);
+    expect(floorOf(soldOut)).toBe(800);
+    expect(floorOf(shelf('floor-empty', []))).toBeNull();
+  });
+
+  it('refuses a staff price below it, writes nothing, and takes one at it', async () => {
+    const id = shelf('floor-staff', [{ id: 'st-1', price: 1000, stock: 5 }]);
+    const before = queued();
+    const refused = staffAdd(id, 999, 'ST-LOW');
+    await expect(refused).rejects.toBeInstanceOf(BelowCurrentPriceError);
+    await expect(refused).rejects.toMatchObject({ currentPrice: 1000 });
+    expect(queued()).toBe(before);
+    expect(db.select().from(schema.batches).where(eq(schema.batches.batchNo, 'ST-LOW')).all()).toEqual([]);
+    const at = await staffAdd(id, 1000, 'ST-AT');
+    expect(db.select({ salePrice: schema.batches.salePrice }).from(schema.batches).where(eq(schema.batches.id, at.batchId)).get())
+      .toEqual({ salePrice: 1000 });
+  });
+
+  it('never limits the Owner', async () => {
+    const id = shelf('floor-owner', [{ id: 'ow-1', price: 1000, stock: 5 }]);
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE, existingMedicineId: id,
+      batch: { ...BATCH, batchNo: 'OW-LOW', salePrice: asPaisa(100) },
+    })).resolves.toMatchObject({ medicineId: id });
+  });
+
+  it('refuses a staff add on a backend without migrations 45/46, and writes nothing; the Owner still may', async () => {
+    serverFeature.accepts = false;
+    const before = queued();
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'staff', isStillActive: ALWAYS_LIVE,
+      medicine: { name: 'Old Server Med', unitOfMeasure: 'piece', requiresPrescription: false }, batch: { ...BATCH, batchNo: 'OLD-1' },
+    })).rejects.toBeInstanceOf(StaffOpeningStockUnavailableError);
+    expect(queued()).toBe(before);
+    await expect(createOpeningStock({
+      shopId: 'shop', actorUserId: 'owner', isStillActive: ALWAYS_LIVE,
+      medicine: { name: 'Owner Old Server Med', unitOfMeasure: 'piece', requiresPrescription: false }, batch: { ...BATCH, batchNo: 'OLD-2' },
+    })).resolves.toMatchObject({ batchId: expect.any(String) });
   });
 });

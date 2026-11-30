@@ -28,6 +28,8 @@ import {
   listSupplierPickerOptions,
 } from "../../db/suppliers";
 import { createOpeningStock } from "../../db/inventoryImport";
+import { serverAcceptsStaffOpeningStock } from "../../config/serverFeatures";
+import { MAX_BATCH_QUANTITY, MAX_LOW_STOCK_THRESHOLD } from "../../domain/stockLimits";
 import { colors } from "@muthoy/constants";
 import { parseScannedMedicineStrip } from "../../domain/ocrText";
 import type { MedicinePrefill } from "../../domain/catalogPrefill";
@@ -86,6 +88,9 @@ export function ManualEntryForm({
     Awaited<ReturnType<typeof listSupplierPickerOptions>>
   >([]);
   const [supplierId, setSupplierId] = useState("");
+  // The Owner always may; a staff member only where the backend has
+  // migrations 45 and 46 (decision B2, config/serverFeatures.ts).
+  const canSkipSupplier = session.role === "owner" || serverAcceptsStaffOpeningStock();
   const [paymentType, setPaymentType] = useState<PurchasePaymentType>("cod");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -235,11 +240,25 @@ export function ManualEntryForm({
         setErrorMessage(t("fillRequiredFieldsLabel"));
         return;
       }
+      // A staff member needs a supplier until this build's backend accepts
+      // their supplier-less add (migrations 45 and 46; config/serverFeatures.ts).
+      if (!supplierId && !canSkipSupplier) {
+        setErrorMessage(t("staffNeedsSupplierLabel"));
+        return;
+      }
       if (
         !Number.isInteger(input.firstBatch.quantity) ||
         input.firstBatch.quantity < 1
       ) {
         setErrorMessage(t("quantityMinimumLabel"));
+        return;
+      }
+      // Past these the server refuses the whole sync group (int4), stranding it.
+      if (
+        input.firstBatch.quantity > MAX_BATCH_QUANTITY ||
+        (input.threshold ?? 0) > MAX_LOW_STOCK_THRESHOLD
+      ) {
+        setErrorMessage(t("quantityTooLargeLabel"));
         return;
       }
       if (input.firstBatch.salePrice <= input.firstBatch.purchasePrice) {
@@ -573,12 +592,12 @@ export function ManualEntryForm({
         }
         loadManufacturerSuggestions={(query) => listManufacturerSuggestions(session.shopId, query)}
         // Item 12 / decision B2: optional for the Owner AND for a staff member
-        // with inventory_add (this form's own gate); without a supplier the
-        // stock is opening stock (server: migration 45 for Staff).
-        isOptional
+        // with inventory_add (this form's own gate) whose backend accepts it;
+        // without a supplier the stock is opening stock.
+        isOptional={canSkipSupplier}
       />
 
-      {!supplierId ? (
+      {!supplierId && canSkipSupplier ? (
         <View className="flex-row gap-2 rounded-xl bg-brand-softGreen p-3">
           <Feather name="info" size={16} color={colors.brandGreen} />
           <Text className="flex-1 font-sans text-xs text-richBlack">{t("openingStockHint")}</Text>

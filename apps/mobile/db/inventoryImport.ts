@@ -4,8 +4,20 @@ import type { Paisa } from "@muthoy/types";
 import { requireOwner, requirePermission } from "./auth";
 import { db } from "./client";
 import { permissionForDataGate } from "./dataAccessGates";
-import { assertSessionLive } from "./errors";
+import {
+  assertSessionLive,
+  BelowCurrentPriceError,
+  DuplicateBatchError,
+  StaffOpeningStockUnavailableError,
+} from "./errors";
+import { currentSalePriceFloor } from "./currentSalePrice";
 import { assertInventoryAddInTransaction } from "./inventoryAddGate";
+import { serverAcceptsStaffOpeningStock } from "../config/serverFeatures";
+import {
+  MAX_BATCH_QUANTITY,
+  MAX_LOW_STOCK_THRESHOLD,
+  MAX_UNIT_PRICE_PAISA,
+} from "../domain/stockLimits";
 import { auditLogs, batches, inventoryImports, medicines } from "./schema";
 import { addStock } from "./stockLedger";
 import { recordChange, type SyncOperationGroup } from "./sync-helpers";
@@ -391,7 +403,10 @@ export async function importInventoryCsv(
  * one audit row). The Owner, or a staff member holding the explicit
  * inventory_add grant (decision B2): the server accepts exactly this one-row
  * graph from such a staff member from migration 45
- * (20261127000000_staff_opening_stock.sql) — never a CSV file.
+ * (20261127000000_staff_opening_stock.sql) — never a CSV file. Migration 46
+ * adds limits and decision খ: on an existing medicine, never below its
+ * current sale price. A build whose backend has neither refuses Staff here
+ * (config/serverFeatures.ts) instead of stranding the add.
  */
 export interface OpeningStockInput {
   shopId: string;
@@ -427,6 +442,13 @@ export async function createOpeningStock(
   const { batch } = input;
   if (!Number.isSafeInteger(batch.quantity) || batch.quantity < 1)
     throw new Error("Opening stock quantity must be a positive whole number");
+  // The server refuses anything past int4 and the whole group would strand.
+  if (batch.quantity > MAX_BATCH_QUANTITY)
+    throw new Error("Opening stock quantity is too large");
+  if (batch.purchasePrice > MAX_UNIT_PRICE_PAISA || batch.salePrice > MAX_UNIT_PRICE_PAISA)
+    throw new Error("Opening stock price is too large");
+  if ((input.medicine?.threshold ?? 0) > MAX_LOW_STOCK_THRESHOLD)
+    throw new Error("Low-stock threshold is too large");
   if (!batch.batchNo.trim()) throw new Error("Batch number is required");
   if (batch.expiryDate) assertIsoDate(batch.expiryDate);
   if (!input.existingMedicineId && !input.medicine?.name.trim())
@@ -438,7 +460,10 @@ export async function createOpeningStock(
   db.transaction((tx) => {
     assertSessionLive(input.isStillActive);
     // A grant revoked since the guard above must not slip into the outbox.
-    assertInventoryAddInTransaction(tx, input.shopId, input.actorUserId);
+    const role = assertInventoryAddInTransaction(tx, input.shopId, input.actorUserId);
+    // A staff add on a backend without migrations 45/46 would be refused there
+    // and strand in the failed-sync list (config/serverFeatures.ts).
+    if (role !== "owner" && !serverAcceptsStaffOpeningStock()) throw new StaffOpeningStockUnavailableError();
     if (input.existingMedicineId) {
       const existing = tx
         .select({ id: medicines.id })
@@ -451,6 +476,12 @@ export async function createOpeningStock(
         .get();
       if (!existing) throw new Error("Medicine does not belong to this shop");
       medicineId = existing.id;
+      // Decision খ: Staff never undercut the medicine's current price; the
+      // server refuses it too (migration 46). The Owner is never limited.
+      if (role !== "owner") {
+        const floor = currentSalePriceFloor(tx, input.shopId, medicineId);
+        if (floor !== null && batch.salePrice < floor) throw new BelowCurrentPriceError(floor);
+      }
       const duplicate = tx
         .select({ id: batches.id })
         .from(batches)
@@ -460,7 +491,9 @@ export async function createOpeningStock(
           eq(batches.batchNo, batch.batchNo.trim()),
         ))
         .get();
-      if (duplicate) throw new Error("This batch already exists for the medicine");
+      // Typed, so the form says "this batch already exists" instead of a
+      // "try again" that can never succeed (review, 2026-11-28).
+      if (duplicate) throw new DuplicateBatchError(medicineId, batch.batchNo.trim());
     } else if (!input.confirmDistinctMedicine) {
       // A name is a warning, never proof of identity (same rule as a purchase).
       const sameName = tx

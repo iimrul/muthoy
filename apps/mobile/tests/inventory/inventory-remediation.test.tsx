@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { asPaisa } from "@muthoy/types";
+import { BelowCurrentPriceError } from "../../db/errors";
 
 interface StubProps {
   children?: ReactNode;
@@ -188,6 +189,10 @@ vi.mock("../../db/suppliers", () => ({
 // Item 12: the Owner's supplier-less add is opening stock.
 const openingDeps = vi.hoisted(() => ({ createOpeningStock: vi.fn() }));
 vi.mock("../../db/inventoryImport", () => ({ createOpeningStock: openingDeps.createOpeningStock }));
+const serverFeature = vi.hoisted(() => ({ acceptsStaffOpeningStock: true }));
+vi.mock("../../config/serverFeatures", () => ({
+  serverAcceptsStaffOpeningStock: () => serverFeature.acceptsStaffOpeningStock,
+}));
 vi.mock("../../sync", () => ({ triggerSyncNow: deps.triggerSyncNow }));
 
 // W2-02. The catalogue is real SQLite + FTS5 (db/medicineCatalog.ts); this
@@ -340,6 +345,7 @@ describe("The supplier is optional when the Owner adds a medicine (item 12, 2026
     deps.searchRestockMedicines.mockResolvedValue([]);
     openingDeps.createOpeningStock.mockReset();
     openingDeps.createOpeningStock.mockResolvedValue({ importId: "imp-1", medicineId: "med-1", batchId: "batch-1" });
+    serverFeature.acceptsStaffOpeningStock = true;
   });
 
   it("saves the Owner's medicine as opening stock: no supplier, no payment method, no purchase", async () => {
@@ -371,6 +377,34 @@ describe("The supplier is optional when the Owner adds a medicine (item 12, 2026
       medicine: expect.objectContaining({ name: "Telmepress 20" }),
     }));
     expect(deps.createMedicineWithPurchase).not.toHaveBeenCalled();
+  });
+
+  it("still asks a staff member for a supplier where the server cannot take their add yet, and writes nothing", async () => {
+    serverFeature.acceptsStaffOpeningStock = false;
+    renderManualForRestock("staff");
+    await fillNewMedicineWithoutSupplier();
+    expect(screen.queryByText(/added as opening stock/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(await screen.findByText(/adding stock without one is for the owner/i)).toBeTruthy();
+    expect(openingDeps.createOpeningStock).not.toHaveBeenCalled();
+    expect(deps.createMedicineWithPurchase).not.toHaveBeenCalled();
+  });
+
+  it("never asks the Owner for a supplier, whatever the server", async () => {
+    serverFeature.acceptsStaffOpeningStock = false;
+    renderManualForRestock("owner");
+    await fillNewMedicineWithoutSupplier();
+    expect(screen.getByText(/added as opening stock/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(openingDeps.createOpeningStock).toHaveBeenCalled();
+  });
+
+  it("explains a sale price below the medicine's current price (decision খ)", async () => {
+    openingDeps.createOpeningStock.mockRejectedValueOnce(new BelowCurrentPriceError(1500));
+    renderManualForRestock("staff");
+    await fillNewMedicineWithoutSupplier();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(await screen.findByText(/cannot be lower than this medicine's current sale price/)).toBeTruthy();
   });
 
   it("choosing a supplier brings back the purchase path and its payment method", async () => {

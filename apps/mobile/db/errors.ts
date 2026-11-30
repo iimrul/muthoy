@@ -9,6 +9,29 @@ import { ACCESS_DENIED_MESSAGE } from '../domain/permissions';
 // constraint at db/schema.ts's batches_shop_medicine_batchno_unique index.
 // Screens catch this and render the message inline under the batch-number
 // field (Volume 0 Day 8: "a friendly error, not a crash") — never an Alert.
+/**
+ * Decision খ (founder, 2026-11-28): Staff never give new stock of an existing
+ * medicine a sale price below its current one (db/currentSalePrice.ts).
+ */
+export class BelowCurrentPriceError extends Error {
+  /** The current price, in paisa. */
+  readonly currentPrice: number;
+
+  constructor(currentPrice: number) {
+    super("Sale price is below this medicine's current sale price.");
+    this.name = 'BelowCurrentPriceError';
+    this.currentPrice = currentPrice;
+  }
+}
+
+/** This build's backend does not yet accept Staff opening stock (config/serverFeatures.ts). */
+export class StaffOpeningStockUnavailableError extends Error {
+  constructor() {
+    super('Adding stock without a supplier is not available for staff yet.');
+    this.name = 'StaffOpeningStockUnavailableError';
+  }
+}
+
 export class DuplicateBatchError extends Error {
   readonly medicineId: string;
   readonly batchNo: string;
