@@ -6490,3 +6490,44 @@ through "Add stock to existing medicine", and a batch edit could lower a price.
   - Editing batch ZT-ACI1 from ৳3 to ৳2.50 was refused with "স্টাফ বিক্রয়
     মূল্য কমাতে পারবেন না। কমাতে হলে মালিককে বলুন।"
   - DEV afterwards: no ZT-FLOOR-E1 batch, ZT-ACI1 still ৳3 and untouched.
+
+## 2026-12-01 — Migration 49: a stock movement keeps the batch's edit time
+
+The founder asked for the problem found while testing migration 48 to be fixed
+("সমস্যা যেটা চোখে পড়েছে সেটা ফিক্স করে ফেলো") and approved the plan
+("অনুমোদন: DEV, তারপর PROD", 2026-12-01).
+
+- **Problem.** Every stock movement set its batch's `updated_at` to the server
+  clock (`apply_inventory_movement`, 2026-08-18). That column is the
+  last-write-wins clock for a batch's price, expiry and batch number. So a
+  phone's batch edit made before a sale of that batch reached the server was
+  "older" than the server row: the server reported it applied and changed
+  nothing. The editing phone, pulling the bumped row, also overwrote its own
+  unpushed edit.
+- **Why the bump could go.**
+  - It existed so other phones' pull cursors would pass the batch.
+  - Since migration 44 the pull pages by `server_changed_at`, which its
+    trigger stamps on every batch update, the movement's included.
+  - Phones never take `stock` or `oversold_at` from the wire; they derive
+    both from their own ledger.
+- **Change (migration 49, `20261201020000_movement_keeps_batch_edit_time`).**
+  - The trigger function no longer sets `updated_at`. Stock and the oversell
+    marker behave as before.
+  - A fail-closed guard accepts only the 2026-08-18 body (md5 `50213651…`)
+    or this one.
+  - No table, column, trigger or ACL change. No phone change; old app
+    versions benefit too.
+  - Rows bumped before this keep their value.
+  - Rollback class B: redeploy the 2026-08-18 body.
+- **Tests.**
+  - `movement-keeps-batch-edit-time.pgtest.ts`, 7 tests through the real push:
+    - the edit made before the sale now applies;
+    - an older edit is still skipped;
+    - stock and the pull stamp still move;
+    - oversell is still marked;
+    - shape, re-apply and the guard.
+  - Mutation run: 4 of 4 caught. Putting the bump back makes the edit test
+    fail, which is the bug.
+  - Declarations moved together (49 of 49, B: 31).
+- **Rollout.** DEV first, then PROD with migrations 44–48 (founder approved
+  both).

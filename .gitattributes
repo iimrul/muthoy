@@ -49,6 +49,7 @@ backend/supabase/migrations/20261127000000_staff_opening_stock.sql text eol=lf
 backend/supabase/migrations/20261130000000_staff_opening_stock_hardening.sql text eol=lf
 backend/supabase/migrations/20261201000000_held_sale_completion_order.sql text eol=lf
 backend/supabase/migrations/20261201010000_staff_price_floor_everywhere.sql text eol=lf
+backend/supabase/migrations/20261201020000_movement_keeps_batch_edit_time.sql text eol=lf
 backend/supabase/held-migrations/staff-sale-credit-reconciliation.sql text eol=lf
 scripts/render-rollback-docs.mjs text eol=lf
 scripts/post-e4-evidence-manifest.mjs text eol=lf
