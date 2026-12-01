@@ -6400,3 +6400,26 @@ price.
     exemption).
 - **Rollout.** DEV first (founder approval for DEV). PROD needs migrations 44,
   45 and 46, each with the founder's separate approval (rule 16).
+
+## 2026-12-01 — Migration 47: a resumed held sale reaches the server
+
+The founder approved plan 1 ("১ অনুমোদন", 2026-12-01). See
+`docs/plans/held-sale-sync-and-price-floor-2026-12-01.md`.
+
+- **Server (migration 47, `20261201000000_held_sale_completion_order`).** The
+  dispatcher (`sync_apply_operation_pre_b3_withdrawal`) now ranks `sale_drafts`
+  42 instead of 35: after `sales` (40), still before `sale_draft_items` (45).
+  A `do` block patches that one rank in the live body. It refuses to run unless
+  the body md5 is `40f892c3…` (the same on DEV and PROD), the old rank appears
+  once, and the owner, security definer and search_path are as expected. It
+  then checks that the patch landed. The ACL is unchanged.
+- **Phone.** A completion the server refused before the fix ("sale draft
+  reference") is re-queued once per shop, as a whole operation with attempts
+  reset (`requeueRefusedHeldSaleCompletions`, `sync/heldSaleRequeue.ts`). It
+  runs only when `config/serverFeatures.ts` says the backend has migration 47:
+  development and preview yes, production **no until PROD has 47**.
+- **Tests.** `held-sale-completion.pgtest.ts` (7) failed with MU003 before the
+  migration and passes after it. `held-sale-requeue.sqlite.test.ts` (4). The
+  migration declarations moved together.
+- Not yet: the DEV apply, device check of the stuck INV-…032, PROD (separate
+  approval).

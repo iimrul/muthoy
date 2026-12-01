@@ -176,6 +176,8 @@ export default defineConfig({
       "apps/mobile/crashReporting/crash-reporting.test.ts",
       "apps/mobile/state/liveSyncState.test.ts",
       "apps/mobile/db/receiptless-restock.sqlite.test.ts",
+      // Migration 47: refused held-sale completions go out once more.
+      "apps/mobile/db/held-sale-requeue.sqlite.test.ts",
       "apps/mobile/db/environment-binding.test.ts",
       "apps/mobile/db/medicine-catalog.sqlite.test.ts",
       // W2-03: the folded-key migration, its backfill and the union query,
@@ -512,6 +514,9 @@ export default defineConfig({
       "backend/supabase/pgtest/sync-pull-server-clock.pgtest.ts",
       // Migration 45: Staff one-row opening stock (founder decision B2).
       "backend/supabase/pgtest/staff-opening-stock.pgtest.ts",
+      // Migration 47: a resumed held sale reaches the server (device run
+      // 2026-12-01; founder "১ অনুমোদন").
+      "backend/supabase/pgtest/held-sale-completion.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

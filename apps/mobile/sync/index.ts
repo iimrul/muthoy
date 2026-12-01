@@ -2,6 +2,7 @@ import { AppState, InteractionManager, type AppStateStatus } from 'react-native'
 import { subscribeToReconnect, hasNetworkConnection } from './connectivity';
 import { DeviceAccessRevokedDuringSyncError, pullChanges } from './pull';
 import { pushPendingRows } from './push';
+import { requeueHeldSaleCompletionsOnce } from './heldSaleRequeue';
 import { nudgeBillingHydration } from './billingHydration';
 import { DEVICE_REENROLMENT_CODES, DEVICE_REVOCATION_CODES, SyncHaltedError } from './invoke';
 import { applyPulledDeviceAuthority } from './deviceRegistry';
@@ -203,6 +204,14 @@ async function runCycle(
     // The token goes DOWN into push and pull. Checking it only out here would
     // leave their internal batch/page loops running after a handover — the
     // loops are where sync_queue and the pull cursor are actually written.
+    // Migration 47: held-sale completions refused before the server learnt to
+    // apply a draft after its sale go out once more (a no-op once done, and on
+    // a backend without the fix). Never allowed to stop the cycle.
+    try {
+      requeueHeldSaleCompletionsOnce(shopId);
+    } catch (error) {
+      console.warn('Held-sale re-queue failed', error);
+    }
     const pushCompleted = await pushPendingRows(shopId, isCancelled);
     if (isCancelled()) {
       return { status: 'skipped', reason: 'cancelled' };

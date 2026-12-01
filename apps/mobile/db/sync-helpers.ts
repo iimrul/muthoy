@@ -1,5 +1,5 @@
 import { appendRecoveryJournal } from "./recoveryJournal";
-import { and, asc, count, desc, eq, gte, isNull, max, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, like, max, or } from "drizzle-orm";
 import { canonicalizeExpenseCategory } from "@muthoy/validation";
 import { medicineSearchKeys } from "@muthoy/utils";
 import {
@@ -1963,6 +1963,48 @@ export function markSyncRowSent(id: string): void {
     .set({ status: "sent", lastError: null })
     .where(eq(syncQueue.id, id))
     .run();
+}
+
+/** The server's words for the refusal migration 47 removes (MU003). */
+export const HELD_SALE_REFUSAL = "sale draft reference";
+
+/**
+ * Migration 47 (founder 2026-12-01, "১ অনুমোদন"). Until then the server refused
+ * every resumed held sale ("cross-shop sale draft reference"): it applied the
+ * draft before the sale it names. The phone marked the whole operation failed
+ * and never sent it again, so the sale lived only on that phone.
+ *
+ * Puts each such refused `draft_complete` operation back in the queue — every
+ * row of the group, attempts reset — and nothing else. Safe to resend: the
+ * refused attempt rolled back completely on the server, and every row keeps
+ * its id. Returns how many rows were re-queued.
+ */
+export function requeueRefusedHeldSaleCompletions(shopId: string): number {
+  return db.transaction((tx) => {
+    const groups = tx
+      .selectDistinct({ group: syncQueue.operationGroupId })
+      .from(syncQueue)
+      .where(and(
+        eq(syncQueue.shopId, shopId),
+        eq(syncQueue.status, "failed"),
+        eq(syncQueue.operationKind, "draft_complete"),
+        like(syncQueue.lastError, `%${HELD_SALE_REFUSAL}%`),
+      ))
+      .all()
+      .map((row) => row.group)
+      .filter((group): group is string => typeof group === "string" && group.length > 0);
+    let rows = 0;
+    for (const group of groups) {
+      const inGroup = and(
+        eq(syncQueue.shopId, shopId),
+        eq(syncQueue.operationGroupId, group),
+        eq(syncQueue.status, "failed"),
+      );
+      rows += tx.select({ id: syncQueue.id }).from(syncQueue).where(inGroup).all().length;
+      tx.update(syncQueue).set({ status: "pending", attempts: 0, lastError: null }).where(inGroup).run();
+    }
+    return rows;
+  });
 }
 
 export function markSyncRowPermanentFailure(id: string, error: string): void {
