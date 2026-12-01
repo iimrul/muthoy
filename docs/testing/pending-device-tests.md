@@ -158,6 +158,9 @@ file lists only what the open PRs still owe on a device. Rules for this file:
 - [ ] PR #28 must not reach a PROD build before PROD has migrations 45 and 46.
       The app now enforces this itself (`config/serverFeatures.ts`:
       production = off); switch it on only together with the PROD apply.
+- [ ] Migration 47 (held-sale completion order, PR #29) on PROD; then turn
+      on `serverHasHeldSaleCompletionFix` for production.
+- [ ] Migration 48 (Staff price floor on every batch path, PR #30) on PROD.
 - [ ] Not yet planned, needs its own approval: the staff purchase path
       (`inventory_add_purchase`, live on PROD) accepts a date far in the
       future the way 45 did. Found in the 46 review.
@@ -214,10 +217,18 @@ What ran, against what:
    migration 20260821010000, so PROD has it too. The sale exists only on the
    phone; server stock was not reduced. Needs a migration (Rule 10 plan).
    Until then: do not use Hold → resume in a real shop.
+   **FIXED ON DEV 2026-12-01 — PR #29, migration 47.** Device check: the
+   phone re-sent INV-2026-000032 once; DEV has the sale (৳248, 31 units),
+   stock −31, the held draft `completed`. PROD still has the bug until 47 is
+   applied there (founder approval).
 2. **MEDIUM (decision খ gap): "Add stock to existing medicine" has no price
    floor.** Staff added batch ZT-STAFF1 at ৳1 under a ৳2 medicine through the
    add-batch screen; it saved and synced (`purchase` movement by staff). The
    floor covers only the supplier-less manual-entry path.
+   **FIXED ON DEV 2026-12-01 — PR #30, migration 48 (option গ: every path,
+   and a Staff batch edit can no longer lower a price).** Device check as
+   Staff on the emulator: add-batch at ৳2 under ৳3 refused; edit ৳3 → ৳2.50
+   refused; nothing reached DEV.
 3. LOW: the CSV screen shows "document:100008441x" instead of the file name,
    and keeps the previous name after a refused pick.
 4. LOW: report trend chart's first x-axis label is clipped ("2-01").
