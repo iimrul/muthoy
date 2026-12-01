@@ -6423,3 +6423,59 @@ The founder approved plan 1 ("১ অনুমোদন", 2026-12-01). See
   migration declarations moved together.
 - Not yet: the DEV apply, device check of the stuck INV-…032, PROD (separate
   approval).
+- Update (same day): migration 47 is applied on DEV (history 46 → 47, rank
+  verified 42, ACL unchanged). Device check and PROD are still open.
+
+## 2026-12-01 — Migration 48: Staff never set a price below the shelf, on any path
+
+The founder chose option গ for plan 2 ("২ গ করো", 2026-12-01): decision খ
+(Staff never price stock below the medicine's current price) now holds on every
+path, not only the supplier-less opening stock of migration 46. The device run
+of 2026-12-01 had shown a Staff member adding a batch at ৳1 under a ৳2 medicine
+through "Add stock to existing medicine", and a batch edit could lower a price.
+
+- **The rule (Staff only; the Owner is never limited).**
+  - A new batch of an existing medicine may not be priced below the current
+    price (migration 46's definition: highest price among live batches with
+    stock, else the newest live batch's price, else no floor).
+  - Editing a batch may keep or raise its sale price, never lower it. Any other
+    field can still be edited.
+- **Phone.** `addBatchToMedicine` refuses with `BelowCurrentPriceError` and
+  `updateBatch` with the new `StaffCannotLowerPriceError` ("স্টাফ বিক্রয় মূল্য
+  কমাতে পারবেন না। কমাতে হলে মালিককে বলুন।"). Nothing is written or queued.
+  The edit-batch screen now shows that message in the user's language. Supplier
+  purchases for an existing medicine were already Owner-only, client and server.
+- **Server (migration 48, `20261201010000_staff_price_floor_everywhere`).**
+  - **Placement.** The first draft put the check in `sync_apply_b2_row`; the
+    pgtest showed batches rows never reach it. Every batches row, alone or
+    inside an operation, goes through `sync_apply_row`'s chain. The outer
+    `sync_apply_row` is pinned by the role-credit migration's re-apply guard,
+    so the wrapper sits on the next unpinned link, `sync_apply_row_pre_b4`
+    (renamed `sync_apply_row_pre_staff_price`).
+  - **Guard and access.** A fail-closed guard requires the B4 body md5
+    `0306ba8a…`. The renamed original is closed to every API role (E4
+    no-bypass); the new link keeps service_role only.
+  - **What it refuses.** For a non-Owner: a new batch below the floor; a stored
+    batch whose sale price goes down in a row newer than the stored one. The
+    newer-row test is the same comparison last-write-wins uses, so a stale
+    whole row (which would change nothing) is not refused, and a replay stays
+    idempotent.
+  - No table, column or trigger change. Rollback class B: drop the new link,
+    rename the original back, grant service_role again.
+- **Found while testing.** Every stock movement stamps its batch's `updated_at`
+  with the server clock (`apply_inventory_movement`, 2026-08-18). A batch edit
+  made on a phone *before* a sale of that batch reached the server is therefore
+  older than the server row and is silently skipped by last-write-wins. This is
+  pre-existing, not changed here; noted for a later decision.
+- **Tests.**
+  - `staff-price-floor.pgtest.ts`: 14 tests (real push).
+  - `staff-price-floor.sqlite.test.ts`: 9 tests.
+  - Mutation runs: client 6 of 6 caught; server 8 of 8 caught.
+  - Related suites pass: `staff-opening-stock` and `receiptless-restock`
+    pgtests (49), the inventory client tests.
+  - tsc and eslint clean.
+  - The migration declarations moved together (48 of 48, B: 30).
+- **Rollout.** Applied on DEV 2026-12-01 (history 47 → 48; post-state checked:
+  original body under the new name and closed, outer wrapper and
+  `sync_apply_b2_row` unchanged). PROD needs migrations 44–48, each with the
+  founder's separate approval (rule 16).

@@ -26,20 +26,7 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * inventory_add; returns the actor's live role.
  */
 export function assertInventoryAddInTransaction(tx: Transaction, shopId: string, actorUserId: string): Role {
-  const roleRow = tx
-    .select({ role: roles.name })
-    .from(users)
-    .innerJoin(shops, and(eq(shops.id, users.shopId), eq(shops.isDeleted, false)))
-    .innerJoin(roles, and(eq(roles.id, users.roleId), eq(roles.shopId, users.shopId), eq(roles.isDeleted, false)))
-    .where(and(
-      eq(users.id, actorUserId),
-      eq(users.shopId, shopId),
-      eq(users.isActive, true),
-      eq(users.isDeleted, false),
-    ))
-    .get();
-  const role = toRole(roleRow?.role ?? null);
-  if (!role) throw new NotAuthorizedError();
+  const role = actorRoleInTransaction(tx, shopId, actorUserId);
   const overrides: PermissionOverrides = {};
   for (const row of tx
     .select({ key: userPermissions.key, allowed: userPermissions.allowed })
@@ -54,5 +41,28 @@ export function assertInventoryAddInTransaction(tx: Transaction, shopId: string,
     if (permission) overrides[permission] = row.allowed;
   }
   if (!resolvePermission(role, "inventory_add", overrides)) throw new NotAuthorizedError();
+  return role;
+}
+
+/**
+ * The live actor's role, read inside the write transaction; throws
+ * NotAuthorizedError for a user who is inactive, deleted or not of this shop.
+ * Decision খ (2026-12-01): price rules apply to every role but the Owner.
+ */
+export function actorRoleInTransaction(tx: Transaction, shopId: string, actorUserId: string): Role {
+  const roleRow = tx
+    .select({ role: roles.name })
+    .from(users)
+    .innerJoin(shops, and(eq(shops.id, users.shopId), eq(shops.isDeleted, false)))
+    .innerJoin(roles, and(eq(roles.id, users.roleId), eq(roles.shopId, users.shopId), eq(roles.isDeleted, false)))
+    .where(and(
+      eq(users.id, actorUserId),
+      eq(users.shopId, shopId),
+      eq(users.isActive, true),
+      eq(users.isDeleted, false),
+    ))
+    .get();
+  const role = toRole(roleRow?.role ?? null);
+  if (!role) throw new NotAuthorizedError();
   return role;
 }

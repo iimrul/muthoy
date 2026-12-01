@@ -110,6 +110,9 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // Migration 47: a resumed held sale reaches the server (sale_drafts
   // applied after sales; founder 2026-12-01).
   '20261201000000_held_sale_completion_order.sql',
+  // Migration 48: Staff never set a price below the shelf, on any path
+  // (founder decision খ, "গ", 2026-12-01).
+  '20261201010000_staff_price_floor_everywhere.sql',
 ]);
 
 /**

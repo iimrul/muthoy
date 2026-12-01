@@ -178,6 +178,8 @@ export default defineConfig({
       "apps/mobile/db/receiptless-restock.sqlite.test.ts",
       // Migration 47: refused held-sale completions go out once more.
       "apps/mobile/db/held-sale-requeue.sqlite.test.ts",
+      // Decision খ on every path: Staff never price below the shelf (2026-12-01).
+      "apps/mobile/db/staff-price-floor.sqlite.test.ts",
       "apps/mobile/db/environment-binding.test.ts",
       "apps/mobile/db/medicine-catalog.sqlite.test.ts",
       // W2-03: the folded-key migration, its backfill and the union query,
@@ -517,6 +519,9 @@ export default defineConfig({
       // Migration 47: a resumed held sale reaches the server (device run
       // 2026-12-01; founder "১ অনুমোদন").
       "backend/supabase/pgtest/held-sale-completion.pgtest.ts",
+      // Migration 48: Staff never set a price below the shelf, on any path
+      // (founder decision খ, "গ", 2026-12-01).
+      "backend/supabase/pgtest/staff-price-floor.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

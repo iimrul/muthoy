@@ -24,6 +24,21 @@ export class BelowCurrentPriceError extends Error {
   }
 }
 
+/**
+ * Decision খ on every path (founder, 2026-12-01, "গ"): Staff may keep or raise
+ * a batch's sale price, never lower it. The Owner may.
+ */
+export class StaffCannotLowerPriceError extends Error {
+  /** The batch's price before the edit, in paisa. */
+  readonly currentPrice: number;
+
+  constructor(currentPrice: number) {
+    super('Staff cannot lower a sale price.');
+    this.name = 'StaffCannotLowerPriceError';
+    this.currentPrice = currentPrice;
+  }
+}
+
 /** This build's backend does not yet accept Staff opening stock (config/serverFeatures.ts). */
 export class StaffOpeningStockUnavailableError extends Error {
   constructor() {
