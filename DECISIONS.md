@@ -6310,3 +6310,93 @@ only).
 - **Tests.** Real SQLite and the form: 49 together, including the floor
   three ways, the Owner exemption, a backend without 45/46, and the mapped
   message. Mutation run: 11 of 11 caught.
+## 2026-11-27 — Migration 45: Staff may add opening stock without a supplier (server, DEV first)
+
+Founder decision B2 (supplier optional for the Owner AND Staff), then "হ্যাঁ,
+DEV-তে শুরু করো" after the risk was stated: Staff can raise stock without a
+cost record.
+
+- **Who and what.**
+  - Only a staff member holding the explicit `inventory_add` grant (default
+    OFF), and only the exact one-row graph the Owner's `createOpeningStock`
+    sends as `inventory_import`:
+    - header (`row_count` 1, fingerprint `opening:<id>`, `created_by` = the
+      sender);
+    - optional new medicine;
+    - batch (stock 0, new batch number);
+    - one positive `csv_import` movement bound to the header;
+    - one `inventory_opening_stock_added` audit row.
+  - Never a CSV file, a second batch, a purchase, a payment or a drawer row.
+  - A non-Owner without the grant still gets MU015. The Owner, the CSV path
+    and every other kind take the old dispatcher unchanged.
+- **How** (`20261127000000_staff_opening_stock.sql`):
+  - the `inventory_add_purchase` pattern: the operation wrapper validates the
+    whole graph once, then applies each row through `sync_apply_row`, so the
+    commercial gate and actor binding stay in the path;
+  - the header is Owner-only inside `sync_apply_b2_row`, which is wrapped to
+    take a non-Owner header only while the operation has armed a
+    transaction-local `muthoy.staff_opening_stock` carrying that header's id.
+- **No schema change, no Edge Function change.** The Edge function already
+  passes `inventory_import` through and the database decides. Rollback class
+  B: rename the two `_pre_staff_opening` functions back.
+- **Tests** (`staff-opening-stock.pgtest.ts`, 19):
+  - granted staff, new and existing medicine;
+  - no grant (MU015, nothing written);
+  - the Owner's one-row path and the Owner's multi-row CSV unchanged;
+  - eight tampered graphs, a second batch, a purchase, another shop's
+    medicine, a repeated batch number, the commercial gate (MU035), a header
+    outside its operation (MU010), and nothing left armed afterwards.
+  - Mutation run: 9 of 9 caught. The first run left the Owner bypass
+    uncovered; the Owner multi-row CSV test was added for it.
+- **Rollout.**
+  - DEV only. PROD needs the founder's separate approval (rule 16).
+  - The app still asks Staff for a supplier. That change ships in its own PR
+    and must not reach a PROD build before migration 45 does, or a staff
+    member's add would sit in the failed-sync list.
+
+## 2026-11-30 — Migration 46: staff opening stock hardened, and never below the current price
+
+The review of 2026-11-28 found what migration 45's graph could still carry.
+Founder: "১. করো" (fix them all) and "২. খ": Staff may add stock to an
+EXISTING medicine, but its sale price must not be below that medicine's current
+price.
+
+- **Refused now** (`20261130000000_staff_opening_stock_hardening.sql`; the
+  whole operation writes nothing):
+  - an audit or movement id that already exists — `on conflict do nothing`
+    would have skipped it, leaving stock with no audit row;
+  - a `created_at`/`updated_at` more than an hour ahead of the server. Under
+    last-write-wins it would beat every later Owner edit of that medicine or
+    batch until that time passed. An hour still allows a fast phone clock;
+  - quantity over 1,000,000, a price over ৳10,00,000, a threshold over
+    1,000,000 — the app's own limits (`domain/stockLimits.ts`);
+  - a row arriving already soft-deleted (`deleted_at` / `deleted_by`).
+- **Decision খ — the price floor.** Price lives on the batch, so "current
+  price" is defined as:
+  - the highest sale price among the medicine's live batches that still hold
+    stock (never undercut stock on the shelf);
+  - when every batch is sold out, the newest live batch's price;
+  - no batch at all: no floor. A new medicine has no floor.
+  - The Owner is never limited.
+- **W4-05**, which 45 missed: the two renamed `_pre_staff_opening` functions
+  lose service_role EXECUTE; they are reachable only through their wrappers.
+- Only the staff branch of `sync_apply_operation` changes; the header gate is
+  untouched. No schema change. Rollback class B: redeploy 45's
+  `sync_apply_operation` and grant service_role EXECUTE on both renamed
+  functions again.
+- **Known, not changed here:** the staff purchase path
+  (`inventory_add_purchase`, live in PROD) has the same gap for future
+  timestamps. It is tracked separately and needs its own approval.
+- **Tests** (`staff-opening-stock.pgtest.ts`, 19 + 18):
+  - the floor at, below and above; sold-out and deleted batches ignored while
+    stock remains; the newest price when sold out; the Owner unlimited;
+  - a clock half an hour fast accepted, `created_at` and `updated_at` two
+    hours ahead refused;
+  - each limit exceeded refused, the limits themselves accepted;
+  - a soft-deleted batch or audit row, a reused audit id, a reused movement id;
+  - the wrappers reachable by service_role, the renamed functions by nobody.
+  - Mutation run: 20 of 20 caught (every check above, the floor's three
+    rules, the one-hour window both ways, an off-by-one cap, and the Owner
+    exemption).
+- **Rollout.** DEV first (founder approval for DEV). PROD needs migrations 44,
+  45 and 46, each with the founder's separate approval (rule 16).
