@@ -6424,7 +6424,11 @@ The founder approved plan 1 ("১ অনুমোদন", 2026-12-01). See
 - Not yet: the DEV apply, device check of the stuck INV-…032, PROD (separate
   approval).
 - Update (same day): migration 47 is applied on DEV (history 46 → 47, rank
-  verified 42, ACL unchanged). Device check and PROD are still open.
+  verified 42, ACL unchanged). PROD is still open.
+- **Device check, 2026-12-01 (Metro, local integration branch).** The phone
+  that had INV-2026-000032 stuck re-sent it once on its first sync: DEV now
+  has the sale (৳248, 2 lines, 31 units), its movements total −31 (Telmi
+  ZT-TT1 29 → 0, ZT-TT2 10 → 8), and the held draft is `completed`, naming it.
 
 ## 2026-12-01 — Migration 48: Staff never set a price below the shelf, on any path
 
@@ -6479,3 +6483,10 @@ through "Add stock to existing medicine", and a batch edit could lower a price.
   original body under the new name and closed, outer wrapper and
   `sync_apply_b2_row` unchanged). PROD needs migrations 44–48, each with the
   founder's separate approval (rule 16).
+- **Device check, 2026-12-01 (emulator, Staff, Metro).**
+  - "Add batch" to ZZT1201 Ace 10 (shelf ৳3) at ৳2 was refused on the phone
+    with "বিক্রয় মূল্য এই ওষুধের বর্তমান বিক্রয় মূল্যের চেয়ে কম হতে পারবে না।
+    কমাতে হলে মালিককে বলুন।"
+  - Editing batch ZT-ACI1 from ৳3 to ৳2.50 was refused with "স্টাফ বিক্রয়
+    মূল্য কমাতে পারবেন না। কমাতে হলে মালিককে বলুন।"
+  - DEV afterwards: no ZT-FLOOR-E1 batch, ZT-ACI1 still ৳3 and untouched.
