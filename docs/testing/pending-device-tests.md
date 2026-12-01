@@ -161,3 +161,80 @@ file lists only what the open PRs still owe on a device. Rules for this file:
 - [ ] Not yet planned, needs its own approval: the staff purchase path
       (`inventory_add_purchase`, live on PROD) accepts a date far in the
       future the way 45 did. Found in the 46 review.
+
+## Device run 2026-12-01 (Metro, DEV)
+
+What ran, against what:
+
+- Dev client: EAS build `1d83d1b2-0449-46b5-aecf-4c04367deaaf` from `main`
+  a6dbba1 (all four ABIs). Installed on the phone (A04s) and emulator-5554
+  (Pixel_7). The phone's old dev app (local build of 2026-11-10, different
+  signing key) had to be uninstalled first; its local DEV data went with it.
+- JS: a local, unpushed branch `test/integration-20261201` that merges #21–#28
+  in PR order. DECISIONS.md and vitest.config.ts conflicts were unions only.
+  `tsc` exit 0; the 26 test files the PRs touch: 456/456 pass.
+- Phone = owner (signed in by the founder). Emulator = staff John (PIN reset
+  by the owner on the phone; not recorded anywhere).
+- Every "DEV" below was checked with a read-only query on
+  `btfprhticjgeihcngpif`.
+
+### Passed, with evidence
+
+| Item | What was seen |
+|---|---|
+| 0. Build + start | Bundle loads on both devices; `\p{L}`/`\p{M}` code runs under Hermes (dosage forms, Bangla company names matched in CSV). |
+| 1. G1 checkout survives the gate | Staff checkout open → airplane on → app to background → foreground → airplane off: checkout and cart still there. Sale then completed and reached DEV (INV-…010, staff, cash ৳8). |
+| 1. G2 notification times | List shows 7:38 AM / 8:11 AM, matching the clock (the 8:11 sync alert is the moment the held sale failed). |
+| 2. G3 quantity box | "1" and "31" fully visible in the cart. |
+| 2. G4 no needless re-confirm | Resumed cart of 31 needed 29 + 2 from two batches at the same price: went straight to success, no "price or stock changed". |
+| 2. Beep + auto-return | Audio player starts on confirm (logcat: ExoPlayer / MediaSession for the dev app); "returns to Sale in 2 s · tap to stop"; returned. Audible beep not judged (needs a human ear). |
+| 3. Bottom bar | Suppliers "+", Cart checkout + held link, Checkout confirm/hold/cancel, Staff "+ add", CSV import button, staff Add-medicine Save: all above the bar. |
+| 3. Credit icon / report dates | Credit = book, multi-shop = grid. Report start/end dates are calendar fields. |
+| 4. Supplier duplicate | Adding "01…" for a supplier saved as "+8801…" did not create a second supplier (list still shows one). |
+| 4. Owner opening stock | Owner added a medicine with no supplier. DEV: inventory_imports committed, batch stock 12, one `csv_import` movement, audit `inventory_opening_stock_added`; 0 purchases, 0 payments, 0 cash_drawer rows. |
+| 5. Dosage form | Tags on Sale, Cart, Inventory (capsule icon), staff Add-medicine chips. |
+| 6. CSV mistakes file | "9 rows, 8 with errors — nothing added"; each card shows row, medicine, Bangla column and value: stock "abc", missing name, "31/12/2027", barcode "3.6E+11", empty sale price, EXAMPLE-1, Progut MUPS with no form (asks for type), duplicate batch in file. |
+| 6. CSV good file | Imported (11 rows). DEV: ACI and ACI HealthCare = two medicines; "Ltd." and "Limited" = one (two batches); tablet/capsule = two; Bangla name/company kept; blank-form row joined its tablet; "Opsonnin" kept separate; Suppository saved with no form; UPC barcode saved as written `36000291452`. Staff emulator later listed these medicines (another device sees the import). |
+| 6. "Exp" column | Listed under "Whole file" before importing. |
+| 6. Too large | 2.3 MB file: "file is too large (over 2 MB)". |
+| 6. 1,000 rows | Preview: 1,000 new medicines / 1,000 batches / 10,000 units. Not imported (founder: validate only). |
+| 7. Staff opening stock + floor | Staff manual entry below the current price (৳1 < ৳2): refused on the phone with "ask the owner to lower it", nothing synced. At ৳2: DEV batch stock 2, `csv_import` movement by staff, import committed, audit by staff (migrations 45/46). |
+| 7. Owner not limited | Owner added a batch at ৳1.50 under a ৳2 medicine; reached DEV. |
+| 7. After migration 46 | Ordinary staff sale still syncs (INV-…010). |
+
+### Failed / new findings
+
+1. **HIGH, pre-existing (server): a held sale that is resumed and completed is
+   always refused.** INV-…032 (owner, 31 × Telmi, ৳248) shows "1 sale did not
+   reach the server"; the server raised MU003 "cross-shop sale draft
+   reference". Cause: `sync_apply_operation` applies rows parent-first and
+   orders `sale_drafts` (35) before `sales` (40), so the draft's
+   `completed_sale_id` points at a sale that is not inserted yet. Confirmed in
+   DEV's live `sync_apply_operation_pre_b3_withdrawal`. Present since
+   migration 20260821010000, so PROD has it too. The sale exists only on the
+   phone; server stock was not reduced. Needs a migration (Rule 10 plan).
+   Until then: do not use Hold → resume in a real shop.
+2. **MEDIUM (decision খ gap): "Add stock to existing medicine" has no price
+   floor.** Staff added batch ZT-STAFF1 at ৳1 under a ৳2 medicine through the
+   add-batch screen; it saved and synced (`purchase` movement by staff). The
+   floor covers only the supplier-less manual-entry path.
+3. LOW: the CSV screen shows "document:100008441x" instead of the file name,
+   and keeps the previous name after a refused pick.
+4. LOW: report trend chart's first x-axis label is clipped ("2-01").
+5. Tooling: uiautomator cannot dump most Muthoy screens (the Scan button's
+   endless animation keeps the UI from going idle).
+
+### Still open (needs the founder's hands or was not reached)
+
+- Template share to WhatsApp/Drive; Excel / Google Sheets round trip; picking
+  from WhatsApp/Drive; a 0-byte-size content URI.
+- OCR with real strips (tablet, capsule, soft gel); audible beep; TalkBack;
+  Bluetooth scanner during "checking".
+- Sheets blocked while "checking" is shown (the state is too brief to catch by
+  hand here); revoked staff → blocked screen; the 20 branded dialogs one by
+  one; dialog cleared on user switch.
+- Repeated batch message on the opening-stock path; staff without the grant;
+  production variant asking staff for a supplier; shared owner-enrolled phone.
+- Expiry "discount all" spacing, staff management padding, keyboard hiding
+  the bar (not re-checked this run); split/free payment label.
+- Section 8 (Settings shop/owner name, OCR hands-on, iOS).
