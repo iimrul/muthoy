@@ -6669,3 +6669,60 @@ price.
     exemption).
 - **Rollout.** DEV first (founder approval for DEV). PROD needs migrations 44,
   45 and 46, each with the founder's separate approval (rule 16).
+
+## 2026-11-27 — Staff may save Add Medicine without a supplier (client half of B2)
+
+Decision B2, with the server half in migration 45 (PR #27, applied on DEV
+only).
+
+- **Who.**
+  - `createOpeningStock` is gated on `inventory_add` (Owner always has it)
+    instead of Owner-only.
+  - The write transaction re-reads the role and overrides
+    (`db/inventoryAddGate.ts`), so a grant revoked between the guard and the
+    write cannot reach the outbox.
+  - The form already sits behind the same gate. Its supplier is now
+    optional for everyone who can open it, with the same opening-stock note.
+  - Creating a supplier from the form stays Owner-only.
+- **What it sends.** The unchanged one-row `inventory_import` graph. A staff
+  member's rows carry their own id as `created_by` / `actor_id`, which is
+  exactly what migration 45 checks.
+- **Shipping rule (rule 16).** This must not be in a build that talks to
+  PROD until PROD has migration 45. Otherwise a staff member's add is
+  accepted on the phone and refused by the server (MU015), and sits in the
+  failed-sync list. Merge order: #24, then #27 with PROD approval and apply,
+  then this.
+- **Tests.**
+  - Real SQLite: a granted staff member's graph is attributed to them; an
+    explicit deny refuses and writes nothing; a grant revoked inside the
+    transaction refuses and writes nothing.
+  - Form: staff saves without a supplier.
+  - Mutation run: 3 of 3 caught. The in-transaction recheck was unproven
+    until the race case was added.
+
+### 2026-11-30 — Review fixes: the server guard and the price floor (founder: "১. করো", "২. খ")
+
+- **The shipping rule is now code, not a note.** `config/serverFeatures.ts`
+  records, per app variant, whether its backend has migrations 45 and 46:
+  development and preview (DEV) yes, production (PROD) no.
+  - Where it is no, the form asks a staff member for a supplier as before,
+    and `createOpeningStock` refuses a staff add
+    (`StaffOpeningStockUnavailableError`) before anything reaches the outbox.
+  - The Owner is never affected.
+  - Production is switched on only in the change that records the
+    founder-approved PROD apply of 45 and 46.
+- **Decision খ on the phone too** (`db/currentSalePrice.ts`): the same floor
+  as migration 46. That is the highest sale price among live batches with
+  stock, else the newest live batch's, else none.
+  - A staff price below it is refused inside the save transaction
+    (`BelowCurrentPriceError`) with "ask the owner to lower it".
+  - The message has no amount: money must render in DM Mono (rule 6), and an
+    error line is one plain text.
+  - The phone's copy can lag the server (an Owner's newer batch not yet
+    pulled). The server then refuses, and the add shows in the failed-sync
+    list; it is never silently changed.
+- PR #24's review fixes (limits, typed duplicate batch, supplier phone) are
+  merged in.
+- **Tests.** Real SQLite and the form: 49 together, including the floor
+  three ways, the Owner exemption, a backend without 45/46, and the mapped
+  message. Mutation run: 11 of 11 caught.

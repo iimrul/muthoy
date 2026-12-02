@@ -28,6 +28,7 @@ import {
   listSupplierPickerOptions,
 } from "../../db/suppliers";
 import { createOpeningStock } from "../../db/inventoryImport";
+import { serverAcceptsStaffOpeningStock } from "../../config/serverFeatures";
 import { MAX_BATCH_QUANTITY, MAX_LOW_STOCK_THRESHOLD } from "../../domain/stockLimits";
 import { colors } from "@muthoy/constants";
 import { parseScannedMedicineStrip } from "../../domain/ocrText";
@@ -89,6 +90,9 @@ export function ManualEntryForm({
     Awaited<ReturnType<typeof listSupplierPickerOptions>>
   >([]);
   const [supplierId, setSupplierId] = useState("");
+  // The Owner always may; a staff member only where the backend has
+  // migrations 45 and 46 (decision B2, config/serverFeatures.ts).
+  const canSkipSupplier = session.role === "owner" || serverAcceptsStaffOpeningStock();
   const [paymentType, setPaymentType] = useState<PurchasePaymentType>("cod");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -239,9 +243,9 @@ export function ManualEntryForm({
         setErrorMessage(t("fillRequiredFieldsLabel"));
         return;
       }
-      // Item 12: the Owner may leave the supplier out (opening stock). A staff
-      // member still needs one until the server accepts their supplier-less add.
-      if (!supplierId && session.role !== "owner") {
+      // A staff member needs a supplier until this build's backend accepts
+      // their supplier-less add (migrations 45 and 46; config/serverFeatures.ts).
+      if (!supplierId && !canSkipSupplier) {
         setErrorMessage(t("staffNeedsSupplierLabel"));
         return;
       }
@@ -585,10 +589,13 @@ export function ManualEntryForm({
           session.role === "owner" ? handleCreateSupplier : undefined
         }
         loadManufacturerSuggestions={(query) => listManufacturerSuggestions(session.shopId, query)}
-        isOptional={session.role === "owner"}
+        // Item 12 / decision B2: optional for the Owner AND for a staff member
+        // with inventory_add (this form's own gate) whose backend accepts it;
+        // without a supplier the stock is opening stock.
+        isOptional={canSkipSupplier}
       />
 
-      {!supplierId && session.role === "owner" ? (
+      {!supplierId && canSkipSupplier ? (
         <View className="flex-row gap-2 rounded-xl bg-brand-softGreen p-3">
           <Feather name="info" size={16} color={colors.brandGreen} />
           <Text className="flex-1 font-sans text-xs text-richBlack">{t("openingStockHint")}</Text>
