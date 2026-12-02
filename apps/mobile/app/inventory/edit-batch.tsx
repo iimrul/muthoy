@@ -17,6 +17,7 @@ import {
 import { captureSessionFor } from "../../state/sessionGuard";
 import { usePermission } from "../../state/usePermission";
 import { useI18n } from "../../state/localeStore";
+import { userFacingErrorKeepingDetail } from "../../i18n/display";
 import { triggerSyncNow } from "../../sync";
 
 type AdjustmentKind = "adjustment" | "expiry_disposal" | "reconciliation";
@@ -69,7 +70,9 @@ export default function EditBatchScreen() {
       if (!guard.isStale())
         appAlert(
           t("updateBatchFailedLabel"),
-          caught instanceof Error ? caught.message : t("tryAgainLabel"),
+          // A known refusal ("staff cannot lower a price") in the user's
+          // language; anything else keeps its own message, as before.
+          userFacingErrorKeepingDetail(caught, "tryAgainLabel", t),
         );
     } finally {
       setBusy(false);

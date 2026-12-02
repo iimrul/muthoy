@@ -106,6 +106,8 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261130000000_staff_opening_stock_hardening.sql',
   // Migration 47: sale_drafts applied after sales (held-sale completion).
   '20261201000000_held_sale_completion_order.sql',
+  // Migration 48: Staff price floor on every batch path (খ).
+  '20261201010000_staff_price_floor_everywhere.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //

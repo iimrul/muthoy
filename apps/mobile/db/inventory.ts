@@ -47,10 +47,14 @@ import { requirePermission } from "./auth";
 import { permissionForDataGate } from "./dataAccessGates";
 import {
   assertSessionLive,
+  BelowCurrentPriceError,
   DuplicateBatchError,
   isUniqueConstraintViolation,
   NotAuthorizedError,
+  StaffCannotLowerPriceError,
 } from "./errors";
+import { currentSalePriceFloor } from "./currentSalePrice";
+import { actorRoleInTransaction } from "./inventoryAddGate";
 import { writePurchaseEffects } from "./purchases";
 import { addStock, adjustStock } from "./stockLedger";
 import { recordChange, stampUpdatedAt } from "./sync-helpers";
@@ -687,6 +691,13 @@ export async function addBatchToMedicine(
         eq(medicines.isDeleted, false),
       )).get();
       if (!medicine) throw new NotAuthorizedError();
+      // Decision খ on every path (founder 2026-12-01, "গ"): Staff never price
+      // new stock of an existing medicine below its current price. The server
+      // refuses it too (migration 48); the Owner is never limited.
+      if (actorRoleInTransaction(tx, input.shopId, input.actorUserId) !== "owner") {
+        const floor = currentSalePriceFloor(tx, input.shopId, input.medicineId);
+        if (floor !== null && input.salePrice < floor) throw new BelowCurrentPriceError(floor);
+      }
       const existing = tx
         .select({ id: batches.id })
         .from(batches)
@@ -1318,6 +1329,17 @@ export async function updateBatch(input: UpdateBatchInput): Promise<void> {
   }
   db.transaction((tx) => {
     assertSessionLive(input.isStillActive);
+    // Decision খ on every path (founder 2026-12-01, "গ"): Staff may keep or
+    // raise a batch's price, never lower it (the server agrees: migration 48).
+    if (input.values.salePrice !== undefined
+        && actorRoleInTransaction(tx, input.shopId, input.actorUserId) !== "owner") {
+      const stored = tx.select({ salePrice: batches.salePrice }).from(batches).where(and(
+        eq(batches.id, input.batchId), eq(batches.shopId, input.shopId), eq(batches.isDeleted, false),
+      )).get();
+      if (stored && input.values.salePrice < stored.salePrice) {
+        throw new StaffCannotLowerPriceError(stored.salePrice);
+      }
+    }
     const values = stampUpdatedAt({ ...input.values, isDirty: true });
     const result = tx
       .update(batches)
