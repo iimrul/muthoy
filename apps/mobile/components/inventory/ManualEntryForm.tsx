@@ -27,6 +27,9 @@ import {
   createSupplier,
   listSupplierPickerOptions,
 } from "../../db/suppliers";
+import { createOpeningStock } from "../../db/inventoryImport";
+import { MAX_BATCH_QUANTITY, MAX_LOW_STOCK_THRESHOLD } from "../../domain/stockLimits";
+import { colors } from "@muthoy/constants";
 import { parseScannedMedicineStrip } from "../../domain/ocrText";
 import type { MedicinePrefill } from "../../domain/catalogPrefill";
 import { captureSessionFor } from "../../state/sessionGuard";
@@ -37,6 +40,8 @@ import type { Session } from "../../state/sessionStore";
 import { triggerSyncNow } from "../../sync";
 import { ExistingMedicinePicker } from "./ExistingMedicinePicker";
 import { SupplierPickerField } from "./SupplierPickerField";
+import { DosageFormPicker } from "../medicine/DosageFormPicker";
+import { normalizeDosageForm } from "../../domain/dosageForm";
 
 interface ManualEntryFormProps {
   session: Session;
@@ -174,7 +179,8 @@ export function ManualEntryForm({
       shouldDirty: true,
     });
     setValue("strength", initialMedicine.strength ?? "", { shouldDirty: true });
-    setValue("type", initialMedicine.type ?? "", { shouldDirty: true });
+    // The catalogue prints "Tablet", "Cap.", …; the picker stores the key.
+    setValue("type", normalizeDosageForm(initialMedicine.type) ?? "", { shouldDirty: true });
     if (initialMedicine.unitOfMeasure) {
       setValue("unitOfMeasure", initialMedicine.unitOfMeasure, {
         shouldDirty: true,
@@ -233,8 +239,10 @@ export function ManualEntryForm({
         setErrorMessage(t("fillRequiredFieldsLabel"));
         return;
       }
-      if (!supplierId) {
-        setErrorMessage(t("selectSupplierLabel"));
+      // Item 12: the Owner may leave the supplier out (opening stock). A staff
+      // member still needs one until the server accepts their supplier-less add.
+      if (!supplierId && session.role !== "owner") {
+        setErrorMessage(t("staffNeedsSupplierLabel"));
         return;
       }
       if (
@@ -242,6 +250,14 @@ export function ManualEntryForm({
         input.firstBatch.quantity < 1
       ) {
         setErrorMessage(t("quantityMinimumLabel"));
+        return;
+      }
+      // Past these the server refuses the whole sync group (int4), stranding it.
+      if (
+        input.firstBatch.quantity > MAX_BATCH_QUANTITY ||
+        (input.threshold ?? 0) > MAX_LOW_STOCK_THRESHOLD
+      ) {
+        setErrorMessage(t("quantityTooLargeLabel"));
         return;
       }
       if (input.firstBatch.salePrice <= input.firstBatch.purchasePrice) {
@@ -270,7 +286,27 @@ export function ManualEntryForm({
           purchasePrice: fromTaka(input.firstBatch.purchasePrice),
           salePrice: fromTaka(input.firstBatch.salePrice),
         };
-        if (existing) {
+        if (!supplierId) {
+          // Opening stock: no purchase, no supplier due, no cash out.
+          await createOpeningStock({
+            shopId: session.shopId,
+            actorUserId: session.userId,
+            isStillActive: guard.isStillActive,
+            existingMedicineId: existing?.id,
+            confirmDistinctMedicine,
+            medicine: existing ? undefined : {
+              name: input.name,
+              generic: input.generic,
+              manufacturer: input.manufacturer,
+              strength: input.strength?.trim() || undefined,
+              type: input.type?.trim() || undefined,
+              unitOfMeasure: input.unitOfMeasure,
+              requiresPrescription: input.requiresPrescription,
+              threshold: input.threshold,
+            },
+            batch,
+          });
+        } else if (existing) {
           await addBatchWithPurchase({
             shopId: session.shopId, actorUserId: session.userId,
             isStillActive: guard.isStillActive, medicineId: existing.id,
@@ -450,26 +486,21 @@ export function ManualEntryForm({
         />
       </View>
 
-      <View className="flex-row gap-3">
-        <View className="flex-1">
-          <FormField
-            control={control}
-            name="strength"
-            label={t("strengthLabel")}
-            placeholder={t("strengthPlaceholder")}
-            prototypeStyle
-          />
-        </View>
-        <View className="flex-1">
-          <FormField
-            control={control}
-            name="type"
-            label={t("dosageFormLabel")}
-            placeholder={t("dosageFormPlaceholder")}
-            prototypeStyle
-          />
-        </View>
-      </View>
+      <FormField
+        control={control}
+        name="strength"
+        label={t("strengthLabel")}
+        placeholder={t("strengthPlaceholder")}
+        prototypeStyle
+      />
+      {/* Picked, never typed: tablet vs capsule must be one of a known list. */}
+      <Controller
+        control={control}
+        name="type"
+        render={({ field: { value, onChange } }) => (
+          <DosageFormPicker value={value} onChange={onChange} />
+        )}
+      />
       <FormField
         control={control}
         name="unitOfMeasure"
@@ -553,9 +584,18 @@ export function ManualEntryForm({
         onCreateSupplier={
           session.role === "owner" ? handleCreateSupplier : undefined
         }
+        loadManufacturerSuggestions={(query) => listManufacturerSuggestions(session.shopId, query)}
+        isOptional={session.role === "owner"}
       />
 
-      <View className="gap-2">
+      {!supplierId && session.role === "owner" ? (
+        <View className="flex-row gap-2 rounded-xl bg-brand-softGreen p-3">
+          <Feather name="info" size={16} color={colors.brandGreen} />
+          <Text className="flex-1 font-sans text-xs text-richBlack">{t("openingStockHint")}</Text>
+        </View>
+      ) : null}
+
+      {supplierId ? <View className="gap-2">
         <Text className="font-sans-bold text-xs text-richBlack">
           {t("addMedicinePaymentMethodLabel")}
         </Text>
@@ -582,7 +622,7 @@ export function ManualEntryForm({
             </Pressable>
           ))}
         </View>
-      </View>
+      </View> : null}
 
       {!existing ? <View className="flex-row items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
         <View className="flex-1 pr-3">

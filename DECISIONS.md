@@ -6212,6 +6212,373 @@ the low-stock card only counts medicines with some stock left, so it said
     on the banner, which only matters if two checks race; the check queue
     already prevents that.
 
+## 2026-11-27 — A re-check covers the screen instead of closing it (A1)
+
+**Founder's decision (A1, 2026-11-27).** When the app re-checks a session it has
+already let in (network back, app back in front, lease deadline), it covers the
+screen with "আপনার প্রবেশাধিকার যাচাই হচ্ছে…" instead of closing every screen.
+
+**Why.** Device test 2026-11-27, two staff on DEV: a cashier's checkout closed
+by itself three times and dropped back to the Sale list with the sale not made.
+Every re-check unmounted the navigator (H-10 #6), and the route-restore added in
+PR #16 lost the race when two checks ran about a second apart. Unmounting also
+wiped any half-typed form.
+
+**This changes H-10 #6, deliberately (CLAUDE.md rule 11 flagged; founder chose A1).**
+- **Still closed during the re-check.** The cover is opaque and takes every
+  touch. The screens under it are hidden from TalkBack/VoiceOver. Sync and
+  billing stop exactly as before and restart only on 'allowed'.
+- **Unchanged.**
+  - The first admission of every session (login, user switch, shop switch,
+    cold start) still mounts nothing until the check passes.
+  - A 'blocked' verdict or a check that throws still unmounts everything.
+  - The retry after a block is a first admission again
+    (`admittedEpoch` reset), so nothing is mounted under the cover.
+  - A revocation clears the session, which is a new epoch.
+- **Tests.** `tests/app-layout.test.tsx`:
+  - The navigator's mount count stays the same through a reconnect re-check
+    and through a double re-check.
+  - The shield is `pointerEvents="none"` and hidden from accessibility.
+  - A blocked or thrown re-check unmounts.
+  - The retry mounts nothing until it passes.
+  - Mutation run: 7 of 7 caught.
+
+## 2026-11-27 — A stored time without a zone is UTC
+
+Notification times showed six hours early: a 9:55 notification read "3:55 AM".
+SQLite's `current_timestamp` default (every `created_at` a write leaves out) is
+UTC written as "YYYY-MM-DD HH:MM:SS" with no zone, and Hermes reads a zone-less
+time as local time. `domain/storedTimestamp.ts` (`parseStoredTimestamp`) reads
+it, and Postgres text ("…+00"), as the real instant. It is used by
+`formatDate`/`formatDateTime`/`formatTime` (every screen), the notification day
+groups and the dashboard's "x min ago". Display only: nothing stored changes.
+Expense day-grouping (money) is left as it is; it reads timestamps the app
+itself writes in ISO.
+
+## 2026-11-27 — Faster selling: no false re-confirm, success screen returns by itself
+
+Founder's items 3, 4 and 5 ("১,২,৩,৪ সব ঠিক করো", plus the prototype's post-sale flow).
+
+- **Item 4: a FEFO spill is not a price change.**
+  - The cart quotes each medicine on its FEFO batch. When that batch held fewer
+    units than were sold, the sale drew the rest from the next batch and still
+    forced "মূল্য বা স্টক বদলেছে, আবার নিশ্চিত করুন", even at the same price
+    and the same total (device test: 12 SYNTH = 1 + 11).
+  - `createSaleTransaction` now compares the quote the way the customer sees
+    it: the quantity of each medicine at each unit price
+    (`customerQuoteDiffers`), plus the total as before.
+  - A different price, an ended promotion or a different quantity still asks
+    again.
+  - Callers that send no `medicineId` keep the exact per-batch comparison.
+  - The sale itself is unchanged: same FEFO allocation, same rows.
+  - Tests: real SQLite. Same-price spill passes. A dearer second batch, a
+    legacy caller, and a quantity mismatch all still reject. Mutation run:
+    4 of 4 caught.
+- **Item 3: clipped digits.**
+  - Android's vertical TextInput padding clipped digits in fixed-height boxes
+    (cart quantity "1" read "⊥").
+  - `AppTextInput` removes that padding for a single-line field that fixes its
+    height and sets no vertical padding of its own (13 fields).
+- **Item 5: after a sale.**
+  - The prototype's 800 Hz / 150 ms beep plays: the same asset as the scanner,
+    silent mode respected, never throws.
+  - A green card shows the total and, for cash, "ফেরত দিন ৳…" in large type.
+  - It returns to Sale by itself after 3 s. The prototype used 0.5 s, but the
+    change amount must be readable.
+  - A tap stops the countdown. "নতুন বিক্রয়" and the back button go straight
+    to Sale, never back to the emptied cart.
+  - Leaving the screen never pulls the person back.
+  - Tests: countdown, pause, back, unmount, change line; the beep plays once
+    per saved sale and never on a failed or stale commit. Mutation run:
+    5 of 5 caught.
+
+## 2026-11-27 — The bottom bar never covers a screen; one branded dialog; report dates from the calendar
+
+Founder items 5, 6, 7 and the "hidden behind the nav bar" report.
+
+- **Bottom bar.**
+  - The bar is drawn over the screens (`absolute bottom-0 h-20`), and the
+    Scan button rises 28 px above it. Each screen had to remember its own
+    bottom padding, and the ones that forgot lost their last controls under
+    the bar:
+    - the Suppliers "+" button;
+    - purchase review/confirm's save bar;
+    - the cart's "held sales" link;
+    - checkout's confirm button, under the Scan circle.
+  - `AppNavigationShell` now ends every screen above the bar and the rise
+    (`TAB_BAR_CLEARANCE` = 80 + 28). The per-screen `pb-20`/`pb-24`/`pb-28`/
+    `pb-32` hacks that existed only for the bar are trimmed, so there is no
+    double gap.
+  - While the keyboard is up the bar is hidden and the space is given back.
+    Otherwise the bar rides on the keyboard and covers the field being typed.
+- **Icons.** Credit Sales had no More icon and fell back to the same "grid"
+  as Multi-Shop. It is now "book-open". A test pins one distinct icon per More
+  route.
+- **Dialogs.** All 20 system `Alert.alert` calls (14 files) are now `appAlert`,
+  which keeps the same call shape and renders one branded dialog:
+  - a white card with a round icon: red for a destructive action, amber for a
+    notice, green otherwise;
+  - Bangla text, and the action button on the right;
+  - Back, the backdrop and Cancel all cancel;
+  - requests queue, and the dialog closes before the action runs.
+  - Staff deactivate, activate and remove now say plainly what happens:
+    sign-in stops, past sales stay, and remove cannot be undone (it is a soft
+    delete with no restore in the app).
+  - A source test forbids `Alert.alert` in app/ and components/.
+- **Report dates.** The custom range on Reports was two typed "YYYY-MM-DD"
+  boxes. It now uses the existing calendar `DateField`: the start cannot pass
+  the end, and neither can be in the future.
+
+## 2026-11-27 — Suppliers like the prototype; a medicine can be added without a supplier (opening stock)
+
+Founder item 8 ("prototype web follow করো … একদম ঐভাবে করো"; "মেডিসিন এড করার
+সময় সাপ্লায়ার এড করাটা অপশনাল করে দাও") and decision B2.
+
+- **One Add Supplier sheet** (`components/suppliers/NewSupplierSheet.tsx`), the
+  prototype's own fields:
+  - name, a +880 phone, company with suggestions, and an optional note;
+  - name and phone are required;
+  - the same name+phone twice is refused with "এই সরবরাহকারী ইতিমধ্যে আছে"
+    (`DuplicateSupplierError`).
+  - Used by the Suppliers page "+" (which replaces its 7-field form; address,
+    email and contact person stay editable on the supplier page) and by the
+    supplier picker inside Add Medicine. The "+" itself was hidden under the
+    bottom bar; PR #23's shell clearance fixes that.
+- **Supplier optional (Owner).**
+  - Without a supplier the stock is opening stock (আগের মজুদ): no purchase
+    invoice, no supplier due, and nothing out of the cash drawer. The form
+    says so and hides the payment-method choice.
+  - It travels as a one-row `inventory_import` (`createOpeningStock`):
+    header, optional new medicine, batch, one `csv_import` movement bound to
+    the header, and one audit row. That is exactly the graph the server
+    already validates for the Owner's CSV import, so there is no server
+    change.
+  - A new medicine still needs the same-name review. A repeated batch is
+    refused.
+- **Staff (B2), not yet.**
+  - The server accepts `inventory_import` from the Owner only
+    (`sync_apply_operation`, `sync_row_permitted`).
+  - A staff member's supplier-less add needs a server migration (DEV first,
+    PROD only with approval), which lands separately. Until then the form asks
+    staff to choose a supplier and says why.
+- **Tests.**
+  - Real SQLite: new medicine and existing-medicine opening stock;
+    5-row/4-row group; no purchases/payments/drawer rows; repeated batch;
+    same name; non-owner; zero quantity; a capsule beside a tablet after
+    confirmation.
+  - Form: Owner saves without a supplier and sees no payment method; staff is
+    asked for a supplier; choosing one restores the purchase path; the
+    duplicate supplier message.
+  - Mutation run: 6 of 6 caught.
+
+## 2026-11-27 — Dosage form on every screen; the scanner tells a tablet from a capsule
+
+Founder items 3 and 4 ("telmepress 20 এটার tablet and capsule both আছে …
+OCR এটা কিভাবে আইডেন্টিফাই করতে পারবে এবং ইনভেন্টরিতেও?"; "কোনটা
+ট্যাবলেট, ক্যাপসুল, সিরাপ … বুঝার কোন উপায় নাই").
+
+- **One vocabulary** (`domain/dosageForm.ts`):
+  - eleven forms: tablet, capsule, syrup, suspension, injection, insulin,
+    powder, drops, cream, inhaler, other;
+  - a reader maps what was typed or printed ("Tab.", "CAPS", "ট্যাবলেট",
+    "Insulin Injection") onto them;
+  - one icon and one colour per form.
+  - `medicines.type` already existed in SQLite and Postgres but was free
+    text and shown nowhere. There is no migration and no sync change: the
+    column now holds the canonical key ("capsule"), and old free-text rows
+    are read through the same reader.
+- **Picked, never typed.**
+  - Add Medicine's free-text "Dosage form" becomes a row of chips
+    (`DosageFormPicker`). It stays optional: tapping the chosen chip again
+    clears it.
+  - A catalogue prefill's "Tablet" lands on the tablet chip.
+- **Seen everywhere a medicine is picked:**
+  - the Sale list and the cart show a coloured form tag plus the strength;
+  - Inventory cards draw the form's icon instead of the one generic package
+    icon;
+  - Expiry uses the same icons;
+  - the scanner's "which one?" choice shows the tag, and its accessibility
+    label carries the form, so two "Telmepress 20" options never read alike.
+- **Scanner** (`domain/stripMatcher.ts`):
+  - The strip's printed form is evidence. "Capsule" / "Caps" / "Tab." on any
+    non-registration line counts; a batch or MA line never does.
+  - Rule order: name, then strength, then form, then maker. A form match
+    picks between same-name, same-strength products. Without a form match
+    nothing is dropped: an unknown form is never guessed to be the printed
+    one.
+  - A single winner whose form the strip contradicts is offered, never added
+    (only the tablet is stocked, the strip says Capsule).
+  - A row saved before the picker takes its form from its name ("Napa Tab")
+    when it names exactly one. A stored "other" counts as unknown.
+  - A scanned add carries the form and strength into the cart line.
+- **Tests.**
+  - Matcher: capsule strip, tablet strip, abbreviations, no form printed,
+    both printed, contradicting form, unknown form, "other", two
+    unknown-form rows, old names, a registration line, strength before form.
+  - Scanner UI: the choice labelled by form, the cart line carrying it, and
+    a capsule strip going straight in.
+  - Vocabulary on real SQLite reads `type`.
+  - Tag, icon and picker components.
+  - Mutation run: 8 of 8 caught.
+
+## 2026-11-27 — CSV import: a template, a file picker, and every problem at once
+
+Founder item 2 ("Inventory তে prototype web এ একটা সিস্টেম ছিলো বাল্কে
+ইনভেন্টরিতে এড করার জন্য "Import CSV" এবং একটা টেমপ্লেট দেওয়া থাকতো কি কি
+দরকার তা যাতে ঠিকঠাক আসে").
+
+- **What did not change.**
+  - The import is still owner-only, all-or-nothing, and confirmed by
+    fingerprint.
+  - It travels as the same one `inventory_import` sync group the server
+    already validates.
+  - The only new value written is `medicines.type`, now stored as the
+    canonical form key ("Tab." becomes "tablet").
+  - No migration, no sync change, no server change.
+- **Template** (`domain/inventoryCsvTemplate.ts`):
+  - the twelve columns the importer reads, with two example rows (a tablet
+    and a capsule);
+  - a BOM, so Excel keeps Bangla names;
+  - shared through the system share sheet (`expo-sharing`).
+  - The example rows use batch `EXAMPLE-…`, which the importer refuses, so a
+    template imported as downloaded does not create 100 phantom Napa.
+  - A test imports the filled template through the real importer, so the
+    template and the importer cannot drift apart.
+- **File picker:**
+  - `File.pickFileAsync` (expo-file-system, no new dependency);
+  - an Excel workbook is refused with "Save As → CSV UTF-8";
+  - files over 2 MB are refused;
+  - pasting stays as a fallback.
+- **Every problem at once.**
+  - The importer no longer stops at the first bad row. It lists each row and
+    column (`InventoryCsvError.issues`, codes in `domain/inventoryCsvIssue.ts`),
+    shown in Bangla as "সারি ৩: তারিখ YYYY-MM-DD আকারে লিখুন (expiry_date)".
+  - Row numbers are the spreadsheet's own:
+    - blank lines are kept for numbering (`parseCsv` gained opt-in
+      `keepBlankRows`; every other caller is unchanged);
+    - a row that an unquoted comma split is named (`allowRaggedRows`);
+    - before this, any such file failed whole with no row number.
+  - Excel's spelled-out headers ("Batch No", "Expiry Date (YYYY-MM-DD)"), a
+    trailing empty column and blank rows all read correctly.
+  - Over 1,000 rows, an unclosed quote and over 2 MB each get their own
+    message.
+- **Expiry stays strict YYYY-MM-DD.** Excel rewrites dates as 31/12/2027 or
+  12/31/2027, and the two cannot be told apart for days 1–12. A wrong guess
+  would break FEFO (rule 3), so such dates are refused with the format to
+  use, never guessed.
+- **Barcodes Excel mangles** (founder: "বারকোডটাও ঠিক করো";
+  `domain/importedBarcode.ts`). The scanner matches `medicines.barcode`
+  exactly, so a mangled code is a medicine that never scans.
+  - "8.94123E+12" (a long number in a General cell) has lost its digits. It
+    is refused with "set the column to Text and type it again"; never stored.
+  - A dropped leading zero is restored only when the GTIN check digit proves
+    the code: 11 digits become a 12-digit UPC-A, 7 become an 8-digit EAN-8,
+    as the camera reads them. Leading zeros never change the check digit.
+  - A valid 12-digit code (a UPC-A, or an EAN-13 missing its zero) and any
+    code failing the check digit are kept as typed, never guessed.
+  - Excel's `="0123"` text form is unwrapped in every column, so batch
+    numbers keep their zeros too.
+  - The template's barcode hint says to set the column to Text first.
+- **Screen:**
+  - three steps: template, file, check and import;
+  - a summary of new medicines, batches and total units;
+  - the first 20 rows, with form tag, batch, quantity, price and new/new-batch;
+  - all text in the catalogue (Bangla and English).
+- **Tests.**
+  - Real SQLite (12): template refused as downloaded, then imported once
+    filled; multi-row issues with nothing written; duplicate rows; every
+    missing column; no rows; existing batch together with row problems; the
+    Excel shape (BOM, CRLF, headers, blank rows, trailing column); a split
+    row; short rows; unclosed quote; over 1,000 rows; empty form.
+  - Screen (9) and `parseCsv` options (4). Admin `parseCsv` callers pass
+    unchanged.
+  - Barcodes: 10 unit cases plus one real-SQLite case (rounded refused,
+    UPC-A zero restored, `="…"` kept).
+  - Mutation run: 10 of 10 caught, then 6 of 6 for the barcode rules.
+
+### 2026-11-28 — CSV: the right medicine, one company however spelled, and a findable error list
+
+Founder: "দুটোই করো এবং কয়টা ঔষধের কি কি ইনপুট পড়ে নি সব ভুলের তালিকা দেখা
+যাওয়া উচিত, আর না হলে ইউজারের অনেক কষ্ট হয়ে যাবে খুঁজতে কোথায় আসলেই ভুল
+ছিল".
+
+- **Tablet vs capsule** (`domain/inventoryCsvMatch.ts`). Before this, a row
+  joined an existing medicine on name + generic + company alone, so a
+  Telmepress 20 capsule row became a batch of the Telmepress 20 tablet. Now:
+  - a row that names a form joins a medicine of that form, else one with no
+    form recorded, and never one of another form;
+  - a row with no form, where the shop has both forms of that name, is
+    refused with "type কলামে ধরন লিখুন";
+  - a tablet and a capsule of one name in the same file are two medicines.
+- **Company spelling** (`domain/manufacturerName.ts`).
+  - "Square", "Square Pharmaceuticals" and "SQUARE PHARMACEUTICALS LTD." are
+    one company: words that only say "drug company" are dropped.
+  - A near miss ("Sqaure", a typo within one or two letters) is never merged
+    and never refused. It is shown as a warning, so the owner decides before
+    importing. Merging two real companies would put one company's stock
+    under another's medicine.
+- **The error list** (`components/inventory/CsvImportIssues.tsx`):
+  - a summary: "৪৫টা ওষুধের সারির মধ্যে ১২টায় ভুল — এখনো কিছুই যোগ হয়নি";
+  - one card per sheet row, headed by the row number and the medicine's name;
+  - one line per problem: the column in Bangla, the exact value the cell
+    held, and what it needs ("মেয়াদ: “31/12/2027” — তারিখ YYYY-MM-DD আকারে
+    লিখুন");
+  - whole-file problems first;
+  - no cut-off: every bad row is shown, where it used to stop at 50 and say
+    "+N more".
+- **Tests.**
+  - Real SQLite (20): tablet row onto a capsule, capsule onto a capsule, the
+    same company spelled three ways, the near-miss warning, both forms
+    without a type, two forms in one file, the medicine name and value on
+    each problem, and the row count.
+  - Screen (11): the grouped Bangla cards, 80 bad rows all shown, and the
+    warning beside a still-enabled Import.
+  - Mutation run: 8 of 8 caught.
+
+### 2026-11-30 — CSV review fixes (founder: "১. করো")
+
+The review of everything since 2026-11-27 found these; each is fixed.
+
+- **Barcodes are never rewritten** (supersedes "a dropped leading zero is
+  restored" above). One random number in ten passes a GTIN check digit, so a
+  shop's own 9-digit label could have been padded and then never scan.
+  - The code is saved exactly as written.
+  - When an 11- or 7-digit code passes the check digit, a warning shows the
+    code the box probably carries.
+- **A form the app does not know** ("Suppository", "N/A") is saved with no
+  form and listed as a warning. It used to be saved as "other", which then
+  never matched the same medicine again.
+- **A column the importer does not read** ("Exp" for `expiry_date`) is listed
+  as a whole-file warning. Before, every expiry in it was dropped silently:
+  a medicine with no expiry sorts last in FEFO and escapes expiry alerts.
+- **Company names**:
+  - only words meaning "drug company" are dropped ("ACI" and "ACI
+    HealthCare" stay two companies);
+  - Bangla vowel signs and the hasanta are kept (two different Bangla names
+    used to collapse to one key);
+  - Unicode composition and zero-width joiners are ignored.
+- **Which medicine a row joins**:
+  - a blank form takes the one form the file states for that medicine (a
+    tablet on batch 1 and a blank on batch 2 is one medicine);
+  - a blank row whose medicine the file states in two forms is asked for its
+    form;
+  - when the shop holds that name as a tablet AND once with no form, a blank
+    row is asked for its form, instead of being called a duplicate;
+  - only when no form can pick one (the same form twice in inventory) does
+    the error say the inventory itself is duplicated;
+  - two rows that would put the same batch on one medicine are refused with
+    the row number, instead of failing at import with none.
+- **File size** is checked again after reading: a file shared from WhatsApp
+  or Drive can report its size as 0.
+- The "ambiguous" message now reads "this name is more than one medicine",
+  because it covers the file as well as the inventory.
+- **Tests.**
+  - 62 across the importer (real SQLite), the screen, and new unit files for
+    the match and company rules.
+  - Mutation run: 18 of 19 caught. The survivor drops a guard that cannot
+    change the result: a row that names its form only ever gets candidates of
+    that one form, or ones with no form.
+
 ## 2026-11-27 — Migration 45: Staff may add opening stock without a supplier (server, DEV first)
 
 Founder decision B2 (supplier optional for the Owner AND Staff), then "হ্যাঁ,
