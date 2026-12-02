@@ -12,12 +12,13 @@ import type { AppVariant } from "./environmentPolicy";
 
 /**
  * Staff opening stock without a supplier (decision B2): migrations 45 and 46.
- * DEV has both (2026-11-27, 2026-11-30); PROD has neither yet.
+ * DEV has both (2026-11-27, 2026-11-30); PROD has both since 2026-12-02
+ * (founder-approved PROD apply of 44–49).
  */
 const STAFF_OPENING_STOCK: Readonly<Record<AppVariant, boolean>> = {
   development: true,
   preview: true,
-  production: false,
+  production: true,
 };
 
 /** True only when this build's backend accepts a staff member's supplier-less add. */
@@ -27,13 +28,13 @@ export function serverAcceptsStaffOpeningStock(): boolean {
 
 /**
  * Migration 47: the server applies a resumed held sale's draft AFTER its sale,
- * so the completion is no longer refused (MU003). DEV has it (2026-12-01);
- * PROD not yet — re-sending there would only be refused again.
+ * so the completion is no longer refused (MU003). DEV has it (2026-12-01),
+ * PROD since 2026-12-02 (founder-approved PROD apply of 44–49).
  */
 const HELD_SALE_COMPLETION_FIX: Readonly<Record<AppVariant, boolean>> = {
   development: true,
   preview: true,
-  production: false,
+  production: true,
 };
 
 /** True only when this build's backend applies a held-sale completion. */

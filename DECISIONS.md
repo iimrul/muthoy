@@ -6946,3 +6946,29 @@ The founder asked for the problem found while testing migration 48 to be fixed
   - Declarations moved together (49 of 49, B: 31).
 - **Rollout.** DEV first, then PROD with migrations 44–48 (founder approved
   both).
+
+## 2026-12-02 — PRs #21–#31 merged; PROD migrations 44–49 applied
+
+The founder: "মার্জ করে ফেলো এবং পুশ করে দাও সব পুল রিকোয়েস্ট। প্রোডাকশন
+মাইগ্রেশনেরও অনুমতি দেওয়া হলো।" (2026-12-01; migration 49's PROD step:
+"অনুমোদন: DEV, তারপর PROD").
+
+- **Merged into main, in order:** #21, #22, #23, #24, #25, #26, #27, #28, #29,
+  #30, #31 (main `e4b618f`). Stacked PRs were retargeted to main as their
+  bases landed. Where main had moved, it was merged into the branch first;
+  the only conflicts were in two append-only lists (`DECISIONS.md`,
+  vitest's include list), resolved by keeping both sides. Main's tree equals
+  the integration branch that was device-tested on 2026-12-01, plus migration
+  49 and its declarations.
+- **PROD backup first:** encrypted dump `muthoy-prod-20261202T024915Z`
+  (private backups repo), 2026-12-02 02:49 UTC.
+- **PROD (qfhntfxtnjalsxqsvkun) 43 → 49**, one transaction per migration, from
+  main `e4b618f`.
+  - Before applying, a read-only check matched every pre-state each guard
+    expects.
+  - Afterwards, PROD and DEV are identical: all 28 sync functions (body,
+    owner, ACL) and the history (49, same versions; 32 tables carry
+    `server_changed_at`).
+- **App flags** (`config/serverFeatures.ts`): Staff opening stock and the
+  held-sale re-send are now on for production too. They reach users only
+  with the next production build (which needs its own permission).
