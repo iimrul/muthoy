@@ -529,6 +529,9 @@ export default defineConfig({
       // Migration 48: Staff never set a price below the shelf, on any path
       // (founder decision খ, "গ", 2026-12-01).
       "backend/supabase/pgtest/staff-price-floor.pgtest.ts",
+      // Migration 49: a stock movement keeps its batch's edit time, so an
+      // earlier phone edit is not lost (2026-12-01).
+      "backend/supabase/pgtest/movement-keeps-batch-edit-time.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

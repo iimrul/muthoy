@@ -48,7 +48,8 @@
     "20261127000000_staff_opening_stock.sql": "B",
     "20261130000000_staff_opening_stock_hardening.sql": "B",
     "20261201000000_held_sale_completion_order.sql": "B",
-    "20261201010000_staff_price_floor_everywhere.sql": "B"
+    "20261201010000_staff_price_floor_everywhere.sql": "B",
+    "20261201020000_movement_keeps_batch_edit_time.sql": "B"
   },
   "postgresDeclaredOverrides": [
     "20260813000000_initial_schema.sql",
