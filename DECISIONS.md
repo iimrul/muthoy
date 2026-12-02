@@ -6888,3 +6888,81 @@ The founder: "মার্জ করে ফেলো এবং পুশ কর�
   (and asserts it appears exactly once); fixed in #32. Lesson: a migration that
   patches a function must be checked against every test that pins its body;
   stacked PRs got no CI of their own.
+
+## 2026-11-30 — Work only in the project folder; old copies brought in and removed
+
+The founder (2026-11-30): "তুমি আগ বাড়িয়ে অন্য ফোল্ডারে কাজ করবে না প্রজেক্ট
+রুটেই কাজ করবা" — work only in the project folder, never in a new clone,
+worktree or copy, and bring everything from the other folders into the project.
+
+- Every commit and uncommitted change found in the old worktrees and the second
+  clone was saved on local `salvage/*` and `wip/*` branches. They are not pushed,
+  because the repository is public.
+- With the founder's "হ্যাঁ, পুরোনো ফোল্ডারগুলো মুছে দাও" (2026-11-30), eight
+  old folders were deleted after checking each had no unsaved change, stash,
+  unique commit or unique APK.
+- The founder asked for the two report folders to be checked (2026-11-30).
+  Their reports, reviews, plans, receipts and screenshots (1,768 files) were
+  copied into the git-ignored `audit-artifacts/`, each file hash-checked.
+  Browser profiles, old fixture databases and rebuildable JS bundles were not
+  copied. One of those folders contains links into the project and into the DEV
+  backup folder, so it must not be deleted with a tool that follows links.
+- A few build-copy and package-cache folders on the D: drive remain. They are
+  reproducible from git, and the founder deletes them by hand.
+
+## 2026-12-01 — Device run on DEV: what passed, and two new defects
+
+The founder (2026-12-01) connected the phone and asked for every outstanding
+device test, run through Metro. The dev-client build approved on 2026-11-27 was
+made from `main` (EAS `1d83d1b2`, all four CPU types) and installed on the phone
+and the emulator. The JavaScript was PRs #21–#28 merged in order on a local,
+unpushed test branch.
+
+Passed on the phone and emulator, each checked against DEV:
+- the gate cover (G1);
+- notification times (G2);
+- the quantity box (G3);
+- no needless re-confirm (G4);
+- the beep and the return to Sale;
+- the supplier duplicate across 01… and +8801…;
+- Owner and Staff opening stock (migrations 45 and 46);
+- the খ refusal on the manual path;
+- the CSV import (error list, warnings, wrong column, file too large, 1,000-row
+  preview);
+- staff sales after migration 46.
+
+The full list is in `docs/testing/pending-device-tests.md`.
+
+New defects:
+1. **High, pre-existing, also on PROD.** A held sale that is resumed and
+   completed is always refused by the server (MU003). The server applies the
+   draft row before the sale it points to. The sale stays only on the phone.
+2. **Medium.** The খ price floor is missing on "Add stock to existing medicine":
+   staff saved a batch at ৳1 under a ৳2 medicine and it synced.
+
+Until defect 1 is fixed, a real shop should not use Hold → resume.
+
+## 2026-12-01 — Founder decisions: fix the held-sale sync; the price floor everywhere
+
+The founder answered "১ আর ২ দুটোই করো, পরিকল্পনা দাও":
+- fix defect 1;
+- put the খ price floor on the add-batch path too.
+
+The plan is in `docs/plans/held-sale-sync-and-price-floor-2026-12-01.md`:
+- migration 47 reorders the server's apply ranks, and the phone re-sends the
+  stuck completions once;
+- migration 48 extends the floor to every Staff batch path, with batch edits
+  as an option the founder confirms.
+
+The plan is waiting for the founder's approval (CLAUDE.md rule 10). Both
+migrations go to DEV first; PROD needs a separate approval for each.
+
+## 2026-12-01 — This file is updated, with dates, after every task
+
+The founder (2026-12-01): "প্রত্যেক Date mention করে Decisions.md file আপডেট
+করো। এটা আপডেটেড রাখতে হবে প্রত্যেক কাজের পরে।"
+
+Standing rule: every finished task adds a dated entry here (`## YYYY-MM-DD —
+title`). It says what was decided or done, the founder's words when they
+decided it, and where the evidence is. Work still waiting for a decision says
+so.
