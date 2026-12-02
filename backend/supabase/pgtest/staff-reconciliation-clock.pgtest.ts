@@ -139,9 +139,15 @@ describe("Staff sale reconciliation is bounded by server time (migration 40)", (
     const source = (await h.one<{ s: string }>(
       `select replace(prosrc,chr(13)||chr(10),chr(10)) s from pg_proc where oid='${FUNCTION}'::regprocedure`,
     )).s;
+    // Migration 47 (2026-12-01) later moved one parent-first rank in the same
+    // body: a held sale's draft is applied after its sale ('sale_drafts' 35 → 42).
+    const rankOld = "when 'sale_drafts' then 35";
+    const rankNew = "when 'sale_drafts' then 42";
     expect(source.split(refreshNew)).toHaveLength(2);
     expect(source.split(insertNew)).toHaveLength(2);
-    const restored = source.replace(refreshNew, refreshOld).replace(insertNew, insertOld);
+    expect(source.split(rankNew)).toHaveLength(2);
+    expect(source.split(rankOld)).toHaveLength(1);
+    const restored = source.replace(refreshNew, refreshOld).replace(insertNew, insertOld).replace(rankNew, rankOld);
     expect(await h.one("select md5($1) hash", [restored])).toEqual({ hash: "d4f8a9bfbeaa410244089594c7757cdc" });
   });
 
