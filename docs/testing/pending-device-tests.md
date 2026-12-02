@@ -151,16 +151,17 @@ file lists only what the open PRs still owe on a device. Rules for this file:
 
 ## PROD steps (each needs the founder's own approval; never run from this list)
 
-- [ ] Migration 44 (pull server clock) on PROD.
-- [ ] Migration 45 (staff opening stock) on PROD.
-- [ ] Migration 46 (opening-stock hardening; written and applied on DEV
-      2026-11-30) on PROD, after the DEV device tests above.
-- [ ] PR #28 must not reach a PROD build before PROD has migrations 45 and 46.
-      The app now enforces this itself (`config/serverFeatures.ts`:
-      production = off); switch it on only together with the PROD apply.
-- [ ] Migration 47 (held-sale completion order, PR #29) on PROD; then turn
-      on `serverHasHeldSaleCompletionFix` for production.
-- [ ] Migration 48 (Staff price floor on every batch path, PR #30) on PROD.
+- [x] Migration 44 (pull server clock) on PROD. **Done 2026-12-02.**
+- [x] Migration 45 (staff opening stock) on PROD. **Done 2026-12-02.**
+- [x] Migration 46 (opening-stock hardening) on PROD. **Done 2026-12-02.**
+- [x] PR #28 / production flags: PROD has 45 and 46, so `config/serverFeatures.ts`
+      is now on for production (PR #32). Reaches users with the next PROD build.
+- [x] Migration 47 (held-sale completion order) on PROD + production flag on
+      (PR #32). **Done 2026-12-02.**
+- [x] Migration 48 (Staff price floor on every batch path) on PROD. **Done 2026-12-02.**
+- [x] Migration 49 (a movement keeps the batch edit time, PR #31) on DEV and PROD.
+      **Done 2026-12-02.** PROD = DEV: 28/28 sync functions identical, history 49.
+- [x] PRs #21–#31 merged into main (e4b618f), 2026-12-02.
 - [ ] Not yet planned, needs its own approval: the staff purchase path
       (`inventory_add_purchase`, live on PROD) accepts a date far in the
       future the way 45 did. Found in the 46 review.
