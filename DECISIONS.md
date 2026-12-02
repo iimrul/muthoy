@@ -6972,3 +6972,10 @@ The founder: "মার্জ করে ফেলো এবং পুশ কর�
 - **App flags** (`config/serverFeatures.ts`): Staff opening stock and the
   held-sale re-send are now on for production too. They reach users only
   with the next production build (which needs its own permission).
+- **Main's CI after the merges (e4b618f): 378 of 379 test files passed.** The
+  one failure was `staff-reconciliation-clock.pgtest.ts`, which pins the
+  dispatcher's exact body (migration 39 plus 40's two bounds). Migration 47
+  had changed one rank in that same body. The test now also undoes 47's change
+  (and asserts it appears exactly once); fixed in #32. Lesson: a migration that
+  patches a function must be checked against every test that pins its body;
+  stacked PRs got no CI of their own.
