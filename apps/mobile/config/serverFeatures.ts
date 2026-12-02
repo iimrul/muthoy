@@ -22,8 +22,28 @@ const STAFF_OPENING_STOCK: Readonly<Record<AppVariant, boolean>> = {
 
 /** True only when this build's backend accepts a staff member's supplier-less add. */
 export function serverAcceptsStaffOpeningStock(): boolean {
+  return isOnFor(STAFF_OPENING_STOCK);
+}
+
+/**
+ * Migration 47: the server applies a resumed held sale's draft AFTER its sale,
+ * so the completion is no longer refused (MU003). DEV has it (2026-12-01);
+ * PROD not yet — re-sending there would only be refused again.
+ */
+const HELD_SALE_COMPLETION_FIX: Readonly<Record<AppVariant, boolean>> = {
+  development: true,
+  preview: true,
+  production: false,
+};
+
+/** True only when this build's backend applies a held-sale completion. */
+export function serverHasHeldSaleCompletionFix(): boolean {
+  return isOnFor(HELD_SALE_COMPLETION_FIX);
+}
+
+function isOnFor(feature: Readonly<Record<AppVariant, boolean>>): boolean {
   try {
-    return STAFF_OPENING_STOCK[readEnvironmentConfiguration().appVariant] === true;
+    return feature[readEnvironmentConfiguration().appVariant] === true;
   } catch {
     // An app that cannot name its backend cannot sync either: refuse.
     return false;
