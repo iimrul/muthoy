@@ -206,6 +206,10 @@ export default defineConfig({
       "apps/mobile/navigation/**/*.test.ts",
       "apps/mobile/components/scanner/*.test.tsx",
       "apps/mobile/components/ui/PinPad.test.tsx",
+      // Fixed-height single-line fields: no clipped digits (2026-11-27).
+      "apps/mobile/components/ui/AppTextInput.test.ts",
+      // The branded confirm/notice dialog (founder, 2026-11-27).
+      "apps/mobile/components/ui/AppAlert.test.tsx",
       // Auth parity: the shared auth primitives (shell, notices, buttons, the
       // +880 phone field, status/loader screens, the logout sheet) and the
       // PinPad/OtpInput visual variants.
@@ -221,6 +225,7 @@ export default defineConfig({
       "apps/mobile/components/expenses/*.test.ts",
       "apps/mobile/components/expenses/*.test.tsx",
       "apps/mobile/components/suppliers/*.test.tsx",
+      "apps/mobile/components/medicine/*.test.tsx",
       // dev/ holds production-disabled instrumentation only (auth timing,
       // runtime diagnostics — both inert unless __DEV__); H-5 deleted the DEV
       // registration harness that also lived there. See dev/README.md.
@@ -378,6 +383,8 @@ export default defineConfig({
       "apps/mobile/state/useMultiShopAccess.test.tsx",
       "apps/mobile/state/businessDayStore.test.ts",
       "apps/mobile/tests/sale/checkout.test.tsx",
+      // Item 5: the confirmation returns to Sale by itself.
+      "apps/mobile/tests/sale/confirmation.test.tsx",
       "apps/mobile/tests/sale/cart-screen.test.tsx",
       // W2-01 / gate E9: the resumed-held-draft boundary, driven through the
       // real scanner and the real capture-cleanup helper.
@@ -510,6 +517,8 @@ export default defineConfig({
       // Migration 44: the pull orders by the server's arrival clock, so a late
       // offline row is never skipped (founder plan "খ", 2026-11-26).
       "backend/supabase/pgtest/sync-pull-server-clock.pgtest.ts",
+      // Migration 45: Staff one-row opening stock (founder decision B2).
+      "backend/supabase/pgtest/staff-opening-stock.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",
