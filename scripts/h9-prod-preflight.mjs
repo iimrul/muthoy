@@ -100,6 +100,16 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261123000000_owner_session_shop_and_pin.sql',
   // Migration 44: the pull orders by the server's arrival clock (founder plan 2026-11-26).
   '20261126000000_sync_pull_server_clock.sql',
+  // Migration 45: Staff one-row opening stock without a supplier (founder B2, 2026-11-27).
+  '20261127000000_staff_opening_stock.sql',
+  // Migration 46: hardens 45 (limits, dates, reused ids, price floor খ).
+  '20261130000000_staff_opening_stock_hardening.sql',
+  // Migration 47: sale_drafts applied after sales (held-sale completion).
+  '20261201000000_held_sale_completion_order.sql',
+  // Migration 48: Staff price floor on every batch path (খ).
+  '20261201010000_staff_price_floor_everywhere.sql',
+  // Migration 49: a movement keeps the batch's edit time.
+  '20261201020000_movement_keeps_batch_edit_time.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //

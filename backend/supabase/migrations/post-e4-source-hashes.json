@@ -3,7 +3,7 @@
   "gate": "E4-B",
   "supersedesManifest": "backend/supabase/migrations/e4-source-hashes.json",
   "counts": {
-    "migrations": 9,
+    "migrations": 14,
     "supersededEvidenceFiles": 8
   },
   "files": {
@@ -15,12 +15,17 @@
     "20261121000000_admin_plan_grants.sql": "e2719d5d49b6cd1549ae3e2479ba302d18418dc7739146baece81462364502e9",
     "20261122000000_admin_grant_cycle.sql": "6df4752b09ebd2b811bc984c190223018499c115e235919e3da9b9c2af11b467",
     "20261123000000_owner_session_shop_and_pin.sql": "70a50578126828d230bbe24fe1c325e4916a3cb3e6b7f10b68be18e17a114e0e",
-    "20261126000000_sync_pull_server_clock.sql": "7a08d228d34790c1b7216628bfe098e073026a002c89e4c8c0e81a79dfbbc686"
+    "20261126000000_sync_pull_server_clock.sql": "7a08d228d34790c1b7216628bfe098e073026a002c89e4c8c0e81a79dfbbc686",
+    "20261127000000_staff_opening_stock.sql": "35cc23d8073ce8903294851316f9aef6e01c12192d7b11c10a496748340e440a",
+    "20261130000000_staff_opening_stock_hardening.sql": "66ff8818fbb4c5e52297481fe950e9f4def18bf23d5693dfc6816b3d8a2dff26",
+    "20261201000000_held_sale_completion_order.sql": "016bb5bb799806c99a0c9604d561638ac4126308ae144b111bc0c591a1968395",
+    "20261201010000_staff_price_floor_everywhere.sql": "2526c266dc8b623bd178998476b01457122bd019b5eacc6acd3d9593cf811b67",
+    "20261201020000_movement_keeps_batch_edit_time.sql": "2cae65685d10a8a4cedce3ebdc64b75b704722df291148bcb676fcc9770c190a"
   },
   "supersedes": {
     "scripts/h9-prod-preflight.mjs": {
       "e4": "bac816d16d670af8ed464e75cafeb2a85455610f733afcd8aabcb5e5c44ad41d",
-      "now": "fe7512260f7d1eb1adb3b742a41ba3fd8a4be2efed8169e88eef918c72fa69b1"
+      "now": "74ce8f936842f4c07baca85d789c8a0b98c01aa55f82d6387882e989f57f271a"
     },
     "apps/mobile/tests/h9-prod-preflight.test.ts": {
       "e4": "6533208977871917d430c1446a1223890adcb70fe090cd4f7d9e7155cb2f5db7",
@@ -28,27 +33,27 @@
     },
     "backend/supabase/migrations/rollback-classification.json": {
       "e4": "08c50fd579a5d6e0a24ffdefade12d8ac126503c15765b081e286b7d5f010d75",
-      "now": "2d426e7aec245ca512074daf8f8a366710b9c9c21f0633fa7edc7a30fbf490f5"
+      "now": "2bcb1700fffad9dae2ce675eda19bb86e0a6405bc42fbc6634863a3ee7bb5561"
     },
     "backend/supabase/migrations/ROLLBACK.md": {
       "e4": "9b61681b89bee9394b9093b4932d39a70cac31f699931419f1619f084f9f5d0a",
-      "now": "9be608dfc01a5a50e0a2582eb201826542fe205a2bec13af7402502c8cb6e998"
+      "now": "96e436009e8af8c9cf193a02934260946e629cdaaab4971110a947189b71b998"
     },
     "backend/supabase/migrations/README.md": {
       "e4": "9114aafed4be01c0abe3ff4f4e0388d868ebb7fcabd9221278ec528d0c80f51f",
-      "now": "c8c484407b07327ebc2baac85bec5264e71f2be59e80928d4bf7528803b973d7"
+      "now": "8c2edb9140fa5afc9d4aa767389793a10257e3c94b4a9a996a3a4448ed5288d3"
     },
     "apps/mobile/tests/migration-rollback-classification.test.ts": {
       "e4": "17db87a58ea6242d4f8fbbcb60651fbc3f8ba7244bdeed83b470debda7c5c9ce",
-      "now": "5dae972601cf99e762a1999f30a747d7c75164cfb1f51d73eb0a5392f0599867"
+      "now": "dde86f895a54ea7a7a3d1546fbbc363ab726a0c3bf88098181c7be5972344c1a"
     },
     "backend/supabase/pgtest/checkFile.ts": {
       "e4": "4157698d9275e4e77003f879bffdb39a27b7dad81094b37de43ac8523f4deff4",
-      "now": "f38ede11216cbb6acfcf9bdcb30d10177398cca9d9bd73b6ae36d2d1b59a83ac"
+      "now": "0ea41b90b714ad8c828045bf422acc67eebf6276f5083db953498f96ae4e9cb1"
     },
     ".gitattributes": {
       "e4": "1fb9331e11aaebe9786d9364b874985a3a274f7b2afb67050e51adcf2dc331a4",
-      "now": "0d191a2e2a01071a3feb35cec0ac98608c6117f90f1a4458a04c4e3e6543b304"
+      "now": "8e1b529a1b950c641476ac0fafea9bfcab368aa6fb0222deaf83b34d98e83386"
     }
   }
 }

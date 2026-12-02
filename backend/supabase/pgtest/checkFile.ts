@@ -101,6 +101,20 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // Migration 44: the pull orders and pages by server_changed_at, stamped on
   // arrival, so a late offline row is never skipped (founder plan 2026-11-26).
   '20261126000000_sync_pull_server_clock.sql',
+  // Migration 45: Staff with inventory_add may add one-row opening stock
+  // without a supplier (founder decision B2, 2026-11-27).
+  '20261127000000_staff_opening_stock.sql',
+  // Migration 46: hardens 45; staff never below an existing medicine's
+  // current sale price (founder decision খ, 2026-11-28).
+  '20261130000000_staff_opening_stock_hardening.sql',
+  // Migration 47: a resumed held sale reaches the server (sale_drafts
+  // applied after sales; founder 2026-12-01).
+  '20261201000000_held_sale_completion_order.sql',
+  // Migration 48: Staff never set a price below the shelf, on any path
+  // (founder decision খ, "গ", 2026-12-01).
+  '20261201010000_staff_price_floor_everywhere.sql',
+  // Migration 49: a stock movement keeps its batch's edit time (2026-12-01).
+  '20261201020000_movement_keeps_batch_edit_time.sql',
 ]);
 
 /**

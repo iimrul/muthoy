@@ -85,6 +85,9 @@ export const ERROR_NAME_KEYS: Record<string, CatalogKey> = {
   StaleSessionError: 'sessionChangedRetryLabel',
   SupplierPayableOutstandingError: 'supplierOutstandingArchiveErrorLabel',
   DuplicateBatchError: 'duplicateBatchErrorLabel',
+  BelowCurrentPriceError: 'salePriceBelowCurrentLabel',
+  StaffCannotLowerPriceError: 'staffCannotLowerPriceLabel',
+  StaffOpeningStockUnavailableError: 'staffNeedsSupplierLabel',
   // H-7 staff creation. Mapped by NAME so AddStaffModal can route its whole
   // catch through userFacingError: db/errors.ts throws these with English
   // sentences, which the modal used to render verbatim into a Bengali UI.

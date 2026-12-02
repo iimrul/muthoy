@@ -1,7 +1,6 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   SectionList,
@@ -9,6 +8,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { appAlert } from "../../components/ui/AppAlert";
 import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
@@ -34,6 +34,7 @@ import { captureSessionFor } from "../../state/sessionGuard";
 import { useSessionStore } from "../../state/sessionStore";
 import { useOwnerAccess, usePermission } from "../../state/usePermission";
 import { triggerSyncNow } from "../../sync";
+import { DOSAGE_FORM_ICON, normalizeDosageForm } from "../../domain/dosageForm";
 
 // Expiry Management, laid out after the prototype's ExpiryManagement screen
 // (reference only, CLAUDE.md rule 15): two summary cards, an Urgent and a
@@ -44,13 +45,13 @@ import { triggerSyncNow } from "../../sync";
 const PENDING = "—";
 const PRESET_PERCENTS = [10, 20, 30, 50] as const;
 const MAX_PERCENT = 100;
-// AppNavigationShell draws an h-20 (80) bar over the bottom of every page,
-// with the Scan button rising above it. The bulk action floats clear of both,
-// where Sale's cart button sits, and the list scrolls clear of whichever is lower.
-const SHELL_NAV_HEIGHT = 80;
-const FAB_BOTTOM = SHELL_NAV_HEIGHT + 24;
+// AppNavigationShell already reserves the bar and the rising Scan button
+// (TAB_BAR_CLEARANCE) below every page, so these are gaps above the page's own
+// bottom edge — adding the bar's height again floated the bulk action ~200 px
+// up and left a dead tail under the list (review, 2026-11-28).
+const FAB_BOTTOM = 24;
 const FAB_CLEARANCE = FAB_BOTTOM + 72;
-const LIST_CLEARANCE = SHELL_NAV_HEIGHT + 24;
+const LIST_CLEARANCE = 24;
 
 /** Every band a row can carry has a name (localization test reads this map). */
 const BAND_CHIP_KEYS: Record<ExpiringBand, CatalogKey> = {
@@ -69,13 +70,13 @@ const WARNING: Tone = { accent: colors.warning, tint: colors.warningBg, ink: col
 const BAND_TONE: Record<ExpiringBand, Tone> = { expired: URGENT, near: URGENT, far: WARNING };
 
 type MciName = keyof typeof MaterialCommunityIcons.glyphMap;
-/** The card's icon follows the dosage form, as the prototype's does. */
+/**
+ * The card's icon follows the dosage form, as the prototype's does — the same
+ * vocabulary every other screen uses (domain/dosageForm.ts), so a tablet and
+ * a capsule no longer share one "pill".
+ */
 function formIcon(form: string | null): MciName {
-  const value = (form ?? "").toLowerCase();
-  if (value.includes("syrup") || value.includes("suspension") || value.includes("drop")) return "bottle-tonic-outline";
-  if (value.includes("inject") || value.includes("vial")) return "needle";
-  if (value.includes("tablet") || value.includes("capsule")) return "pill";
-  return "medical-bag";
+  return DOSAGE_FORM_ICON[normalizeDosageForm(form) ?? "other"];
 }
 
 // Module scope, so no style object is rebuilt per render or per row.
@@ -464,7 +465,7 @@ function DiscountSheet({ target, onClose, onDone }: {
       reset();
       onDone();
     } catch (caught) {
-      Alert.alert(t(failureTitle), userFacingError(caught, "pleaseTryAgain", t));
+      appAlert(t(failureTitle), userFacingError(caught, "pleaseTryAgain", t));
     } finally {
       setIsBusy(false);
     }

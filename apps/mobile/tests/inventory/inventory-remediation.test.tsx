@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { asPaisa } from "@muthoy/types";
+import { BelowCurrentPriceError } from "../../db/errors";
 
 interface StubProps {
   children?: ReactNode;
@@ -21,6 +22,7 @@ interface StubProps {
   visible?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
+  accessibilityState?: { selected?: boolean };
   placeholder?: string;
   placeholderTextColor?: string;
   className?: string;
@@ -47,12 +49,13 @@ vi.mock("react-native", () => ({
       },
       children,
     ),
-  Pressable: ({ children, onPress, accessibilityLabel, disabled, className }: StubProps) =>
+  Pressable: ({ children, onPress, accessibilityLabel, accessibilityState, disabled, className }: StubProps) =>
     createElement(
       "button",
       {
         onClick: onPress,
         "aria-label": accessibilityLabel,
+        "aria-pressed": accessibilityState?.selected,
         disabled,
         "data-class": className,
       },
@@ -183,6 +186,14 @@ vi.mock("../../db/inventory", () => ({
 vi.mock("../../db/suppliers", () => ({
   createSupplier: deps.createSupplier,
   listSupplierPickerOptions: deps.listSupplierPickerOptions,
+  DuplicateSupplierError: class DuplicateSupplierError extends Error {},
+}));
+// Item 12: the Owner's supplier-less add is opening stock.
+const openingDeps = vi.hoisted(() => ({ createOpeningStock: vi.fn() }));
+vi.mock("../../db/inventoryImport", () => ({ createOpeningStock: openingDeps.createOpeningStock }));
+const serverFeature = vi.hoisted(() => ({ acceptsStaffOpeningStock: true }));
+vi.mock("../../config/serverFeatures", () => ({
+  serverAcceptsStaffOpeningStock: () => serverFeature.acceptsStaffOpeningStock,
 }));
 vi.mock("../../sync", () => ({ triggerSyncNow: deps.triggerSyncNow }));
 
@@ -320,6 +331,95 @@ async function reviewMatchingMedicine() {
   await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
   await screen.findByLabelText("Create a distinct medicine");
 }
+
+describe("The supplier is optional when the Owner adds a medicine (item 12, 2026-11-27)", () => {
+  async function fillNewMedicineWithoutSupplier() {
+    const fields: [string, string][] = [
+      ["Medicine name *", "Telmepress 20"], ["Generic name *", "Telmisartan"], ["Manufacturer", "Square"],
+      ["Batch number *", "OPN-1"], ["Expiry date *", "2099-01-15"],
+      ["Purchase price (৳) *", "10"], ["Sale price (৳) *", "12"], ["Quantity *", "50"],
+    ];
+    for (const [label, value] of fields) fireEvent.change(screen.getByLabelText(label!), { target: { value } });
+    await waitFor(() => expect(deps.listSupplierPickerOptions).toHaveBeenCalled());
+  }
+
+  beforeEach(() => {
+    deps.searchRestockMedicines.mockResolvedValue([]);
+    openingDeps.createOpeningStock.mockReset();
+    openingDeps.createOpeningStock.mockResolvedValue({ importId: "imp-1", medicineId: "med-1", batchId: "batch-1" });
+    serverFeature.acceptsStaffOpeningStock = true;
+  });
+
+  it("saves the Owner's medicine as opening stock: no supplier, no payment method, no purchase", async () => {
+    renderManualForRestock("owner");
+    await fillNewMedicineWithoutSupplier();
+    expect(screen.getByText("Supplier (optional)")).toBeTruthy();
+    expect(screen.getByText(/added as opening stock/)).toBeTruthy();
+    // No supplier → no "cash on delivery / credit" choice to make.
+    expect(screen.queryByText("Payment method")).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(openingDeps.createOpeningStock).toHaveBeenCalledWith(expect.objectContaining({
+      shopId: SESSION.shopId,
+      medicine: expect.objectContaining({ name: "Telmepress 20", generic: "Telmisartan" }),
+      batch: { batchNo: "OPN-1", expiryDate: "2099-01-15", quantity: 50, purchasePrice: 1000, salePrice: 1200 },
+    }));
+    expect(deps.createMedicineWithPurchase).not.toHaveBeenCalled();
+    expect(deps.addBatchWithPurchase).not.toHaveBeenCalled();
+  });
+
+  it("lets a staff member with Add Medicine save without a supplier too (decision B2)", async () => {
+    renderManualForRestock("staff");
+    await fillNewMedicineWithoutSupplier();
+    expect(screen.getByText("Supplier (optional)")).toBeTruthy();
+    expect(screen.getByText(/added as opening stock/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(openingDeps.createOpeningStock).toHaveBeenCalledWith(expect.objectContaining({
+      actorUserId: SESSION.userId,
+      medicine: expect.objectContaining({ name: "Telmepress 20" }),
+    }));
+    expect(deps.createMedicineWithPurchase).not.toHaveBeenCalled();
+  });
+
+  it("still asks a staff member for a supplier where the server cannot take their add yet, and writes nothing", async () => {
+    serverFeature.acceptsStaffOpeningStock = false;
+    renderManualForRestock("staff");
+    await fillNewMedicineWithoutSupplier();
+    expect(screen.queryByText(/added as opening stock/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(await screen.findByText(/adding stock without one is for the owner/i)).toBeTruthy();
+    expect(openingDeps.createOpeningStock).not.toHaveBeenCalled();
+    expect(deps.createMedicineWithPurchase).not.toHaveBeenCalled();
+  });
+
+  it("never asks the Owner for a supplier, whatever the server", async () => {
+    serverFeature.acceptsStaffOpeningStock = false;
+    renderManualForRestock("owner");
+    await fillNewMedicineWithoutSupplier();
+    expect(screen.getByText(/added as opening stock/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(openingDeps.createOpeningStock).toHaveBeenCalled();
+  });
+
+  it("explains a sale price below the medicine's current price (decision খ)", async () => {
+    openingDeps.createOpeningStock.mockRejectedValueOnce(new BelowCurrentPriceError(1500));
+    renderManualForRestock("staff");
+    await fillNewMedicineWithoutSupplier();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(await screen.findByText(/cannot be lower than this medicine's current sale price/)).toBeTruthy();
+  });
+
+  it("choosing a supplier brings back the purchase path and its payment method", async () => {
+    renderManualForRestock("owner");
+    await fillNewMedicineWithoutSupplier();
+    fireEvent.click(screen.getByLabelText("Select supplier"));
+    fireEvent.click(await screen.findByLabelText("Square"));
+    expect(screen.getByText("Payment method")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Save")); });
+    expect(deps.createMedicineWithPurchase).toHaveBeenCalledWith(expect.objectContaining({ supplierId: "supplier-1" }));
+    expect(openingDeps.createOpeningStock).not.toHaveBeenCalled();
+  });
+});
 
 describe("Explicit medicine identity during restocking", () => {
   beforeEach(() => {
@@ -627,9 +727,9 @@ describe("Add Medicine parity recovery", () => {
     expect((screen.getByLabelText("Strength") as HTMLInputElement).value).toBe(
       "500mg + 65mg",
     );
-    expect(
-      (screen.getByLabelText("Dosage form") as HTMLInputElement).value,
-    ).toBe("Tablet");
+    // The catalogue's free-text "Tablet" lands on the picker's canonical chip.
+    expect(screen.getByLabelText("Tablet").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("Capsule").getAttribute("aria-pressed")).toBe("false");
     expect((screen.getByLabelText("Unit") as HTMLInputElement).value).toBe(
       "strip",
     );
@@ -663,7 +763,7 @@ describe("Add Medicine parity recovery", () => {
           generic: "Paracetamol + Caffeine",
           manufacturer: "Beximco Pharmaceuticals",
           strength: "500mg + 65mg",
-          type: "Tablet",
+          type: "tablet",
           unitOfMeasure: "strip",
           supplierId: "supplier-1",
           requiresPrescription: true,
@@ -728,9 +828,7 @@ describe("Add Medicine parity recovery", () => {
     expect((screen.getByLabelText("Strength") as HTMLInputElement).value).toBe(
       "500mg + 65mg",
     );
-    expect(
-      (screen.getByLabelText("Dosage form") as HTMLInputElement).value,
-    ).toBe("Tablet");
+    expect(screen.getByLabelText("Tablet").getAttribute("aria-pressed")).toBe("true");
     expect(deps.createMedicineWithPurchase).not.toHaveBeenCalled();
   });
 
@@ -791,12 +889,13 @@ describe("Add Medicine parity recovery", () => {
     fireEvent.change(screen.getByLabelText("Phone Number"), {
       target: { value: "1712345678" },
     });
-    const saveButtons = screen.getAllByLabelText("Save");
-    fireEvent.click(
-      saveButtons.find((button) =>
-        button.getAttribute("data-class")?.includes("rounded-xl"),
-      )!,
-    );
+    // The shared prototype sheet (components/suppliers/NewSupplierSheet.tsx).
+    // First attempt: the same name+phone already exists — said in the sheet.
+    const { DuplicateSupplierError } = await import("../../db/suppliers");
+    deps.createSupplier.mockRejectedValueOnce(new DuplicateSupplierError());
+    fireEvent.click(screen.getByLabelText("Save supplier"));
+    expect(await screen.findByText("This supplier already exists.")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Save supplier"));
 
     await waitFor(() =>
       expect(deps.createSupplier).toHaveBeenCalledWith(
@@ -848,6 +947,8 @@ describe("Inventory action permissions and FEFO badge", () => {
           name: "Napa",
           generic: "Paracetamol",
           manufacturer: "Beximco",
+          type: "Tablet",
+          strength: "500mg",
           threshold: 10,
           totalStock: 9,
           sellableStock: 4,
@@ -928,6 +1029,8 @@ describe("Inventory action permissions and FEFO badge", () => {
           name: "Probe",
           generic: null,
           manufacturer: null,
+          type: null,
+          strength: null,
           threshold: 5,
           totalStock: -2,
           sellableStock: 0,
