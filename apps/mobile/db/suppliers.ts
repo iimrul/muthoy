@@ -9,6 +9,7 @@
 import { and, eq } from 'drizzle-orm';
 import { DHAKA_SQL_OFFSET, dhakaBusinessDate } from '@muthoy/utils';
 import { ZERO_PAISA, addPaisa, asPaisa, type Paisa } from '@muthoy/types';
+import { normalizeBdPhone } from '@muthoy/validation';
 import { expectedCash } from '../domain/cashFormula';
 import { computeSupplierPosition, effectivePayableFor, type SupplierPosition, type SupplierPurchaseInput } from '../domain/supplierPosition';
 import { generateId } from '../native/id';
@@ -195,20 +196,35 @@ function normalizeForDuplicateCheck(value: string): string {
 }
 
 /** D-9-adjacent: refuses a second active supplier with the same name+phone (archived ones don't block re-creation). */
+/**
+ * One number however it was saved: "01712…", "8801712…" and "+8801712…" are
+ * the same supplier (review, 2026-11-28 — older suppliers kept the local form,
+ * the new sheet saves +880). A number that is not Bangladeshi is compared as
+ * typed.
+ */
+function phoneKey(phone: string | null | undefined): string | null {
+  const trimmed = phone?.trim();
+  if (!trimmed) return null;
+  return normalizeBdPhone(trimmed) ?? normalizeForDuplicateCheck(trimmed);
+}
+
 function findDuplicateSupplierSync(shopId: string, name: string, phone: string | null): boolean {
-  const row = sqliteConnection.getFirstSync<{ id: string }>(
-    `SELECT id FROM suppliers
+  const sameName = sqliteConnection.getAllSync<{ phone: string | null }>(
+    `SELECT phone FROM suppliers
       WHERE shop_id = $shopId AND is_deleted = 0 AND archived_at IS NULL
-        AND lower(trim(name)) = $name
-        AND (($phone IS NULL AND phone IS NULL) OR lower(trim(phone)) = $phone)
-      LIMIT 1`,
-    {
-      $shopId: shopId,
-      $name: normalizeForDuplicateCheck(name),
-      $phone: phone ? normalizeForDuplicateCheck(phone) : null,
-    },
+        AND lower(trim(name)) = $name`,
+    { $shopId: shopId, $name: normalizeForDuplicateCheck(name) },
   );
-  return Boolean(row);
+  const wanted = phoneKey(phone);
+  return sameName.some((row) => phoneKey(row.phone) === wanted);
+}
+
+/** The prototype's "এই সরবরাহকারী ইতিমধ্যে আছে": same name and phone as an active supplier. */
+export class DuplicateSupplierError extends Error {
+  constructor() {
+    super('A supplier with this name and phone already exists');
+    this.name = 'DuplicateSupplierError';
+  }
 }
 
 export async function createSupplier(
@@ -219,7 +235,7 @@ export async function createSupplier(
 ): Promise<Supplier> {
   await requireOwner(shopId, actorUserId);
   if (findDuplicateSupplierSync(shopId, supplier.name, supplier.phone ?? null)) {
-    throw new Error('A supplier with this name and phone already exists');
+    throw new DuplicateSupplierError();
   }
   const id = generateId();
   const now = new Date().toISOString();

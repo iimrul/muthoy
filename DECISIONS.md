@@ -6212,6 +6212,165 @@ the low-stock card only counts medicines with some stock left, so it said
     on the banner, which only matters if two checks race; the check queue
     already prevents that.
 
+## 2026-11-27 — A re-check covers the screen instead of closing it (A1)
+
+**Founder's decision (A1, 2026-11-27).** When the app re-checks a session it has
+already let in (network back, app back in front, lease deadline), it covers the
+screen with "আপনার প্রবেশাধিকার যাচাই হচ্ছে…" instead of closing every screen.
+
+**Why.** Device test 2026-11-27, two staff on DEV: a cashier's checkout closed
+by itself three times and dropped back to the Sale list with the sale not made.
+Every re-check unmounted the navigator (H-10 #6), and the route-restore added in
+PR #16 lost the race when two checks ran about a second apart. Unmounting also
+wiped any half-typed form.
+
+**This changes H-10 #6, deliberately (CLAUDE.md rule 11 flagged; founder chose A1).**
+- **Still closed during the re-check.** The cover is opaque and takes every
+  touch. The screens under it are hidden from TalkBack/VoiceOver. Sync and
+  billing stop exactly as before and restart only on 'allowed'.
+- **Unchanged.**
+  - The first admission of every session (login, user switch, shop switch,
+    cold start) still mounts nothing until the check passes.
+  - A 'blocked' verdict or a check that throws still unmounts everything.
+  - The retry after a block is a first admission again
+    (`admittedEpoch` reset), so nothing is mounted under the cover.
+  - A revocation clears the session, which is a new epoch.
+- **Tests.** `tests/app-layout.test.tsx`:
+  - The navigator's mount count stays the same through a reconnect re-check
+    and through a double re-check.
+  - The shield is `pointerEvents="none"` and hidden from accessibility.
+  - A blocked or thrown re-check unmounts.
+  - The retry mounts nothing until it passes.
+  - Mutation run: 7 of 7 caught.
+
+## 2026-11-27 — A stored time without a zone is UTC
+
+Notification times showed six hours early: a 9:55 notification read "3:55 AM".
+SQLite's `current_timestamp` default (every `created_at` a write leaves out) is
+UTC written as "YYYY-MM-DD HH:MM:SS" with no zone, and Hermes reads a zone-less
+time as local time. `domain/storedTimestamp.ts` (`parseStoredTimestamp`) reads
+it, and Postgres text ("…+00"), as the real instant. It is used by
+`formatDate`/`formatDateTime`/`formatTime` (every screen), the notification day
+groups and the dashboard's "x min ago". Display only: nothing stored changes.
+Expense day-grouping (money) is left as it is; it reads timestamps the app
+itself writes in ISO.
+
+## 2026-11-27 — Faster selling: no false re-confirm, success screen returns by itself
+
+Founder's items 3, 4 and 5 ("১,২,৩,৪ সব ঠিক করো", plus the prototype's post-sale flow).
+
+- **Item 4: a FEFO spill is not a price change.**
+  - The cart quotes each medicine on its FEFO batch. When that batch held fewer
+    units than were sold, the sale drew the rest from the next batch and still
+    forced "মূল্য বা স্টক বদলেছে, আবার নিশ্চিত করুন", even at the same price
+    and the same total (device test: 12 SYNTH = 1 + 11).
+  - `createSaleTransaction` now compares the quote the way the customer sees
+    it: the quantity of each medicine at each unit price
+    (`customerQuoteDiffers`), plus the total as before.
+  - A different price, an ended promotion or a different quantity still asks
+    again.
+  - Callers that send no `medicineId` keep the exact per-batch comparison.
+  - The sale itself is unchanged: same FEFO allocation, same rows.
+  - Tests: real SQLite. Same-price spill passes. A dearer second batch, a
+    legacy caller, and a quantity mismatch all still reject. Mutation run:
+    4 of 4 caught.
+- **Item 3: clipped digits.**
+  - Android's vertical TextInput padding clipped digits in fixed-height boxes
+    (cart quantity "1" read "⊥").
+  - `AppTextInput` removes that padding for a single-line field that fixes its
+    height and sets no vertical padding of its own (13 fields).
+- **Item 5: after a sale.**
+  - The prototype's 800 Hz / 150 ms beep plays: the same asset as the scanner,
+    silent mode respected, never throws.
+  - A green card shows the total and, for cash, "ফেরত দিন ৳…" in large type.
+  - It returns to Sale by itself after 3 s. The prototype used 0.5 s, but the
+    change amount must be readable.
+  - A tap stops the countdown. "নতুন বিক্রয়" and the back button go straight
+    to Sale, never back to the emptied cart.
+  - Leaving the screen never pulls the person back.
+  - Tests: countdown, pause, back, unmount, change line; the beep plays once
+    per saved sale and never on a failed or stale commit. Mutation run:
+    5 of 5 caught.
+
+## 2026-11-27 — The bottom bar never covers a screen; one branded dialog; report dates from the calendar
+
+Founder items 5, 6, 7 and the "hidden behind the nav bar" report.
+
+- **Bottom bar.**
+  - The bar is drawn over the screens (`absolute bottom-0 h-20`), and the
+    Scan button rises 28 px above it. Each screen had to remember its own
+    bottom padding, and the ones that forgot lost their last controls under
+    the bar:
+    - the Suppliers "+" button;
+    - purchase review/confirm's save bar;
+    - the cart's "held sales" link;
+    - checkout's confirm button, under the Scan circle.
+  - `AppNavigationShell` now ends every screen above the bar and the rise
+    (`TAB_BAR_CLEARANCE` = 80 + 28). The per-screen `pb-20`/`pb-24`/`pb-28`/
+    `pb-32` hacks that existed only for the bar are trimmed, so there is no
+    double gap.
+  - While the keyboard is up the bar is hidden and the space is given back.
+    Otherwise the bar rides on the keyboard and covers the field being typed.
+- **Icons.** Credit Sales had no More icon and fell back to the same "grid"
+  as Multi-Shop. It is now "book-open". A test pins one distinct icon per More
+  route.
+- **Dialogs.** All 20 system `Alert.alert` calls (14 files) are now `appAlert`,
+  which keeps the same call shape and renders one branded dialog:
+  - a white card with a round icon: red for a destructive action, amber for a
+    notice, green otherwise;
+  - Bangla text, and the action button on the right;
+  - Back, the backdrop and Cancel all cancel;
+  - requests queue, and the dialog closes before the action runs.
+  - Staff deactivate, activate and remove now say plainly what happens:
+    sign-in stops, past sales stay, and remove cannot be undone (it is a soft
+    delete with no restore in the app).
+  - A source test forbids `Alert.alert` in app/ and components/.
+- **Report dates.** The custom range on Reports was two typed "YYYY-MM-DD"
+  boxes. It now uses the existing calendar `DateField`: the start cannot pass
+  the end, and neither can be in the future.
+
+## 2026-11-27 — Suppliers like the prototype; a medicine can be added without a supplier (opening stock)
+
+Founder item 8 ("prototype web follow করো … একদম ঐভাবে করো"; "মেডিসিন এড করার
+সময় সাপ্লায়ার এড করাটা অপশনাল করে দাও") and decision B2.
+
+- **One Add Supplier sheet** (`components/suppliers/NewSupplierSheet.tsx`), the
+  prototype's own fields:
+  - name, a +880 phone, company with suggestions, and an optional note;
+  - name and phone are required;
+  - the same name+phone twice is refused with "এই সরবরাহকারী ইতিমধ্যে আছে"
+    (`DuplicateSupplierError`).
+  - Used by the Suppliers page "+" (which replaces its 7-field form; address,
+    email and contact person stay editable on the supplier page) and by the
+    supplier picker inside Add Medicine. The "+" itself was hidden under the
+    bottom bar; PR #23's shell clearance fixes that.
+- **Supplier optional (Owner).**
+  - Without a supplier the stock is opening stock (আগের মজুদ): no purchase
+    invoice, no supplier due, and nothing out of the cash drawer. The form
+    says so and hides the payment-method choice.
+  - It travels as a one-row `inventory_import` (`createOpeningStock`):
+    header, optional new medicine, batch, one `csv_import` movement bound to
+    the header, and one audit row. That is exactly the graph the server
+    already validates for the Owner's CSV import, so there is no server
+    change.
+  - A new medicine still needs the same-name review. A repeated batch is
+    refused.
+- **Staff (B2), not yet.**
+  - The server accepts `inventory_import` from the Owner only
+    (`sync_apply_operation`, `sync_row_permitted`).
+  - A staff member's supplier-less add needs a server migration (DEV first,
+    PROD only with approval), which lands separately. Until then the form asks
+    staff to choose a supplier and says why.
+- **Tests.**
+  - Real SQLite: new medicine and existing-medicine opening stock;
+    5-row/4-row group; no purchases/payments/drawer rows; repeated batch;
+    same name; non-owner; zero quantity; a capsule beside a tablet after
+    confirmation.
+  - Form: Owner saves without a supplier and sees no payment method; staff is
+    asked for a supplier; choosing one restores the purchase path; the
+    duplicate supplier message.
+  - Mutation run: 6 of 6 caught.
+
 ## 2026-11-27 — Dosage form on every screen; the scanner tells a tablet from a capsule
 
 Founder items 3 and 4 ("telmepress 20 এটার tablet and capsule both আছে …
