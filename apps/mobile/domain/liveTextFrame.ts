@@ -12,6 +12,18 @@ export interface LiveTextBox {
   y: number;
   width: number;
   height: number;
+  /**
+   * The box centre in the upright image ML Kit read (the plugin hands ML Kit
+   * the frame's rotation, so coordinates are upright). The plugin's own x/y are
+   * derived oddly; the centre is ML Kit's exact value, so only it is used.
+   */
+  boundingCenterX?: number;
+  boundingCenterY?: number;
+}
+/** The camera frame's size once turned upright, in pixels. */
+export interface UprightFrameSize {
+  width: number;
+  height: number;
 }
 export interface LiveTextLine {
   lineText: string;
@@ -29,14 +41,43 @@ export interface LiveTextResult {
 /** How often "nothing readable in view" is passed on (see liveTextResultKey). */
 export const LIVE_TEXT_EMPTY_REPEAT_MS = 150;
 
-/** ML Kit lines -> matcher lines: text plus rendered height (the brand is the biggest print). */
-export function toOcrTextLines(result: LiveTextResult): OcrTextLine[] {
+/**
+ * A frame's size once turned upright. VisionCamera reports the sensor's buffer
+ * size; a sideways frame ("right"/"left", how a phone held upright sees the
+ * world) is rotated before OCR, so its width and height swap — exactly the
+ * rotations react-native-vision-camera-ocr-plus applies.
+ */
+export function uprightFrameSize(width: number, height: number, orientation: string | undefined): UprightFrameSize {
   "worklet";
+  const isSideways =
+    orientation === "right" || orientation === "left" ||
+    orientation === "landscapeLeft" || orientation === "landscapeRight";
+  return isSideways ? { width: height, height: width } : { width, height };
+}
+
+/**
+ * ML Kit lines -> matcher lines: text plus rendered height (the brand is the
+ * biggest print), and — when the upright frame size is known — each line's
+ * centre as fractions of that frame, so lines outside the on-screen guide can be
+ * left out (domain/scanGuide.ts). A centre outside the frame means the reader
+ * used another coordinate space; such a line carries no centre rather than a
+ * wrong one.
+ */
+export function toOcrTextLines(result: LiveTextResult, frame?: UprightFrameSize): OcrTextLine[] {
+  "worklet";
+  const hasFrame = frame !== undefined && frame.width > 0 && frame.height > 0;
   const lines: OcrTextLine[] = [];
   for (const block of result.blocks) {
     for (const line of block.lines) {
       if (line.lineText.trim().length === 0) continue;
-      lines.push({ text: line.lineText, height: Math.max(0, line.lineFrame.height) });
+      const box = line.lineFrame;
+      const next: OcrTextLine = { text: line.lineText, height: Math.max(0, box.height) };
+      if (hasFrame && typeof box.boundingCenterX === "number" && typeof box.boundingCenterY === "number") {
+        const x = box.boundingCenterX / frame.width;
+        const y = box.boundingCenterY / frame.height;
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) next.center = { x, y };
+      }
+      lines.push(next);
     }
   }
   return lines;

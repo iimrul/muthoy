@@ -6966,3 +6966,42 @@ Standing rule: every finished task adds a dated entry here (`## YYYY-MM-DD —
 title`). It says what was decided or done, the founder's words when they
 decided it, and where the evidence is. Work still waiting for a decision says
 so.
+
+## 2026-12-07 — The live scanner reads only what is inside its frame
+
+The founder: "OCR এর একটা এরর আমি পেয়েছি, আমি ল্যাপটপ স্ক্রিনে Napa 500mg
+দেখিয়েছি কিন্তু Dev build এ ProgutMups 20mg এড হয়ে যাচ্ছিলো।" (with "একটা
+প্রডাকশন এপ বিল্ড করো", 2026-12-07).
+
+- **Cause.**
+  - The live strip scanner (frame-processor OCR, `native/LiveTextCamera.tsx`)
+    handed ML Kit the WHOLE camera frame. The preview covers the phone screen
+    by cropping that frame, so text beside the visible area, and text far
+    outside the guide square, still reached the matcher.
+  - With "Napa 500mg" on a laptop, any "Progut MUPS 20" printed elsewhere on
+    the laptop (a list, a screenshot) could be read. That is a strong match
+    (name plus strength), so it is added at once.
+  - The DEV shop's Napa is saved as "ZZT1201 নাপা ৫০০" (test data), so the
+    Napa itself could never match.
+- **Fix (app only; no server, database or money change).**
+  - Each OCR line now carries its centre as a fraction of the upright frame
+    (`domain/liveTextFrame.ts`).
+  - `domain/scanGuide.ts` maps it to the screen the way the preview draws it
+    ('cover': scaled to fill, overflow cropped equally). A line is kept only
+    when its centre is inside the guide square, plus 10% of its size.
+  - Readings are dropped until the square has been measured. A failed
+    recognition still counts as one.
+  - The hint now says "স্ট্রিপের নাম ফ্রেমের ভেতরে রেখে ধরুন।"
+  - The photo (tap-to-capture) scanner and the barcode reader are unchanged.
+- **Tests.**
+  - `scanGuide.test.ts` (15): the mapping in both crop directions, the edge
+    and margin, the "not placed yet" rule, and the founder's case run through
+    the real matcher and scan session. Before the fix, an off-screen "Progut
+    MUPS 20 mg" line adds Progut; after it, nothing. Napa in the square with
+    Progut beside it gives "not found" in this shop, and Napa where Napa is
+    stocked.
+  - `liveTextFrame.test.ts` (+4).
+  - All 116 live-scan tests pass; tsc and eslint clean.
+  - Mutation run: 7 of 7 caught.
+- **Not yet verified on a device.** The new rule needs a hands-on scan on the
+  phone: a strip inside the square adds; text outside it does not.

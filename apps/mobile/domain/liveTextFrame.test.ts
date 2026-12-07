@@ -3,6 +3,7 @@ import {
   LIVE_TEXT_EMPTY_REPEAT_MS,
   liveTextResultKey,
   toOcrTextLines,
+  uprightFrameSize,
   type LiveTextResult,
 } from "./liveTextFrame";
 
@@ -38,6 +39,49 @@ describe("toOcrTextLines", () => {
 
   it("returns no lines for an empty reading", () => {
     expect(toOcrTextLines({ resultText: "", blocks: [] })).toEqual([]);
+  });
+
+  it("adds each line's centre as fractions of the upright frame when its size is known", () => {
+    const centred = (cx: number, cy: number) => ({ ...box(0, 0, 100, 40), boundingCenterX: cx, boundingCenterY: cy });
+    const lines = toOcrTextLines(
+      { resultText: "x", blocks: [{ lines: [
+        { lineText: "Napa 500mg", lineFrame: centred(480, 512) },
+        { lineText: "Progut MUPS", lineFrame: centred(96, 1152) },
+      ] }] },
+      { width: 960, height: 1280 },
+    );
+    expect(lines).toEqual([
+      { text: "Napa 500mg", height: 40, center: { x: 0.5, y: 0.4 } },
+      { text: "Progut MUPS", height: 40, center: { x: 0.1, y: 0.9 } },
+    ]);
+  });
+
+  it("gives no centre when the box has none, the frame size is unknown, or the centre falls outside the frame", () => {
+    const outside = { ...box(0, 0, 10, 10), boundingCenterX: 2_000, boundingCenterY: 10 };
+    const result: LiveTextResult = { resultText: "x", blocks: [{ lines: [
+      { lineText: "No centre", lineFrame: box(0, 0, 10, 10) },
+      { lineText: "Elsewhere", lineFrame: outside },
+    ] }] };
+    expect(toOcrTextLines(result, { width: 960, height: 1280 })).toEqual([
+      { text: "No centre", height: 10 },
+      { text: "Elsewhere", height: 10 },
+    ]);
+    expect(toOcrTextLines(result, { width: 0, height: 0 })[1]).toEqual({ text: "Elsewhere", height: 10 });
+  });
+});
+
+describe("uprightFrameSize", () => {
+  it("swaps a sideways frame (a phone held upright sees the world sideways)", () => {
+    expect(uprightFrameSize(1280, 960, "right")).toEqual({ width: 960, height: 1280 });
+    expect(uprightFrameSize(1280, 960, "left")).toEqual({ width: 960, height: 1280 });
+    expect(uprightFrameSize(1280, 960, "landscapeLeft")).toEqual({ width: 960, height: 1280 });
+    expect(uprightFrameSize(1280, 960, "landscapeRight")).toEqual({ width: 960, height: 1280 });
+  });
+
+  it("keeps an upright or upside-down frame as it is", () => {
+    expect(uprightFrameSize(960, 1280, "up")).toEqual({ width: 960, height: 1280 });
+    expect(uprightFrameSize(960, 1280, "down")).toEqual({ width: 960, height: 1280 });
+    expect(uprightFrameSize(960, 1280, undefined)).toEqual({ width: 960, height: 1280 });
   });
 });
 

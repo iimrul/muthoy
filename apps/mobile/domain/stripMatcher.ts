@@ -51,6 +51,12 @@ export interface OcrTextLine {
   text: string;
   /** Rendered line height in image pixels; 0 when unknown. */
   height: number;
+  /**
+   * The line's centre as fractions of the upright camera frame, when the reader
+   * reports it. Used only to keep lines outside the on-screen guide away from
+   * the matcher (domain/scanGuide.ts); the matcher itself never reads it.
+   */
+  center?: { x: number; y: number };
 }
 
 export type StripMatchResult =
