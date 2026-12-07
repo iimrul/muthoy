@@ -7093,3 +7093,61 @@ with the main-print rule and no frame margin, then wrote: "সব পরীক�
   with no crash.
 - **Cleanup.** The temporary logging and the probe screen were removed (never
   committed). The test-photo copies were deleted from the phone.
+
+## 2026-12-07 — The dark strip above the bottom bar: cause and fix
+
+The founder marked the strip just above the bottom bar on a screenshot of
+the production app and asked: "এখানে মার্ক করা অংশে কালো হয়ে আছে কেনো? তুমি
+চেক করে দেখো".
+
+- **Cause.** The navigation shell keeps space free under every screen for
+  the bottom bar and the Scan button rising above it, but painted none of
+  it. The bar covers most of that space. The strip beside the Scan button
+  showed the window behind the app. The founder's phone is in dark mode,
+  where that window is #303030, nearly black. The app's own screens are
+  always light, but `app.json` lets Android's dark mode reach the window.
+- **The sizes were also wrong.** The shell assumed the bar was 80 dp tall
+  and the Scan button rose 28 dp. On a phone NativeWind's `rem` is 14 dp, so
+  the bar is 70 dp and the rise 24.5 dp.
+- **Fix** (branch `fix/bottom-strip-colour`, commits 5661541 and 28b7843):
+  - The space is painted in the screen's own colour:
+    - brand soft green on most screens;
+    - canvas grey on the dashboard, and on the staff home for a cashier;
+    - #F9F9FC on inventory and its two edit screens;
+    - black on Scan.
+  - A manager's staff home is the manager dashboard, so it stays soft green.
+  - The bar and the rise are sized from the numbers the shell reserves (70
+    and 24.5). The shell also reserves 7 dp for the faint ring that pulses
+    around the Scan button. Nothing on screen changed size. Screens end
+    6.5 dp lower than before (101.5 dp reserved instead of 108).
+- **Independent code review** of the first commit found two problems, both
+  fixed in the second commit:
+  - the manager case;
+  - with only the rise reserved, the pulsing ring washed about 4 dp over a
+    screen's last row. The phone showed it in 4 of 8 screenshots.
+
+  Two smaller points were left:
+  - The shell knows each screen's colour from a list, so a new screen with a
+    different background must be added to it.
+  - Some pages show soft green while the strip under them keeps the screen's
+    normal colour: the dashboard or staff home while loading or after a
+    failed load, and the inventory edit screens' access-denied page.
+- **Checked on the founder's phone** (dev app, dark mode, 300 dpi):
+  - Sale: the strip is #ECFDF5 and the content ends just above it. In 10
+    screenshots the pulsing ring never touched the content.
+  - Home: the strip is #F5F5F5.
+  - The production app shows #303030 there.
+  - The staff home was not opened on the phone because it needs a staff
+    login. Tests cover it for a cashier and for a manager.
+- **Tests.** 102/102 pass in the five test files that use the shell.
+  Thirteen mutants all fail the tests:
+  - each colour exception removed;
+  - the manager rule removed;
+  - the strip left unpainted;
+  - the bar height put back;
+  - the pulse room dropped;
+  - the ring's scale changed.
+
+  Type check and lint are clean.
+- **Not done yet.** Merging, a new production APK and installing it each
+  wait for the founder's approval.
