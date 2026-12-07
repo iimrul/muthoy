@@ -13,6 +13,7 @@ interface StubProps {
 }
 
 const route = vi.hoisted(() => ({ pathname: "/dashboard" }));
+const signedIn = vi.hoisted(() => ({ role: "owner" as "owner" | "manager" | "staff" }));
 
 const animated = vi.hoisted(() => ({
   loop: vi.fn((animation: unknown) => ({
@@ -22,6 +23,7 @@ const animated = vi.hoisted(() => ({
   })),
   sequence: vi.fn((steps: unknown[]) => steps),
   timing: vi.fn((_value: unknown, config: unknown) => config),
+  interpolations: [] as number[][],
 }));
 
 // The on-screen keyboard, driven by hand: the bar hides while it is up.
@@ -41,7 +43,8 @@ const keyboard = vi.hoisted(() => {
 
 vi.mock("react-native", () => {
   class Value {
-    interpolate() {
+    interpolate(config: { outputRange: number[] }) {
+      animated.interpolations.push(config.outputRange);
       return 1;
     }
   }
@@ -130,14 +133,14 @@ vi.mock("../state/sessionStore", () => ({
       session: {
         shopId: "shop-1",
         userId: "owner-1",
-        role: "owner",
+        role: signedIn.role,
         permissions: undefined,
       },
     }),
 }));
 
 const { StatusBar: awaitedStatusBar } = await import("react-native");
-const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_RISE, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT } = await import(
+const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_RISE, SCAN_PULSE_REACH, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT } = await import(
   "../components/navigation/AppNavigationShell"
 );
 const { act } = await import("@testing-library/react");
@@ -152,8 +155,19 @@ describe("the bottom bar never covers a screen (founder, 2026-11-27)", () => {
     // drawn at on a phone, where NativeWind's rem is 14 dp: the 2026-12-07 fix
     // changed no size on screen, only what the screens' clearance assumed.
     expect([TAB_BAR_HEIGHT, SCAN_BUTTON_RISE]).toEqual([70, 24.5]);
-    expect(TAB_BAR_CLEARANCE).toBe(TAB_BAR_HEIGHT + SCAN_BUTTON_RISE);
+    expect(TAB_BAR_CLEARANCE).toBe(TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_PULSE_REACH);
     expect(Number(screen.getByTestId("bottom-tab-bar").getAttribute("data-height"))).toBe(TAB_BAR_HEIGHT);
+  });
+
+  it("keeps the screens clear of the ring that pulses around the Scan button", () => {
+    // With only the rise kept free, the fading ring washed 4 dp over a
+    // screen's last row on the founder's phone (2026-12-07).
+    render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
+    const scanButtonSize = 70; // `h-20 w-20` at NativeWind's 14 dp rem
+    const largestScale = Math.max(...animated.interpolations.filter((range) => range[0] === 1).map((range) => range[1]!));
+    expect(largestScale).toBe(1.2);
+    expect(((largestScale - 1) * scanButtonSize) / 2).toBeCloseTo(SCAN_PULSE_REACH, 9);
+    expect(SCAN_PULSE_REACH).toBe(7);
   });
 
   it("hides the bar while the keyboard is up and gives its space back", () => {
@@ -186,14 +200,29 @@ describe("the strip beside the Scan button is the screen's own colour (founder, 
     expect(screen.getByTestId("tab-bar-clearance").getAttribute("data-background")).toBe(colour);
   });
 
-  it("on /staff-home (the cashier's home, drawn in colors.canvas from a style) it is #F5F5F5", () => {
+  it("on /staff-home for a cashier (the staff home, drawn in colors.canvas from a style) it is #F5F5F5", () => {
     const source = readFileSync("apps/mobile/app/(tabs)/staff-home.tsx", "utf8");
     expect(source).toContain('<View className="flex-1" style={styles.canvas}>');
     expect(source).toContain("canvas: { backgroundColor: colors.canvas },");
     expect(JSON.parse(readFileSync("packages/constants/src/tokens/colors.json", "utf8")).canvas).toBe("#F5F5F5");
+    signedIn.role = "staff";
     route.pathname = "/staff-home";
     render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
     expect(screen.getByTestId("tab-bar-clearance").getAttribute("data-background")).toBe("#F5F5F5");
+  });
+
+  it("on /staff-home for a manager (the manager dashboard, soft green) it is #ECFDF5", () => {
+    // The same route shows a manager a different screen (review of 5661541).
+    expect(readFileSync("apps/mobile/app/(tabs)/staff-home.tsx", "utf8")).toContain(
+      'if (session.role === "manager") return <ManagerDashboard />;',
+    );
+    expect(readFileSync("apps/mobile/components/staff/ManagerDashboard.tsx", "utf8")).toContain(
+      '<View className="flex-1 bg-brand-softGreen">',
+    );
+    signedIn.role = "manager";
+    route.pathname = "/staff-home";
+    render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
+    expect(screen.getByTestId("tab-bar-clearance").getAttribute("data-background")).toBe("#ECFDF5");
   });
 });
 
@@ -210,6 +239,8 @@ describe("every More entry has its own icon (founder, 2026-11-27)", () => {
 afterEach(() => {
   cleanup();
   route.pathname = "/dashboard";
+  signedIn.role = "owner";
+  animated.interpolations.length = 0;
   vi.clearAllMocks();
 });
 

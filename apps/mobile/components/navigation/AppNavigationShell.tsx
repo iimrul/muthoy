@@ -15,7 +15,7 @@ import { router, usePathname } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { resolvePermission } from "../../domain/permissions";
+import { resolvePermission, type Role } from "../../domain/permissions";
 import { useI18n } from "../../state/localeStore";
 import { useSessionStore } from "../../state/sessionStore";
 import { useMultiShopAccess } from "../../state/useMultiShopAccess";
@@ -39,12 +39,18 @@ export const MORE_ICONS: Readonly<Record<string, ComponentProps<typeof Feather>[
 //
 // Both are sized from these numbers, not from NativeWind classes: on a phone
 // NativeWind's rem is 14 dp (nativewind/metro's inlineRem), so `h-20` drew a
-// 70 dp bar and `-top-7` a 24.5 dp rise while this file assumed 80 and 28, and
-// every screen stopped 13.5 dp higher than needed (measured on the founder's
-// phone, 2026-12-07). The drawn sizes are unchanged.
+// 70 dp bar and `-top-7` a 24.5 dp rise while this file assumed 80 and 28
+// (measured on the founder's phone, 2026-12-07). The drawn sizes are unchanged.
 export const TAB_BAR_HEIGHT = 70;
 export const SCAN_BUTTON_RISE = 24.5;
-export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE;
+// The faint ring pulsing around the Scan button (`h-20 w-20`, 70 dp) grows
+// 7 dp past the button's edge, and the screens stop above it too: with only
+// the rise kept free, the fading ring washed 4 dp over a screen's last row
+// (founder's phone, 2026-12-07).
+const SCAN_BUTTON_SIZE = 70;
+export const SCAN_PULSE_REACH = 7;
+const SCAN_PULSE_SCALE = (SCAN_BUTTON_SIZE + 2 * SCAN_PULSE_REACH) / SCAN_BUTTON_SIZE;
+export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_PULSE_REACH;
 
 // The strip beside the rising Scan button, between a screen and the bar, is
 // painted the screen's own background. Unpainted, it showed the window behind
@@ -59,8 +65,13 @@ const SCREEN_BACKGROUNDS: Readonly<Record<string, string>> = {
   "/scan": colors.richBlack,
 };
 
-/** The background of the screen at `pathname`, for the strip above the bar. */
-export function screenBackground(pathname: string): string {
+/**
+ * The background of the screen at `pathname`, for the strip above the bar.
+ * /staff-home is a different screen per role: the staff home (canvas) for a
+ * cashier, the manager dashboard (soft green) for a manager.
+ */
+export function screenBackground(pathname: string, role: Role): string {
+  if (pathname === "/staff-home" && role !== "staff") return colors.softGreen;
   return SCREEN_BACKGROUNDS[pathname] ?? colors.softGreen;
 }
 
@@ -192,7 +203,7 @@ function AnimatedScanButton({
             {
               scale: pulse.interpolate({
                 inputRange: [0, 1],
-                outputRange: [1, 1.2],
+                outputRange: [1, SCAN_PULSE_SCALE],
               }),
             },
           ],
@@ -339,9 +350,9 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
 
   return (
     <View className="flex-1">
-      {/* The screens end above the bar and the Scan button's rise, so nothing
-          a screen draws is ever under them; the strip left beside the Scan
-          button is painted the screen's own colour. With the keyboard up the
+      {/* The screens end above the bar, the Scan button's rise and its pulse,
+          so nothing a screen draws is ever under them; the strip left beside
+          the Scan button is painted the screen's own colour. With the keyboard up the
           bar is hidden (below) and the space is given back: otherwise the bar
           rides on top of the keyboard and covers the very field being typed in. */}
       <View
@@ -349,7 +360,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
         style={{
           flex: 1,
           paddingBottom: isKeyboardOpen ? 0 : TAB_BAR_CLEARANCE,
-          backgroundColor: screenBackground(pathname),
+          backgroundColor: screenBackground(pathname, session.role),
         }}
       >
         {children}
