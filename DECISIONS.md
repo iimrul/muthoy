@@ -7209,9 +7209,9 @@ The founder asked on 2026-12-07: "তুমি চেক করে দেখো 
 - **GitHub.** A clone is about 14 MB, with no large file in its history and
   no secret found. 37 merged branches, and `fix/offline-sales-20261115`
   (whose changes are already on main), can be deleted. PR #38 waits.
-  `.claude/` carries AI rule packs for 22 languages, such as HarmonyOS, Vue
-  and Angular; they load into the AI's instructions, and some contradict this
-  codebase.
+  `.claude/` carries AI rule packs for 21 languages and frameworks, such as
+  HarmonyOS, Vue and Angular; they load into the AI's instructions, and some
+  contradict this codebase.
 - **This PC only.** `apps/mobile/android` is a 2.7 GB scratch project that
   must be moved aside before every EAS build. Four old Codex checkpoint refs
   keep about 14 MB in `.git`.
