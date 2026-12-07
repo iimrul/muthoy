@@ -7053,3 +7053,43 @@ times. He asked for the exact cause ("ঠিক কারণ খোঁজে ব
   main medicine offered, not added — the conservative answer.
 - **Still open:** the live re-test of test 1 and of the real packs on the dev
   build; then merge PR #34 and the production build.
+
+## 2026-12-07 — Scanner fix passed the phone test; merged; production APK built and installed
+
+The founder re-ran the live scanner on the dev build (Galaxy A04s, DEV shop)
+with the main-print rule and no frame margin, then wrote: "সব পরীক্ষা পাস,
+মার্জ করে প্রোডাকশন বিল্ড করো".
+
+- **What the phone's log showed** (temporary logging, removed afterwards):
+  - Test 1 (laptop page: a large "Napa 500mg", "Progut MUPS 20 mg" around
+    it): three decisions, all "not found". Progut was never added, although
+    Progut text was inside the frame.
+  - Test 2 (a large "Progut MUPS 20 mg" alone): added on the first frame. It
+    was added a second time after the text left the camera for about a second
+    and came back: one add per appearance, as designed.
+  - Napa Extra and ORSaline pictures on the laptop (a shop page, a Google
+    search): "not found" or nothing. Text outside the frame (the page title,
+    "SMC ORSaline | 10.25 gm") was dropped.
+  - The physical packs did not appear in the log. Their photos had already
+    been read by the phone's own OCR and tested
+    (`stripMatcher.realStrips.test.ts`).
+- **Known, safe limit.** Held sideways, the phone reads only about the middle
+  third of the frame, never anything outside it (checked on the founder's
+  phone geometry). Not changed; revisit if sellers scan sideways.
+- **Merged.** PR #34 → main 6dbc174, the same files as the tested 96e4dda.
+  CI (lint-and-typecheck) passed on 6dbc174.
+- **Production APK.** EAS fa1826af from main 6dbc174, profile
+  `production-smoke` (the PROD identity as an installable APK):
+  `com.muthoy.pos` 0.1.0 (1), signed with the same EAS key as the app
+  already on the phone.
+  - Its code bundle has the PROD address and not the DEV one. Its only JWT is
+    the PROD anon key.
+  - The one Supabase secret-key prefix in it is supabase-js checking a key's
+    format (it was in the previous APK too); no secret key is in it.
+  - It carries the new scanner hint.
+- **Installed.** The founder: "বিল্ড শেষ হলে ফোনে ইনস্টল করে দাও". It went
+  onto the founder's phone as an in-place update of the production app. The
+  first-install date is unchanged, so the shop's data stayed. The app opened
+  with no crash.
+- **Cleanup.** The temporary logging and the probe screen were removed (never
+  committed). The test-photo copies were deleted from the phone.
