@@ -12,15 +12,28 @@
 // capture loop. VisionCamera 5 has no barcode output on Android, so a scanner
 // that needs barcodes keeps the expo-camera path as well.
 
-import { type ComponentType, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
-import { Platform, StyleSheet, TurboModuleRegistry } from "react-native";
+import {
+  type ComponentType,
+  type Ref,
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type LayoutChangeEvent, Platform, StyleSheet, TurboModuleRegistry, View } from "react-native";
 import type { CameraPermissionState } from "../domain/cameraPermissionState";
-import { liveTextResultKey, toOcrTextLines, type LiveTextResult } from "../domain/liveTextFrame";
+import { liveTextResultKey, toOcrTextLines, uprightFrameSize, type LiveTextResult } from "../domain/liveTextFrame";
+import { readingInsideGuide, type ViewBox, type ViewSize } from "../domain/scanGuide";
 import type { OcrTextLine } from "../domain/stripMatcher";
 import { useScannerPermission } from "./useScannerPermission";
 
 interface NativeFrame {
   orientation?: string;
+  /** The sensor buffer's size; 0 once the frame is disposed. */
+  width: number;
+  height: number;
   getNativeBuffer: () => { pointer: bigint; release: () => void };
   dispose: () => void;
 }
@@ -43,7 +56,11 @@ interface FrameOcrStack {
   useFrameOutput: (options: { onFrame: (frame: NativeFrame) => void; pixelFormat: string }) => unknown;
   useTextRecognition: (options: typeof RECOGNITION_OPTIONS) => { recognizer: TextRecognizer };
   createSynchronizable: (value: string) => Synchronizable<string>;
-  scheduleOnRN: (callback: (lines: OcrTextLine[] | null) => void, lines: OcrTextLine[] | null) => void;
+  scheduleOnRN: (
+    callback: (lines: OcrTextLine[] | null, frameAspect: number) => void,
+    lines: OcrTextLine[] | null,
+    frameAspect: number,
+  ) => void;
 }
 
 // frameSkipThreshold 1: a new recognition starts on the first frame after the
@@ -95,10 +112,16 @@ export interface LiveTextCameraProps {
   /** One NEW reading (repeats are filtered out); null when recognition failed. */
   onLines: (lines: OcrTextLine[] | null) => void;
   onPermissionStateChange: (state: CameraPermissionState) => void;
+  /**
+   * The guide frame drawn over the camera, in this camera view's coordinates.
+   * When given, only lines shown inside it reach onLines (domain/scanGuide.ts);
+   * null means "not measured yet", and readings wait for it.
+   */
+  guide?: ViewBox | null;
   ref?: Ref<LiveTextCameraHandle>;
 }
 
-export function LiveTextCamera({ isActive, onLines, onPermissionStateChange, ref }: LiveTextCameraProps) {
+export function LiveTextCamera({ isActive, onLines, onPermissionStateChange, guide, ref }: LiveTextCameraProps) {
   const [hasMountError, setHasMountError] = useState(false);
   const { isGranted, requestPermission } = useScannerPermission(onPermissionStateChange, hasMountError);
   const handleError = useCallback(() => setHasMountError(true), []);
@@ -107,21 +130,42 @@ export function LiveTextCamera({ isActive, onLines, onPermissionStateChange, ref
 
   const stack = loadFrameOcrStack();
   if (!stack || !isGranted || hasMountError) return null;
-  return <FrameOcrCamera stack={stack} isActive={isActive} onLines={onLines} onError={handleError} />;
+  return <FrameOcrCamera stack={stack} isActive={isActive} guide={guide} onLines={onLines} onError={handleError} />;
 }
 
 interface FrameOcrCameraProps {
   stack: FrameOcrStack;
   isActive: boolean;
+  guide: ViewBox | null | undefined;
   onLines: (lines: OcrTextLine[] | null) => void;
   onError: (error: Error) => void;
 }
 
-function FrameOcrCamera({ stack, isActive, onLines, onError }: FrameOcrCameraProps) {
+function FrameOcrCamera({ stack, isActive, guide, onLines, onError }: FrameOcrCameraProps) {
   const { Camera, useFrameOutput, useTextRecognition, createSynchronizable, scheduleOnRN } = stack;
   const { recognizer } = useTextRecognition(RECOGNITION_OPTIONS);
   // Written only by the frame worklet, so its unlocked read is exact.
   const lastKey = useMemo(() => createSynchronizable(""), [createSynchronizable]);
+  // Read on the JS thread when a reading arrives; kept current without
+  // re-creating the frame worklet on every layout change.
+  const guideRef = useRef(guide);
+  const viewRef = useRef<ViewSize | null>(null);
+  useLayoutEffect(() => {
+    guideRef.current = guide;
+  }, [guide]);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    viewRef.current = { width, height };
+  }, []);
+
+  /** JS thread: keep only what the guide frame shows; drop the reading while it is unplaced. */
+  const handleReading = useCallback(
+    (lines: OcrTextLine[] | null, frameAspect: number) => {
+      const inside = readingInsideGuide(lines, frameAspect, viewRef.current, guideRef.current);
+      if (inside !== undefined) onLines(inside);
+    },
+    [onLines],
+  );
 
   // Runs on the camera's frame thread for EVERY frame: never blocks (scanFrame
   // returns the last completed result and queues the next one natively), always
@@ -129,6 +173,9 @@ function FrameOcrCamera({ stack, isActive, onLines, onError }: FrameOcrCameraPro
   const onFrame = useCallback(
     (frame: NativeFrame) => {
       "worklet";
+      // Read before dispose(): a disposed frame reports a size of 0.
+      const size = uprightFrameSize(frame.width, frame.height, frame.orientation);
+      const frameAspect = size.height > 0 ? size.width / size.height : 0;
       let result: LiveTextResult | undefined;
       let hasFailed = false;
       try {
@@ -144,21 +191,25 @@ function FrameOcrCamera({ stack, isActive, onLines, onError }: FrameOcrCameraPro
         frame.dispose();
       }
       if (hasFailed) {
-        scheduleOnRN(onLines, null);
+        scheduleOnRN(handleReading, null, frameAspect);
         return;
       }
       const reading = result ?? { resultText: "", blocks: [] };
       const key = liveTextResultKey(reading, Date.now());
       if (key === lastKey.getDirty()) return;
       lastKey.setBlocking(key);
-      scheduleOnRN(onLines, toOcrTextLines(reading));
+      scheduleOnRN(handleReading, toOcrTextLines(reading, size), frameAspect);
     },
-    [recognizer, lastKey, scheduleOnRN, onLines],
+    [recognizer, lastKey, scheduleOnRN, handleReading],
   );
 
   const frameOutput = useFrameOutput({ onFrame, pixelFormat: PIXEL_FORMAT });
 
-  return <Camera style={styles.fill} device="back" isActive={isActive} outputs={[frameOutput]} onError={onError} />;
+  return (
+    <View style={styles.fill} onLayout={handleLayout}>
+      <Camera style={styles.fill} device="back" isActive={isActive} outputs={[frameOutput]} onError={onError} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({ fill: { flex: 1 } });

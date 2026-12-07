@@ -6966,3 +6966,90 @@ Standing rule: every finished task adds a dated entry here (`## YYYY-MM-DD —
 title`). It says what was decided or done, the founder's words when they
 decided it, and where the evidence is. Work still waiting for a decision says
 so.
+
+## 2026-12-07 — The live scanner reads only what is inside its frame
+
+The founder: "OCR এর একটা এরর আমি পেয়েছি, আমি ল্যাপটপ স্ক্রিনে Napa 500mg
+দেখিয়েছি কিন্তু Dev build এ ProgutMups 20mg এড হয়ে যাচ্ছিলো।" (with "একটা
+প্রডাকশন এপ বিল্ড করো", 2026-12-07).
+
+- **Cause.**
+  - The live strip scanner (frame-processor OCR, `native/LiveTextCamera.tsx`)
+    handed ML Kit the WHOLE camera frame. The preview covers the phone screen
+    by cropping that frame, so text beside the visible area, and text far
+    outside the guide square, still reached the matcher.
+  - With "Napa 500mg" on a laptop, any "Progut MUPS 20" printed elsewhere on
+    the laptop (a list, a screenshot) could be read. That is a strong match
+    (name plus strength), so it is added at once.
+  - The DEV shop's Napa is saved as "ZZT1201 নাপা ৫০০" (test data), so the
+    Napa itself could never match.
+- **Fix (app only; no server, database or money change).**
+  - Each OCR line now carries its centre as a fraction of the upright frame
+    (`domain/liveTextFrame.ts`).
+  - `domain/scanGuide.ts` maps it to the screen the way the preview draws it
+    ('cover': scaled to fill, overflow cropped equally). A line is kept only
+    when its centre is inside the guide square, plus 10% of its size.
+  - Readings are dropped until the square has been measured. A failed
+    recognition still counts as one.
+  - The hint now says "স্ট্রিপের নাম ফ্রেমের ভেতরে রেখে ধরুন।"
+  - The photo (tap-to-capture) scanner and the barcode reader are unchanged.
+- **Tests.**
+  - `scanGuide.test.ts` (15): the mapping in both crop directions, the edge
+    and margin, the "not placed yet" rule, and the founder's case run through
+    the real matcher and scan session. Before the fix, an off-screen "Progut
+    MUPS 20 mg" line adds Progut; after it, nothing. Napa in the square with
+    Progut beside it gives "not found" in this shop, and Napa where Napa is
+    stocked.
+  - `liveTextFrame.test.ts` (+4).
+  - All 116 live-scan tests pass; tsc and eslint clean.
+  - Mutation run: 7 of 7 caught.
+- **Not yet verified on a device.** The new rule needs a hands-on scan on the
+  phone: a strip inside the square adds; text outside it does not.
+
+## 2026-12-07 — Live scanner: the biggest print decides; the frame line is the limit
+
+The founder ran test 1 on the dev build (laptop page: a large "Napa 500mg" in
+the middle, "Progut MUPS 20 mg" around it). It still added Progut MUPS, 6
+times. He asked for the exact cause ("ঠিক কারণ খোঁজে বের করে আমাকে রিপোর্ট
+দাও"), then approved the fix: "ক আর খ করো। এবং এই রিয়েল ইমেজ গুলো দিয়ে টেস্ট
+করো".
+
+- **Evidence (temporary on-device logging, not committed).**
+  - The frame filter worked: keyboard keys, the taskbar and text beyond the
+    frame were dropped.
+  - But held at a normal distance, the whole laptop screen fitted inside the
+    frame, which spans about 82% of the phone's width. So the Progut texts at
+    the page edges were inside it, some only through the 10% margin.
+  - "Napa 500mg" is not stocked under that name in the DEV shop (its Napa is
+    "ZZT1201 নাপা ৫০০"). The only safeguard was the stray "500mg", and it was
+    lost whenever OCR glued it to the next word ("500mgurs"). Right after such
+    a reading, the log shows the add.
+- **ক — the main print decides** (`domain/stripMatcher.ts`).
+  - A medicine is added only when its name is printed about as large as the
+    biggest text in view (60%+), or the biggest print is its own text (brand,
+    generic or maker, one extra OCR slip allowed; form words; registration
+    lines).
+  - Otherwise, when the biggest print carries a number or another stocked
+    brand, it is "not found". When it is something unplaced (a logo with no
+    maker saved), the medicine is offered, never added.
+  - When several names are read, the ones printed largest are considered
+    first.
+- **খ — no margin** (`domain/scanGuide.ts`): text outside the drawn frame
+  line is never read.
+- **Real images.**
+  - The founder's three photos were read on his phone by the scanner's own ML
+    Kit (a temporary probe screen, not committed). The real lines, misreads
+    included, are fixtures in `stripMatcher.realStrips.test.ts` (18 tests).
+  - Napa Extra and Flacol are added. ORSaline-N is added when its maker SMC
+    explains the big logo, and offered when no maker is saved.
+  - Plain Napa (when Napa Extra is shown) is offered.
+  - Nothing is added in the DEV shop, which stocks none of these products.
+  - A small Progut beside a Napa Extra strip is never added.
+  - The laptop test gives "not found" with "500mg", "500mgurs", "500 rmg" or
+    no strength.
+- **Checks.** Domain and scanner suites 589/589; tsc and eslint clean.
+  Mutation run: 9 of 9 caught, after a baseline that passes. Two test
+  expectations were corrected on the way: a stray strength in view makes the
+  main medicine offered, not added — the conservative answer.
+- **Still open:** the live re-test of test 1 and of the real packs on the dev
+  build; then merge PR #34 and the production build.

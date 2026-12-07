@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, StatusBar, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type LayoutRectangle, Modal, Pressable, StatusBar, Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import type { CameraPermissionState } from "../../domain/cameraPermissionState";
+import type { ViewBox } from "../../domain/scanGuide";
 import { buildStripIndex, type ScanVocabularyEntry, type StripIndex } from "../../domain/stripMatcher";
 import { getActiveBatchForMedicine } from "../../db/sales";
 import { listScanVocabulary } from "../../db/scanVocabulary";
@@ -97,6 +98,22 @@ function LiveStripScannerModal({
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [notice, setNotice] = useState<LiveScanNotice | null>(null);
   const [choices, setChoices] = useState<readonly ScanVocabularyEntry[] | null>(null);
+  // The guide square, in the camera view's coordinates (the overlay covers the
+  // camera exactly): only text shown inside it is read (domain/scanGuide.ts).
+  const [guideArea, setGuideArea] = useState<LayoutRectangle | null>(null);
+  const [guideSquare, setGuideSquare] = useState<LayoutRectangle | null>(null);
+  const guide = useMemo<ViewBox | null>(
+    () =>
+      guideArea && guideSquare
+        ? {
+            x: guideArea.x + guideSquare.x,
+            y: guideArea.y + guideSquare.y,
+            width: guideSquare.width,
+            height: guideSquare.height,
+          }
+        : null,
+    [guideArea, guideSquare],
+  );
   const items = useCartStore((state) => state.items);
   const addItem = useCartStore((state) => state.addItem);
 
@@ -239,6 +256,7 @@ function LiveStripScannerModal({
               key={cameraKey}
               ref={liveTextRef}
               isActive={isAppActive}
+              guide={guide}
               onLines={pushLines}
               onPermissionStateChange={setPermissionState}
             />
@@ -278,10 +296,14 @@ function LiveStripScannerModal({
               </Pressable>
             </View>
             {notice ? <LiveScanNoticeBanner notice={notice} onUndo={undo} /> : null}
-            <View className="flex-1 items-center justify-center gap-4 p-10">
+            <View
+              className="flex-1 items-center justify-center gap-4 p-10"
+              onLayout={(event) => setGuideArea(event.nativeEvent.layout)}
+            >
               {permissionState === "granted" ? (
                 <>
                   <View
+                    onLayout={(event) => setGuideSquare(event.nativeEvent.layout)}
                     className={`aspect-square w-full max-w-sm rounded-3xl border-2 ${FRAME_BORDER[notice?.tone ?? "idle"]}`}
                   />
                   <Text className="text-center font-sans text-sm text-white/80">{hint}</Text>

@@ -191,7 +191,7 @@ function renderScanner(
 
 /** One reading from the frame-processor camera, once scanning is ready. */
 async function pushReading(lines: OcrTextLine[] | null): Promise<void> {
-  await screen.findByText("Hold a medicine strip in front of the camera.");
+  await screen.findByText("Hold the strip so its name is inside the frame.");
   await act(async () => {
     liveText.push?.(lines);
   });
@@ -451,7 +451,7 @@ describe("frame-processor camera: readings are pushed, no photo is taken", () =>
     liveText.isAvailable = true;
     const onBarcodeRecognized = vi.fn();
     renderScanner({ onBarcodeRecognized });
-    await screen.findByText("Hold a medicine strip in front of the camera.");
+    await screen.findByText("Hold the strip so its name is inside the frame.");
 
     await act(async () => fireEvent.click(screen.getByText("Barcode")));
     expect(await screen.findByText("Point the camera at the barcode.")).toBeTruthy();
@@ -474,7 +474,7 @@ describe("frame-processor camera: readings are pushed, no photo is taken", () =>
   it("offers no Barcode button when the scanner does not read barcodes", async () => {
     liveText.isAvailable = true;
     renderScanner();
-    await screen.findByText("Hold a medicine strip in front of the camera.");
+    await screen.findByText("Hold the strip so its name is inside the frame.");
     expect(screen.queryByText("Barcode")).toBeNull();
   });
 });
