@@ -86,6 +86,12 @@ const MAX_CHOICES = 3;
 /** MA, licence and batch numbers are longer than any strength. */
 const MAX_STRENGTH_VALUE = 9999;
 const LARGE_TEXT_RATIO = 0.6;
+/**
+ * A brand printed at least this large, against the tallest line read, is the
+ * strip's main print. Real strips print the brand biggest: in the founder's
+ * photos (2026-12-07) Napa Extra 137 px of 137, Flacol 84 of 92.
+ */
+const MAIN_PRINT_RATIO = 0.6;
 
 const fold = (words: readonly string[]): ReadonlySet<string> =>
   new Set(words.map((word) => medicineSearchKey(word)));
@@ -352,6 +358,8 @@ interface Candidate {
   strength: StrengthStatus;
   form: StrengthStatus;
   hasMakerHit: boolean;
+  /** The tallest line the brand was read on; 0 when sizes are unknown. */
+  brandHeight: number;
   score: number;
 }
 
@@ -414,9 +422,8 @@ function scoreCandidate(
   const form = formStatus(medicine, evidence);
   const hasMakerHit = medicine.makerTokens.some((token) => find(token) !== null);
   const genericHits = medicine.genericTokens.filter((token) => find(token) !== null).length;
-  const isLargeText = [...brandLines].some(
-    (index) => (evidence.lines[index]?.height ?? 0) >= evidence.maxHeight * LARGE_TEXT_RATIO,
-  );
+  const brandHeight = Math.max(0, ...[...brandLines].map((index) => evidence.lines[index]?.height ?? 0));
+  const isLargeText = brandHeight >= evidence.maxHeight * LARGE_TEXT_RATIO;
   const score =
     medicine.brandTokens.length * 10 +
     exactCount * 3 +
@@ -426,7 +433,74 @@ function scoreCandidate(
     genericHits * 2 +
     Math.min(occurrences, 4) +
     (isLargeText && evidence.maxHeight > 0 ? 2 : 0);
-  return { medicine, brandLines, occurrences, exactCount, strength, form, hasMakerHit, score };
+  return { medicine, brandLines, occurrences, exactCount, strength, form, hasMakerHit, brandHeight, score };
+}
+
+// ── the main print ──────────────────────────────────────────────────────────
+
+/** The brand is printed as large as anything in view (or no sizes are known). */
+function isMainPrint(candidate: Candidate, evidence: OcrEvidence): boolean {
+  return evidence.maxHeight <= 0 || candidate.brandHeight >= evidence.maxHeight * MAIN_PRINT_RATIO;
+}
+
+/**
+ * A line the medicine itself accounts for: its own brand, generic or maker
+ * (one extra OCR slip allowed: "Fiaco" is still Flacol), a form or unit word,
+ * its own strength — or a registration line. Words of one or two letters are
+ * logo fragments and noise ("SM" of the SMC logo), never evidence.
+ */
+function isExplainedBy(medicine: IndexedMedicine, line: EvidenceLine): boolean {
+  if (line.isRegistration) return true;
+  const own = [...medicine.brandTokens, ...medicine.genericTokens, ...medicine.makerTokens];
+  const isOwnWord = (word: string): boolean =>
+    word.length <= 2 ||
+    FORM_AND_UNIT_WORDS.has(word) ||
+    VARIANT_WORDS.has(word) ||
+    MAKER_NOISE_WORDS.has(word) ||
+    GENERIC_NOISE_WORDS.has(word) ||
+    own.some((token) => token === word || levenshteinDistance(token, word) <= maxEditsFor(token.length) + 1);
+  return line.words.every(isOwnWord) && line.numbers.every((n) => medicine.strengths.includes(n));
+}
+
+/** One of the line's words is a distinctive brand word of ANOTHER medicine of this shop. */
+function namesAnotherMedicine(line: EvidenceLine, winner: IndexedMedicine, index: StripIndex): boolean {
+  return line.words.some((word) =>
+    word.length >= 3 &&
+    index.medicines.some((medicine) =>
+      medicine !== winner &&
+      medicine.brandTokens.some(
+        (token) =>
+          token.length >= 3 &&
+          !VARIANT_WORDS.has(token) &&
+          !winner.brandTokens.includes(token) &&
+          (token === word || levenshteinDistance(token, word) <= maxEditsFor(token.length)),
+      ),
+    ),
+  );
+}
+
+/**
+ * The biggest print in view is not this medicine's (founder's laptop test,
+ * 2026-12-07: a large "Napa 500mg" in the middle of the frame, a small
+ * "Progut MUPS 20 mg" beside it — Progut was added). Null when the winner's
+ * brand is the main print, or the main print is the winner's own text (its
+ * company logo, generic or form).
+ *
+ *   - The main print carries a number (a strength) or another stocked brand:
+ *     it names a different medicine, so "not found" — nothing is offered.
+ *   - Otherwise (a word the app cannot place — a logo it has no maker for):
+ *     the winner is offered, never added on its own.
+ */
+function mainPrintVerdict(winner: Candidate, index: StripIndex, evidence: OcrEvidence): StripMatchResult | null {
+  if (isMainPrint(winner, evidence)) return null;
+  const strangers = evidence.lines.filter(
+    (line) => line.height >= evidence.maxHeight * MAIN_PRINT_RATIO && !isExplainedBy(winner.medicine, line),
+  );
+  if (strangers.length === 0) return null;
+  const namesOther = strangers.some(
+    (line) => line.numbers.length > 0 || namesAnotherMedicine(line, winner.medicine, index),
+  );
+  return namesOther ? { kind: "notFound" } : choose([winner.medicine.entry]);
 }
 
 // ── deciding ────────────────────────────────────────────────────────────────
@@ -494,6 +568,8 @@ function decideSingle(
   evidence: OcrEvidence,
   find: TokenFinder,
 ): StripMatchResult {
+  const verdict = mainPrintVerdict(winner, index, evidence);
+  if (verdict) return verdict;
   const siblings = siblingsWithEvidence(winner.medicine, index, evidence, find);
   if (siblings.length > 0) {
     return choose([winner.medicine.entry, ...siblings.map((sibling) => sibling.entry)]);
@@ -565,9 +641,14 @@ export function matchStrip(index: StripIndex, lines: readonly OcrTextLine[]): St
     return hits ? [scoreCandidate(medicine, hits, evidence, find)] : [];
   });
   const consistent = matched.filter((c) => c.strength !== "conflict");
-  const candidates = consistent.filter(
+  const named = consistent.filter(
     (c) => !consistent.some((other) => isStrictSubset(c.medicine.brandTokens, other.medicine.brandTokens)),
   );
+  // What is printed largest is what the seller holds up; a smaller name beside
+  // it belongs to another strip (or a screen). With no main-print name, all stay
+  // and decideSingle's main-print verdict decides.
+  const mainPrint = named.filter((c) => isMainPrint(c, evidence));
+  const candidates = mainPrint.length > 0 ? mainPrint : named;
 
   if (candidates.length === 1 && candidates[0]) {
     return decideSingle(candidates[0], index, evidence, find);

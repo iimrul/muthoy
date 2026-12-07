@@ -12,7 +12,9 @@
 // (domain/liveTextFrame.ts). This module maps that point to the screen the way
 // VisionCamera's default 'cover' preview draws the frame (scaled until it fills
 // the view, overflow cropped equally on both sides) and keeps a line only when
-// its centre falls inside the guide square, grown by GUIDE_MARGIN of its size.
+// its centre falls inside the guide square — the drawn line is the limit
+// (GUIDE_MARGIN 0: the founder's device test showed a 10% margin pulling in a
+// name printed just outside the frame).
 //
 // Pure: no React, native or DB imports (mirrors domain/fefo.ts).
 
@@ -35,8 +37,11 @@ export interface ViewBox {
   height: number;
 }
 
-/** A strip held a little past the frame line still reads. */
-export const GUIDE_MARGIN = 0.1;
+/**
+ * How far past the drawn frame a line may sit, as a fraction of the frame's
+ * size. 0 (founder, 2026-12-07): text outside the frame line is never read.
+ */
+export const GUIDE_MARGIN = 0;
 
 const isPositive = (value: number): boolean => Number.isFinite(value) && value > 0;
 

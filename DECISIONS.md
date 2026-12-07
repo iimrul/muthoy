@@ -7005,3 +7005,51 @@ The founder: "OCR এর একটা এরর আমি পেয়েছি,
   - Mutation run: 7 of 7 caught.
 - **Not yet verified on a device.** The new rule needs a hands-on scan on the
   phone: a strip inside the square adds; text outside it does not.
+
+## 2026-12-07 — Live scanner: the biggest print decides; the frame line is the limit
+
+The founder ran test 1 on the dev build (laptop page: a large "Napa 500mg" in
+the middle, "Progut MUPS 20 mg" around it). It still added Progut MUPS, 6
+times. He asked for the exact cause ("ঠিক কারণ খোঁজে বের করে আমাকে রিপোর্ট
+দাও"), then approved the fix: "ক আর খ করো। এবং এই রিয়েল ইমেজ গুলো দিয়ে টেস্ট
+করো".
+
+- **Evidence (temporary on-device logging, not committed).**
+  - The frame filter worked: keyboard keys, the taskbar and text beyond the
+    frame were dropped.
+  - But held at a normal distance, the whole laptop screen fitted inside the
+    frame, which spans about 82% of the phone's width. So the Progut texts at
+    the page edges were inside it, some only through the 10% margin.
+  - "Napa 500mg" is not stocked under that name in the DEV shop (its Napa is
+    "ZZT1201 নাপা ৫০০"). The only safeguard was the stray "500mg", and it was
+    lost whenever OCR glued it to the next word ("500mgurs"). Right after such
+    a reading, the log shows the add.
+- **ক — the main print decides** (`domain/stripMatcher.ts`).
+  - A medicine is added only when its name is printed about as large as the
+    biggest text in view (60%+), or the biggest print is its own text (brand,
+    generic or maker, one extra OCR slip allowed; form words; registration
+    lines).
+  - Otherwise, when the biggest print carries a number or another stocked
+    brand, it is "not found". When it is something unplaced (a logo with no
+    maker saved), the medicine is offered, never added.
+  - When several names are read, the ones printed largest are considered
+    first.
+- **খ — no margin** (`domain/scanGuide.ts`): text outside the drawn frame
+  line is never read.
+- **Real images.**
+  - The founder's three photos were read on his phone by the scanner's own ML
+    Kit (a temporary probe screen, not committed). The real lines, misreads
+    included, are fixtures in `stripMatcher.realStrips.test.ts` (18 tests).
+  - Napa Extra and Flacol are added. ORSaline-N is added when its maker SMC
+    explains the big logo, and offered when no maker is saved.
+  - Plain Napa (when Napa Extra is shown) is offered.
+  - Nothing is added in the DEV shop, which stocks none of these products.
+  - A small Progut beside a Napa Extra strip is never added.
+  - The laptop test gives "not found" with "500mg", "500mgurs", "500 rmg" or
+    no strength.
+- **Checks.** Domain and scanner suites 589/589; tsc and eslint clean.
+  Mutation run: 9 of 9 caught, after a baseline that passes. Two test
+  expectations were corrected on the way: a stray strength in view makes the
+  main medicine offered, not added — the conservative answer.
+- **Still open:** the live re-test of test 1 and of the real packs on the dev
+  build; then merge PR #34 and the production build.

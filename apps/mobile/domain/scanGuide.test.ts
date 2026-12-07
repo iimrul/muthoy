@@ -52,10 +52,14 @@ describe("isInsideGuide", () => {
     expect(isInsideGuide({ x: 0.5, y: 0.9 }, ASPECT, VIEW, GUIDE)).toBe(false);
   });
 
-  it(`accepts a line just past the frame line, within ${GUIDE_MARGIN * 100}% of its size`, () => {
-    // Guide left edge at 40 dp, margin 28 dp: 18 dp is in, 6 dp is out.
-    expect(isInsideGuide({ x: (18 + 120) / 600, y: 0.42 }, ASPECT, VIEW, GUIDE)).toBe(true);
-    expect(isInsideGuide({ x: (6 + 120) / 600, y: 0.42 }, ASPECT, VIEW, GUIDE)).toBe(false);
+  it("takes the drawn frame line as the limit: just inside reads, just outside never does", () => {
+    expect(GUIDE_MARGIN).toBe(0);
+    // Guide left edge at 40 dp: 42 dp is in, 38 dp is out.
+    expect(isInsideGuide({ x: (42 + 120) / 600, y: 0.42 }, ASPECT, VIEW, GUIDE)).toBe(true);
+    expect(isInsideGuide({ x: (38 + 120) / 600, y: 0.42 }, ASPECT, VIEW, GUIDE)).toBe(false);
+    // Guide bottom edge at 476 dp.
+    expect(isInsideGuide({ x: 0.5, y: 474 / 800 }, ASPECT, VIEW, GUIDE)).toBe(true);
+    expect(isInsideGuide({ x: 0.5, y: 478 / 800 }, ASPECT, VIEW, GUIDE)).toBe(false);
   });
 });
 
