@@ -31,15 +31,38 @@ export const MORE_ICONS: Readonly<Record<string, ComponentProps<typeof Feather>[
   "multi-shop": "grid", devices: "smartphone", "sync-conflicts": "alert-triangle",
 };
 
-// The bottom bar is `h-20` and the Scan button rises `-top-7` above it. The
-// bar is drawn OVER the screens, so the screens' own area stops above both:
-// before, each screen had to remember its own bottom padding, and the ones
-// that forgot lost their last buttons under the bar (founder, 2026-11-27:
-// the Suppliers "+" button, the cart's "held sales" link, checkout's
-// confirm button under the Scan circle).
-export const TAB_BAR_HEIGHT = 80;
-export const SCAN_BUTTON_RISE = 28;
+// The bottom bar and the Scan button rising above it are drawn OVER the
+// screens, so the screens' own area stops above both: before, each screen had
+// to remember its own bottom padding, and the ones that forgot lost their last
+// buttons under the bar (founder, 2026-11-27: the Suppliers "+" button, the
+// cart's "held sales" link, checkout's confirm button under the Scan circle).
+//
+// Both are sized from these numbers, not from NativeWind classes: on a phone
+// NativeWind's rem is 14 dp (nativewind/metro's inlineRem), so `h-20` drew a
+// 70 dp bar and `-top-7` a 24.5 dp rise while this file assumed 80 and 28, and
+// every screen stopped 13.5 dp higher than needed (measured on the founder's
+// phone, 2026-12-07). The drawn sizes are unchanged.
+export const TAB_BAR_HEIGHT = 70;
+export const SCAN_BUTTON_RISE = 24.5;
 export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE;
+
+// The strip beside the rising Scan button, between a screen and the bar, is
+// painted the screen's own background. Unpainted, it showed the window behind
+// the app: #303030, nearly black, on a phone in dark mode (founder,
+// 2026-12-07). Most screens are brand soft green; these are not.
+const SCREEN_BACKGROUNDS: Readonly<Record<string, string>> = {
+  "/dashboard": colors.canvas,
+  "/staff-home": colors.canvas,
+  "/inventory": "#F9F9FC",
+  "/inventory/edit-batch": "#F9F9FC",
+  "/inventory/edit-medicine": "#F9F9FC",
+  "/scan": colors.richBlack,
+};
+
+/** The background of the screen at `pathname`, for the strip above the bar. */
+export function screenBackground(pathname: string): string {
+  return SCREEN_BACKGROUNDS[pathname] ?? colors.softGreen;
+}
 
 /** True while the on-screen keyboard is up. */
 function useKeyboardOpen(): boolean {
@@ -158,8 +181,9 @@ function AnimatedScanButton({
     <View className="flex-1 items-center">
       <Animated.View
         pointerEvents="none"
-        className="absolute -top-7 h-20 w-20 rounded-full border-4 border-brand-green"
+        className="absolute h-20 w-20 rounded-full border-4 border-brand-green"
         style={{
+          top: -SCAN_BUTTON_RISE,
           opacity: pulse.interpolate({
             inputRange: [0, 1],
             outputRange: [0.35, 0],
@@ -175,8 +199,9 @@ function AnimatedScanButton({
         }}
       />
       <Animated.View
-        className="-mt-7 h-20 w-20 rounded-full"
+        className="h-20 w-20 rounded-full"
         style={{
+          marginTop: -SCAN_BUTTON_RISE,
           opacity: locked ? 0.45 : 1,
           transform: [
             {
@@ -315,12 +340,17 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
   return (
     <View className="flex-1">
       {/* The screens end above the bar and the Scan button's rise, so nothing
-          a screen draws is ever under them. With the keyboard up the bar is
-          hidden (below) and the space is given back: otherwise the bar rides
-          on top of the keyboard and covers the very field being typed in. */}
+          a screen draws is ever under them; the strip left beside the Scan
+          button is painted the screen's own colour. With the keyboard up the
+          bar is hidden (below) and the space is given back: otherwise the bar
+          rides on top of the keyboard and covers the very field being typed in. */}
       <View
         testID="tab-bar-clearance"
-        style={{ flex: 1, paddingBottom: isKeyboardOpen ? 0 : TAB_BAR_CLEARANCE }}
+        style={{
+          flex: 1,
+          paddingBottom: isKeyboardOpen ? 0 : TAB_BAR_CLEARANCE,
+          backgroundColor: screenBackground(pathname),
+        }}
       >
         {children}
       </View>
@@ -376,8 +406,9 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
       {isKeyboardOpen ? null : (
       <View
         testID="bottom-tab-bar"
-        className="absolute bottom-0 left-0 right-0 h-20 flex-row border-t border-[#E5E7EB] bg-white"
+        className="absolute bottom-0 left-0 right-0 flex-row border-t border-[#E5E7EB] bg-white"
         style={{
+          height: TAB_BAR_HEIGHT,
           shadowColor: "#000000",
           shadowOffset: { width: 0, height: -4 },
           shadowOpacity: 0.08,
