@@ -7151,3 +7151,23 @@ the production app and asked: "এখানে মার্ক করা অং�
   Type check and lint are clean.
 - **Not done yet.** Merging, a new production APK and installing it each
   wait for the founder's approval.
+
+## 2026-12-07 — The strip fix merged, built and installed
+
+The founder approved: "হ্যাঁ, মার্জ করে প্রোডাকশন বিল্ড করো, শেষে ইনস্টল করে
+দাও". After plugging the phone in: "ফোন লাগিয়েছি, ইনস্টল করো".
+
+- **Merged.** PR #36 → main afb0dff. Its tree is identical to the tested
+  df5c813. CI (lint-and-typecheck) passed on df5c813 and on afb0dff.
+- **Production APK.** EAS f7cffe09 from main afb0dff, profile
+  `production-smoke`: `com.muthoy.pos` 0.1.0 (1). It waited about an hour in
+  the EAS queue before building.
+  - Signed with the same key as the app already on the phone.
+  - Its code bundle has the PROD address and not the DEV one. Its only JWT is
+    the PROD anon key.
+  - The scanner fix from earlier today is still in it.
+- **Installed** on the founder's phone as an in-place update while the phone
+  was on its home screen. The first-install date is unchanged (2026-11-25),
+  so the shop's data stayed. The app opened on the sale screen with no crash.
+- **Checked in the production app.** The strip above the bottom bar is now
+  #ECFDF5, the sale screen's own colour; before the update it was #303030.
