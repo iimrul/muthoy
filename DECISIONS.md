@@ -7171,3 +7171,50 @@ The founder approved: "হ্যাঁ, মার্জ করে প্রো�
   so the shop's data stayed. The app opened on the sale screen with no crash.
 - **Checked in the production app.** The strip above the bottom bar is now
   #ECFDF5, the sale screen's own colour; before the update it was #303030.
+
+## 2026-12-08 — Audit: repeated code, unused code, GitHub leftovers, APK size
+
+The founder asked on 2026-12-07: "তুমি চেক করে দেখো তো একই কোড বার বার লিখা
+হলো কিনা কিংবা দরকারি নই এমন কোড লিখা হয়েছে কিনা … বর্তমানের প্রোডাকশন এপ
+আলমোস্ট ২৪০ এমবি … এটা কি আরো ছোট করার অপশন নেই? তুমি কোডের চেঞ্জ না করে
+আমাকে একটি ডিটেইলস রিপোর্ট ব্যাক করো".
+
+- **Report only.** No code, setting or app branch was changed. The full
+  report went to the founder in the session.
+- **APK size.** The production APK on the phone (main afb0dff, EAS f7cffe09)
+  is 242 MB.
+  - 84% is native code for four CPU types. Two of them, x86 and x86_64
+    (113 MB), are for emulators; real phones use ARM.
+  - Native code is stored uncompressed, and R8 code shrinking is off: 53,022
+    Java classes, about 20% of them Jetpack Compose from `@expo/ui`, which
+    expo-router 57 pulls in and the app never uses.
+  - Measured options: an ARM-only build is about 129 MB; one APK per CPU type
+    is about 93 MB (64-bit phones) or 75 MB (32-bit). Compressing native code
+    makes the file about 55-74 MB but saves no space on the phone. R8 might
+    save another 5-10 MB (an estimate; a build must measure it).
+  - Not recommended: ML Kit's unbundled models. They need Google Play
+    services and internet on first use, which breaks offline-first.
+- **Repeated code is low**, about 1% of the mobile app. The repeats that
+  matter:
+  - the cash-drawer update is written in about six places;
+  - customer balance and refund math exist twice: the app runs the SQL
+    version, while the tested TypeScript version (`domain/credit.ts`,
+    `domain/refunds.ts`) is never called by the app;
+  - the synced-table list is kept in two files, and no test keeps them equal;
+  - 957 lines of one DB test file are copied in another, so they run twice.
+- **Unused code.** Four unused files: admin `PharmacyTable` and `StatCard`,
+  mobile `PremiumGate`, and the empty `packages/ui`. Seven unused exports.
+  About 1,250 lines are built and tested but never called: admin publication
+  snapshots, medicine catalogue import, `Skeleton`, `recoveryBackup`.
+- **GitHub.** A clone is about 14 MB, with no large file in its history and
+  no secret found. 37 merged branches, and `fix/offline-sales-20261115`
+  (whose changes are already on main), can be deleted. PR #38 waits.
+  `.claude/` carries AI rule packs for 22 languages, such as HarmonyOS, Vue
+  and Angular; they load into the AI's instructions, and some contradict this
+  codebase.
+- **This PC only.** `apps/mobile/android` is a 2.7 GB scratch project that
+  must be moved aside before every EAS build. Four old Codex checkpoint refs
+  keep about 14 MB in `.git`.
+- **Waiting for the founder:** which items to act on, and when. Each needs
+  its own approval. Money or sync changes need a plan first (CLAUDE.md
+  rule 10), and every EAS build needs permission.
