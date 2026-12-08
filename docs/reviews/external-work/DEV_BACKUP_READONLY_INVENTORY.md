@@ -1,6 +1,7 @@
 > Historical external record imported on 2026-11-15. Source: D:\MuthoyAudit-20261109\implementation\DEV_BACKUP_READONLY_INVENTORY.md.
 > Integration grants no operational approval. Existing evidence remains at the original external paths.
 > Current source lives in D:/Muthoy; historical runtime/native/hosted verdicts below retain their original scope.
+> 2026-12-08: the evidence links below now point to the copy in the git-ignored `audit-artifacts/MuthoyAudit-20261109/` in the project folder. It was copied on 2026-11-30 and checked byte-identical on 2026-12-08. `D:\MuthoyAudit-20261109` itself still exists, but the founder is to delete it by hand. The copy is local only, not on GitHub.
 
 # DEV backup read-only inventory — 11 November 2026
 
@@ -44,4 +45,4 @@ Still required to make A4 executable: protected destination/key custody and rete
 
 
 ## Follow-up local inventory and private setup instructions
-See [DEV_BACKUP_PRIVATE_SETUP.md](<D:/MuthoyAudit-20261109/implementation/DEV_BACKUP_PRIVATE_SETUP.md>) and evidence/dev-backup-private-setup-readonly-20261111.json. No standard connection files or overrides found. C/D/E share disk0; independent storage and encryption remain unverified. Docker4.87 is installed but stopped; existing stacks cannot be listed. PG18 only. Proposed retention: at least30days and3distinct restore-verified generations, no automatic deletion. A4remainsAPPROVED/NOTEXECUTED; export/restoreBLOCKED.
+See [DEV_BACKUP_PRIVATE_SETUP.md](<../../../audit-artifacts/MuthoyAudit-20261109/implementation/DEV_BACKUP_PRIVATE_SETUP.md>) and evidence/dev-backup-private-setup-readonly-20261111.json. No standard connection files or overrides found. C/D/E share disk0; independent storage and encryption remain unverified. Docker4.87 is installed but stopped; existing stacks cannot be listed. PG18 only. Proposed retention: at least30days and3distinct restore-verified generations, no automatic deletion. A4remainsAPPROVED/NOTEXECUTED; export/restoreBLOCKED.

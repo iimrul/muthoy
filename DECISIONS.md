@@ -7167,3 +7167,68 @@ The founder approved: "হ্যাঁ, মার্জ করে প্রো�
   so the shop's data stayed. The app opened on the sale screen with no crash.
 - **Checked in the production app.** The strip above the bottom bar is now
   #ECFDF5, the sale screen's own colour; before the update it was #303030.
+
+## 2026-12-08 — Documentation check: nothing written twice; stale status pages and the tracker brought up to date
+
+The founder asked (2026-12-07): "সকল কিছু কি ঠিকমতো ডুকুমেন্টেড রয়েছে? কোন
+কিছু ২বার হয়ে গেছে কিনা ডুকুমেন্ট ট্রইয়াক রাখতে গিয়ে?" Then, on
+2026-12-08: "হ্যাঁ, সব ঠিক করো, PR দাও".
+
+- **Duplicates: none.**
+  - A script compared every entry in this file (134) and the device-test
+    tracker, paragraph by paragraph and by word overlap. No paragraph or
+    heading appears twice.
+  - The closest pair of entries share 29%: the two 2026-12-07
+    build-and-install entries, which follow the same procedure.
+  - The duplicate copies of the migration 45 and 46 entries were already
+    removed on 2026-12-02 (864777c).
+  - No two tracked Markdown files are identical.
+- **This file is now in date order.**
+  - Merging PR branches had appended entries at the end. The 2026-11-15
+    import had put nine entries (2026-10-18 to 2026-11-11) at the top,
+    newest first.
+  - 95 of the 134 entries moved and none changed: a check confirmed the same
+    lines before and after.
+  - Same-day entries keep their file order, except 2026-12-01. It now reads
+    in the order things happened: the device run, the founder's decision,
+    then migrations 47, 48 and 49.
+  - The nine top entries are now oldest first. For the six on 2026-11-11,
+    that order is a best reconstruction.
+  - Every "the entry above/below" reference was checked and still holds.
+- **Stale status fixed.**
+  - README.md, TECH_STACK.md and the release-readiness checklist still said
+    PROD was untouched (2026-11-24). The delivery ledger had no note since
+    then. Each now has a dated 2026-12-08 note.
+  - In the checklist, E5 now says the payment decision is closed (bKash only,
+    not built). E4-H says migration 35 is on DEV and PROD. C5 says the
+    server-side restore test exists, but the device parts are still owed.
+- **Tracker** (`docs/testing/pending-device-tests.md`).
+  - The rows that passed on 2026-12-01 sat in the evidence table but were
+    unticked in the checklist. They are now ticked, each with its evidence.
+  - A row seen only in part was split, or stays open with what was seen.
+  - Each "fix pending" note now names its merged fix commit.
+  - The held-sale and price-floor findings now say PROD has had 47 and 48
+    since 2026-12-02.
+  - A new section 9 lists what PRs #34 and #36 still owe: the real packs
+    scanned live, and the strip colours on the staff home and inventory
+    screens.
+  - The "still open" list at the end repeated the unticked rows, so it was
+    removed.
+- **Links.**
+  - README and TECH_STACK linked the 2026-11-15 integration plan and report
+    inside a git-ignored folder. They are now plain paths, marked local-only.
+  - The external-work reports' evidence links pointed at
+    `D:/MuthoyAudit-20261109`, which the founder is to delete by hand. They
+    now point at the copy in `audit-artifacts/`. All 22 linked files were
+    byte-identical to the originals.
+  - No link in a tracked Markdown file is broken. 31 point at git-ignored
+    local copies, so they work only on this PC.
+- **Correction to the first report** (given to the founder on 2026-12-07).
+  It said 37 links were broken and `D:/MuthoyAudit-20261109` was deleted. In
+  fact the folder still exists, so 33 of those links worked on this PC; they
+  were broken only on GitHub.
+- **Gap found, not filled.** Turning on phone sign-in on PROD (the REVE
+  credentials and the Phone provider, step 10 of the 2026-11-25 plan) has no
+  entry of its own. It had happened by 2026-11-25, when the first PROD shop
+  was registered. When it was done, and what was checked, is not recorded
+  here.

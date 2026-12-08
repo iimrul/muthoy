@@ -1,5 +1,24 @@
 # Release-readiness checklist
 
+## Status note — 2026-12-08
+
+The 2026-11-24 note below is out of date: **PROD is no longer untouched.**
+
+- **PROD set up, 2026-11-25.** It was set up with the founder's approval of
+  each step (`qfhntfxtnjalsxqsvkun`, Mumbai, Supabase Free). The steps covered
+  migrations 1–43, Auth, secrets, functions, a production APK, and a daily
+  encrypted backup with a restore test. The first shop was registered on it
+  the same day.
+- **Migrations 44–49 on PROD, 2026-12-02.** After them, PROD and DEV run the
+  same 49 migrations and the same 28 sync functions.
+- **Production app.** On the founder's phone it is EAS f7cffe09, from main
+  afb0dff (2026-12-07).
+- **Device evidence.** Per-feature device tests and what is still owed are in
+  [`../testing/pending-device-tests.md`](../testing/pending-device-tests.md).
+- **Rows not re-ticked.** The rows below keep their Batch 3 wording. Where a
+  row changed, a dated line says so. Rows without one were not re-checked in
+  this update.
+
 ## Status note — 2026-11-24
 
 Work since 2026-11-16 (PRs #3–#5, DEV migrations 41–43, `sync` v35) is logged
@@ -60,10 +79,10 @@ The two axes never collapse: **CODE-COMPLETE** means tested in CI;
 |---|---|---|
 | **E15** | open the deployed panel, inspect the devtools network tab, confirm no service-role key in any response or bundle | Volume 5 calls this *"a hard-spot verification, not a formality"*. **No admin page is DONE without it.** Nothing has been deployed |
 | **E1** | Batch 1 device validation on the Galaxy A04s | not performed |
-| **E4-H** | apply migration 35 to a hosted project | a hosted write; not authorized in Batch 3 |
+| **E4-H** | apply migration 35 to a hosted project | a hosted write; not authorized in Batch 3. **2026-12-08: done.** 35 is on DEV (catch-up, 2026-11-16) and on PROD (2026-11-25), each with its own approval |
 | **E14** | approve a map tile provider and configure its attribution | a product/vendor decision. Until then no tile is requested and no viewport leaves the browser |
 | **E13** | an explicit, versioned, revocable location-consent record | a product and legal decision. Until then **no coordinate is plotted** |
-| **E5** | the payment gateway decision | **no bKash merchant gateway exists**; the locked decision says SSLCommerz. This needs a founder decision before any payment can be taken |
+| **E5** | the payment gateway decision | **Decision CLOSED 2026-10-21:** a direct bKash merchant is the only approved gateway, and SSLCommerz is retired. **Still open:** bKash (B6-02) is not built, so no payment can be taken. Paid plans come only from the Admin grant |
 
 ### 2.2 Gates needing their own approved plan
 
@@ -81,7 +100,7 @@ The two axes never collapse: **CODE-COMPLETE** means tested in CI;
 | PG17 runtime | **PASS** on an isolated synthetic verification, re-confirmed 2026-10-31 on two real PG17.6 containers (`server_version_num=170006`) with a PG17.6 `pg_dump` in-image. Real H5 restore acceptance is **PENDING** |
 | A2 fresh 34-chain | **BLOCKED** on the Supabase Free-slot count |
 | A3 historical upgrade | **BLOCKED** on capacity and a DEV credential |
-| H-11 C5 restore rehearsal | **OWED.** Needs a real backup provider **and a physical device** - C5 includes `restore_drill.md` Parts B and C, so no amount of server-side work can close it. 2026-10-31 verified the tooling on isolated PG17 containers with synthetic data and found four defects in the written procedure; **neither local PGlite nor that synthetic PG17 run is ever reported as a real restore** |
+| H-11 C5 restore rehearsal | **OWED.** Needs a real backup provider **and a physical device** - C5 includes `restore_drill.md` Parts B and C, so no amount of server-side work can close it. 2026-10-31 verified the tooling on isolated PG17 containers with synthetic data and found four defects in the written procedure; **neither local PGlite nor that synthetic PG17 run is ever reported as a real restore**. **2026-11-25:** PROD now has a daily encrypted backup (private GitHub repository) and a monthly restore test that loads a real PROD dump into a throwaway local Supabase (first run: all 87 tables match PROD's row counts). That is a real server-side restore of real data. Parts B and C (the device) are still OWED |
 | Vault and backup authorization evidence | **OWED**, founder-controlled |
 
 ---
@@ -89,6 +108,11 @@ The two axes never collapse: **CODE-COMPLETE** means tested in CI;
 ## 3. Before any production deployment
 
 Run in this order. **Each line is a stop, not a suggestion.**
+
+*2026-12-08:* the PROD deployment of 2026-11-25 is recorded step by step in
+`DECISIONS.md` (the 2026-11-24 and 2026-11-25 PROD entries). This list was
+not re-ticked against it. Steps 3, 5 and 6 are about the Admin panel; its
+gate E15 is still open (section 2.1).
 
 1. **Full suite, bounded workers, nothing else running.** The exit code is
    recorded, not described. No test excluded, skipped or weakened.

@@ -1,28 +1,54 @@
 # Muthoy POS
 
-## Current status — 2026-11-24
+## Current status — 2026-12-08
 
-Since 2026-11-16 the app gained live strip scan (PR #3), a speed and staff-side
-round with number-then-PIN sign-in and Admin plan grants (PR #4), and faster
-shop switching, Sentry crash reporting and one owner login across many shops
-(PR #5, migration 43). DEV runs migrations 1–43 and `sync` v35; PROD is
-untouched and remains NO GO. Device testing is on one Galaxy A04s against DEV;
-iOS has never been built. See [`DECISIONS.md`](DECISIONS.md) for each decision
-and its evidence.
+- **PROD is live.** The production project (`qfhntfxtnjalsxqsvkun`, Mumbai,
+  Supabase Free) was set up on 2026-11-25. The first shop on it was registered
+  from the founder's phone that day, with the production app
+  (`com.muthoy.pos`).
+- **Server.** PROD and DEV both run Postgres migrations 1–49. PROD got 44–49 on
+  2026-12-02; afterwards its 28 sync functions matched DEV's exactly.
+- **Backup.** An encrypted PROD dump runs daily to a private GitHub repository.
+  A restore test runs monthly; the first one matched all 87 tables.
+- **Production app on the founder's phone:** EAS f7cffe09, from main afb0dff
+  (2026-12-07). It has the live-scanner fix (PR #34) and the strip-colour fix
+  (PR #36).
+- **Since 2026-11-24** (PRs #7–#37):
+  - PROD set-up, the backup, and named failed-sync changes.
+  - OTP that fills itself, and a deadline on every cloud request.
+  - Separate shop and owner names, and oversells shown to the owner.
+  - The gate re-check covers the screen instead of closing it; a faster sale.
+  - Branded dialogs, and the bottom bar never covering a screen.
+  - Suppliers and opening stock, by staff too (migrations 45–46).
+  - Dosage forms, and CSV import.
+  - A resumed held sale reaches the server (migration 47).
+  - Staff never price below the shelf (migration 48).
+  - The live scanner reads only its frame and the biggest print.
+- **Testing.** Device tests run on one Galaxy A04s and two emulators, against
+  DEV. What is still owed is in
+  [`docs/testing/pending-device-tests.md`](docs/testing/pending-device-tests.md).
+  iOS is authorized but has never been built.
+- **Payments.** Only a direct bKash merchant is approved, and it is not built
+  yet (B6-02). Paid plans are granted from the Admin panel.
 
-## Integration status — 2026-11-15
+See [`DECISIONS.md`](DECISIONS.md) for each decision and its evidence.
+
+## Integration status — 2026-11-15 (historical)
 
 The approved external source work is integrated file by file into this repository:
 Android remediation, money/stock/transaction tests, role-scoped sync repair,
 recovery source, the same-app iOS modules, and the separate Admin fixes/tests.
-See [the integration plan](docs/plans/external-integration-2026-11-15/PLAN.md)
-and [the verification report](docs/plans/external-integration-2026-11-15/INTEGRATION_REPORT.md).
+The integration plan (`PLAN.md`) and the verification report
+(`INTEGRATION_REPORT.md`) are kept locally in
+`docs/plans/external-integration-2026-11-15/`. That folder is git-ignored, so
+they are not on GitHub.
 
 This is source integration. Existing database schemas/data, hosted contracts,
 installed applications and device state have not been changed. iOS native/XCTest,
 physical hardware, hosted activation and current-source device acceptance remain
 unverified here. Historical test receipts below retain their original scope.
-Production remains NO GO. B6-01 and B6-02 remain deferred deliverables.
+At that date production was NO GO; see the current status above. B6-01 and
+B6-02 remain deferred deliverables.
 
 ## Historical implementation receipt — 2026-11-09
 
@@ -48,7 +74,7 @@ Every session starts with these four files, in order:
 - [`DEVELOPMENT_RULES.md`](DEVELOPMENT_RULES.md) — coding/naming/folder/git standards
 
 The full day-by-day build plan lives in [`docs/playbook/`](docs/playbook/)
-(Volumes 0-10). Real decisions made along the way are logged in
+(Volumes 0-12). Real decisions made along the way are logged in
 [`DECISIONS.md`](DECISIONS.md).
 
 ## Current production baseline — B1 to B4
@@ -90,7 +116,7 @@ apply atomically and idempotently; protected actor-initiated business writes are
 shop-scoped and actor-checked. Deliberate background/system writes remain
 shop-scoped without inventing an actor.
 
-## Delivery status — 2026-09-05
+## Delivery status — 2026-09-05 (historical)
 
 - B1-B4 product code is committed at `8d4c503` (`feat: complete B4 commercial
   flows and canonical onboarding`). B4 physical Android verification passed,
@@ -110,9 +136,15 @@ See [`backend/supabase/migrations/README.md`](backend/supabase/migrations/README
 for exact migration order and current parity, and [`DECISIONS.md`](DECISIONS.md)
 for the durable B1-B4 contracts and remaining release gates.
 
-## Pre-RC gates
+## Pre-RC gates (as of 2026-09-06, historical)
 
-Still incomplete: production OTP provider hardening, real SSLCommerz credentials
+Changed since: SQLCipher was signed off on 2026-09-17. SSLCommerz was retired
+on 2026-10-21; a direct bKash merchant is the only approved payment gateway
+and is not built yet. Today's open gates are in
+[`docs/plans/release-readiness-checklist.md`](docs/plans/release-readiness-checklist.md)
+and [`docs/testing/pending-device-tests.md`](docs/testing/pending-device-tests.md).
+
+At that date, still incomplete: production OTP provider hardening, real SSLCommerz credentials
 and validation, SQLCipher, `conflict_queue` UI/wiring, PIN timing/security
 hardening, broader printer hardware coverage, the export service-level Owner
 guard if still pending, admin completion, fixed shop location/map support,
@@ -159,7 +191,7 @@ packages/
   validation/       Every Zod schema — single source of truth
   constants/        Brand tokens (colors/fonts/spacing), plan limits
   config/           Shared ESLint/TypeScript/Tailwind base configs
-docs/playbook/       Volumes 0-10 of the engineering playbook
+docs/playbook/       Volumes 0-12 of the engineering playbook
 ```
 
 `apps/prototype-web` is reference-only for UI/UX layout and flow — see its own
