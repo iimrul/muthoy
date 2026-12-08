@@ -7171,3 +7171,99 @@ The founder approved: "হ্যাঁ, মার্জ করে প্রো�
   so the shop's data stayed. The app opened on the sale screen with no crash.
 - **Checked in the production app.** The strip above the bottom bar is now
   #ECFDF5, the sale screen's own colour; before the update it was #303030.
+
+## 2026-12-07 — The backup report checked: right for 2026-11-26, out of date today
+
+The founder pasted a backup status report and asked whether all of it is
+right: "দেখো তো এখানে যা বললো সব ঠিক কিনা". It was checked read-only against
+the backup repo's README and workflow files and its GitHub Actions runs.
+Nothing was changed.
+
+- **The report describes 2026-11-26.** Since then:
+  - All 12 scheduled daily backups succeeded, plus the one taken before the
+    PROD migrations on 2026-12-02. 15 encrypted backups are kept; the oldest
+    expires on 2026-12-25.
+  - The monthly restore test ran by itself on 2026-12-02 (run 46931728864)
+    and passed: all 87 public and auth tables match PROD's row counts.
+  - Every scheduled backup started late: 4 h 50 min to 23 h 51 min after
+    03:00 Dhaka. The longest gap between two backups was about 31 hours
+    (2026-11-30 to 2026-12-01), so a little more than a day of server data
+    can be at risk.
+- **Still true and not fixed.** The backup repo has not changed since
+  2026-11-25 (c5de348).
+  - README line 46 joins the commented-out `sed` line to the main restore
+    command. Pasted into a shell, the schema-and-data step does not run
+    (`--file: command not found`), and the script carries on.
+  - The README says the monthly test restores "the latest backup". It
+    restores a fresh PROD dump. A stored backup has never been downloaded,
+    decrypted and restored in one go.
+  - The test compares row counts only, and only for the public and auth
+    schemas. The drill asks for per-table digests.
+  - There is no written plan for losing the whole PROD project. A dump holds
+    no Auth settings, auth hook, function secrets (7) or functions. A new
+    project has a new address and keys. PROD's ref is in
+    `apps/mobile/sync/functionRegion.ts` and
+    `apps/mobile/config/environmentPolicy.js`, and the app has no
+    over-the-air updates, so it needs a code change and a new production
+    build, installed as an update.
+  - H-11 C5 is still owed. `restore_drill.md` has 22 result rows that read
+    *not run* (the report said 25). `release-readiness-checklist.md` was last
+    changed on 2026-11-24 and still asks for a backup provider.
+- **Corrections to the report.**
+  - The dump is encrypted on GitHub's runner, not before it leaves PROD.
+  - Part B of the drill is the device restore.
+  - The monthly test runs at 22:00 UTC on the 1st, which is 04:00 on the 2nd
+    in Dhaka.
+  - Cron jobs and storage rows are in the backup; they are only not
+    compared. Vault is not backed up, and the project does not use it.
+- **Found here, not in the report.** The stored backups are made with
+  Supabase CLI 2.117.0 (pinned). The restore test has used the latest CLI
+  (3.4.0, then 3.5.0) since 2026-11-25. No 2.117.0 dump has been restored
+  successfully: the three tries on 2026-11-25 failed on problems fixed
+  afterwards, and then the test moved to the latest CLI. Such a dump also
+  carries hosted-only `pg_attver` lines (718 on 2026-11-25), which the broken
+  README line is meant to strip.
+- **The private key** is on this computer and matches `backup-public.pem`.
+  It has no passphrase, so a copy kept off the computer needs the same care
+  as the key. Only the founder can confirm that such a copy exists and that
+  GitHub's failure emails arrive.
+- **Waiting for the founder:** whether to fix the README and the restore
+  test. A plan comes first (CLAUDE.md rule 10).
+
+## 2026-12-08 — Backup fix: plan proposed, waiting for approval
+
+The founder asked for the plan: "হ্যাঁ, পরিকল্পনা দাও". Nothing has been
+changed yet (CLAUDE.md rule 10).
+
+- **ক (P0, recommended): backup repo only, on a branch and a PR.**
+  - Both workflows pinned to Supabase CLI 3.5.0, the latest stable release
+    (2026-12-01); the restore test of 2026-12-02 passed with it. `latest` is
+    dropped: v4 pre-releases have started.
+  - 3.5.0's data dump leaves out the same schemas as 2.117.0: auth, storage
+    and cron are in, vault is out.
+  - Dump, decrypt and restore move into scripts (`dump.sh`, `decrypt.sh`,
+    `restore.sh`) that both the README and the tests run. `restore.sh` stops at
+    the first error and compares every table's row count, storage and cron
+    included, with the counts in the dump file. README lines 46 and 53 and the
+    test's time comment are fixed.
+- **Tests, DEV first.**
+  - The restore test with DEV as its source. This needs a `DEV_DB_URL`
+    secret, which the founder enters. Nothing from DEV is stored.
+  - Then once with PROD, read-only, on a separate approval.
+  - After the merge, the first 3.5.0 backup is downloaded, checked, decrypted
+    with the real key and restored into a throwaway database on the founder's
+    computer. Only counts are shown and everything is deleted afterwards. This
+    also needs a separate approval.
+- **খ (small):** the schedule moves off the top of the hour, backups run twice
+  a day, and a watchdog fails (so GitHub emails) when the newest backup is
+  more than 24 h old. A backup run takes 2.6 min on average, so this is about
+  160 min a month.
+- **গ (later, part of H-11 C5):** per-table digests in the restore test.
+- **ঘ (small):** `release-readiness-checklist.md` updated: the backup exists,
+  C5 is still owed.
+- **Outside this plan:** a written plan for losing the whole PROD project, and
+  the hosted rehearsal, which needs a third Supabase project while the Free
+  plan has two slots.
+- At 02:32 UTC on 2026-12-08 the day's scheduled backup, due at 21:00 UTC the
+  day before, had not started.
+- **Waiting for the founder:** which of ক–ঘ to do, and the `DEV_DB_URL` secret.
