@@ -1,5 +1,21 @@
 # Muthoy POS — delivery ledger (SIX batches)
 
+## Status note — 2026-12-08
+
+The work from 2026-11-24 to 2026-12-08 was also founder-directed, outside the
+batch plan. It is logged in `DECISIONS.md`.
+
+- **PROD set up** on 2026-11-25 (Mumbai, Supabase Free), with a daily
+  encrypted backup and a restore test.
+- **PRs #7–#37 merged.**
+- **Migrations 44–49** on DEV, then on PROD (2026-12-02).
+- **Production app** installed on the founder's phone. Device tests are
+  tracked in `docs/testing/pending-device-tests.md`.
+
+This note does not re-assess the batch table below. It still shows the
+2026-10-23 grouping. Re-judging each batch against a live PROD is a separate
+task.
+
 ## Status note — 2026-11-24
 
 The work from 2026-11-20 to 2026-11-24 was founder-directed outside the batch

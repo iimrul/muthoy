@@ -1,8 +1,26 @@
 # TECH_STACK.md — Muthoy POS
 
-## Current status — 2026-11-24
+## Current status — 2026-12-08
 
-Changes since 2026-11-16 (each logged in DECISIONS.md):
+Changes since 2026-11-24 (each logged in DECISIONS.md):
+
+- **PROD exists and is live** (2026-11-25): `qfhntfxtnjalsxqsvkun`, Supabase
+  Free, Mumbai (ap-south-1), in the `sync/functionRegion.ts` map. PROD and DEV
+  both run migrations 1–49 (PROD got 44–49 on 2026-12-02). The production app
+  is `com.muthoy.pos`, built by EAS with the `production-smoke` profile.
+- **PROD backup:** `supabase db dump` daily from a GitHub Actions workflow in a
+  private repository. Each dump is encrypted with AES-256, and the key is
+  wrapped with the founder's RSA-4096 public key. A monthly workflow restores
+  a dump into a throwaway local Supabase and compares row counts.
+- **OTP on Android:** a local Expo module, `modules/muthoy-sms-otp`, uses
+  Google's SMS User Consent API (`play-services-auth-api-phone` 18.1.0) for
+  one-tap fill. `expo-clipboard` ~57.0.2 backs the "paste code" button. iOS
+  keeps its built-in `oneTimeCode` suggestion.
+
+The status below was written on 2026-11-24; where it says PROD is not created,
+the list above supersedes it.
+
+Changes from 2026-11-16 to 2026-11-24:
 
 - **Live strip scan:** frame-processor OCR on `react-native-vision-camera` 5.2.4,
   `react-native-vision-camera-worklets` 5.2.4, `react-native-nitro-modules`
@@ -28,19 +46,22 @@ Changes since 2026-11-16 (each logged in DECISIONS.md):
   in the historical section below no longer applies. bKash (B6-02) is not built,
   so the pilot has no payment path, and paid plans come only from Admin grants.
 
-## Integration status — 2026-11-15
+## Integration status — 2026-11-15 (historical)
 
 The approved external source work is integrated file by file into this repository:
 Android remediation, money/stock/transaction tests, role-scoped sync repair,
 recovery source, the same-app iOS modules, and the separate Admin fixes/tests.
-See [the integration plan](docs/plans/external-integration-2026-11-15/PLAN.md)
-and [the verification report](docs/plans/external-integration-2026-11-15/INTEGRATION_REPORT.md).
+The integration plan (`PLAN.md`) and the verification report
+(`INTEGRATION_REPORT.md`) are kept locally in
+`docs/plans/external-integration-2026-11-15/`. That folder is git-ignored, so
+they are not on GitHub.
 
 This is source integration. Existing database schemas/data, hosted contracts,
 installed applications and device state have not been changed. iOS native/XCTest,
 physical hardware, hosted activation and current-source device acceptance remain
 unverified here. Historical test receipts below retain their original scope.
-Production remains NO GO. B6-01 and B6-02 remain deferred deliverables.
+At that date production was NO GO; see the current status above. B6-01 and
+B6-02 remain deferred deliverables.
 
 ## Historical implementation receipt — 2026-11-09
 
