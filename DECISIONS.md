@@ -7267,3 +7267,50 @@ changed yet (CLAUDE.md rule 10).
 - At 02:32 UTC on 2026-12-08 the day's scheduled backup, due at 21:00 UTC the
   day before, had not started.
 - **Waiting for the founder:** which of ক–ঘ to do, and the `DEV_DB_URL` secret.
+
+## 2026-12-08 — Backup fix ক + খ: built and tested, PR open; the DEV test waits for a secret
+
+The founder approved "ক + খ করো" (not গ or ঘ), then said "continue".
+
+- **Where:** the private backup repo `iimrul/muthoy-prod-backups`, branch
+  `fix/restore-scripts-twice-daily`, PR #1, open and not merged (commits
+  365b873 and 9b976ad). In this repo only this entry changed.
+- **ক:**
+  - `scripts/dump.sh`, `encrypt.sh`, `decrypt.sh` and `restore.sh` are run by
+    the backup, the monthly restore test and the README alike.
+  - Both workflows pin Supabase CLI 3.5.0.
+  - `restore.sh`:
+    - refuses a target that has any table in schema public;
+    - drops the old CLI's `pg_attver` lines;
+    - allows only "permission denied for parameter" errors from `roles.sql`;
+    - restores schema and data in one transaction;
+    - compares every table's row count with the dump file;
+    - prints errors as one line, without DETAIL or CONTEXT, so no backup row
+      reaches a log;
+    - requires TLS for remote targets.
+  - The restore test gets a `source: dev` choice (secret `DEV_DB_URL`). A DEV
+    run stores nothing and never falls back to PROD.
+- **খ:** backups run at 02:43 and 14:43 Dhaka time. A watchdog checks at 11:29
+  and 23:29 and fails, so GitHub sends an email, when the newest backup is
+  more than 24 h old.
+- **Tests:**
+  - Self-test (made-up data, throwaway Postgres 17): 15/15 on this PC and
+    15/15 on the PR (run 48029606202).
+  - Mutation check: 17 guards broken one at a time; each break was caught by
+    its own case.
+  - The restore test's compare step: 7/7 made-up cases. All four workflows
+    parse.
+  - Two code reviews:
+    - the first found one MEDIUM point (rows could reach the Actions log) and
+      five LOW points;
+    - the second approved, with six LOW points;
+    - all of them are fixed.
+- **Live:** the 2026-12-08 scheduled backup started at 06:57 UTC, about 10 h
+  late, and succeeded. The gap since the backup before was 28.7 h. No manual
+  run was needed.
+- **Waiting for the founder, in order:**
+  1. the `DEV_DB_URL` secret (not set at 09:06 UTC);
+  2. then the DEV run of the restore test on the branch;
+  3. a separate yes for one PROD run;
+  4. the merge;
+  5. a separate yes for the local drill with the real key.
