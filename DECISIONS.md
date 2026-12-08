@@ -1,316 +1,5 @@
 # DECISIONS.md — Muthoy POS
 
-## 2026-11-11 - independently reviewed Apple and archive follow-ups
-
-Founder approved B2/B3: installation-scoped Apple Keychain services and excluded
-Documents/SQLite, installed MMKV Documents/mmkv, and installation metadata; Expo
-startup subscriber initializes before JS. Missing/corrupt marker with existing
-artifacts fails closed. A fresh reinstall uses a new marker without deleting old
-Keychain items. Authenticated key recovery preserves raw corrupt bytes atomically;
-corrupt pending-state inspection returns false while actual Keychain access errors
-still throw. Missing-key recovery is one add; marker publication uses a synced temp
-and no-clobber rename. Apple BLE retains the connection for a bounded500ms drain.
-Native runtime/build/XCTest remain unverified without Xcode; physical iOS deferred.
-Vendor LF rules are local to the new vendor folder; sealed root attributes unchanged.
-
-Founder approved C3 after independent review reproduced nested serialized conflict
-PIN credentials in business archives. Capture now parses/redacts that exact nested
-history; domain validation independently refuses credentials or malformed payloads.
-The actual keep-remote writer is unchanged. Regression proves original conflict,
-immutable journal, live credentials and financial ledgers remain unchanged while
-isolated decrypted/restored archives contain only reauthentication placeholders.
-Initial11FAIL44PASS and independent disabled-guard failures are retained. No live
-restoration, held SQL activation or automatic backup integration has occurred.
-
-## 2026-11-11 - approved three-priority implementation boundaries
-
-Founder approved DEV31 local prerequisite tests, iOS native/security group,
-local encrypted recovery core, HELD wrapper-order guard, and affected fixture
-migration setup. Existing DEV private Storage plus an owner recovery code is the
-selected independent custody. No hosted/device activation is authorized.
-The shared recordChange business-write boundary DOES change: it now appends an
-immutable shop/outbox-identity journal within the existing transaction, failing
-closed and rolling back the whole writer when the journal cannot persist. New
-additive SQLite0034 backfills the prior queue without changing it. This is a local
-implementation awaiting final independent review and explicit device activation;
-existing financial calculations, stock triggers, auth policies and server sync
-contracts are unchanged by the recovery core.
-
-Business-only archives use authenticated AES256GCM, random256bit recovery factor,
-exact tenant/owner/device/watermark metadata and original IDs. No automatic key
-persistence, setup UI, Staff continuous backup or live restoration is wired.
-Only independently downloaded, authenticated copies advance a protection receipt;
-new offline writes remain exposed. Archives restore to a fresh isolated database,
-using existing movement identities/triggers and comparing exact rows before commit;
-no live database swap or enrollment-authority bypass is provided. Credentials and
-device secrets are not restored. Authentic recovery and hosted Storage durability
-remain unverified. No-loss remains FAIL; a phone-only journal is not an independent
-surviving copy.
-
-The HELD role-credit candidate now refuses partial/unknown/later wrapper ordering
-instead of overwriting the E4 protection during reapplication. It remains HELD;
-active migration ordering/promotion and DEV activation require separate approval.
-iOS adds Apple implementations of the existing three native modules, device-only
-Keychain, fixed upstream bcrypt, SQLCipher and CoreBluetooth in the SAME app.
-Android native code is unchanged. Xcode/native runtime verification is blocked on
-this Windows host, and iOS physical testing is explicitly deferred. Baseline
-317files7459tests/Claude scopedACCEPT is retained as historical evidence; current
-changed source requires new full regression and independent review. Claude review capacity was restored after the scheduled reset. Independent review
-accepted local A/A2 and fixture scope C2. Recovery C and Apple source revisions
-remain under final re-review; no overall acceptance is inferred.
-
-
-## 2026-11-11 — Founder three-priority execution scope
-
-Work order is Android missing-data restoration, independently recoverable encrypted
-backup protection, then iOS compatibility in the SAME apps/mobile React Native/Expo
-app. Existing screens, services, domain logic and design are reused. iOS source and
-necessary native implementation are now authorized; no separate app, iOS physical
-acceptance, TestFlight/AppStore or release testing. Native build requires actual
-macOS/Xcode; this Windows host has none. Earlier iOS-on-hold wording is historical.
-
-Preserve317files7459testsPASS and Claude scopedACCEPT. No Main/Production/Preview
-operations or commit/push/merge/deploy. DEV is31migrations while repo is37; do not
-automatically apply unrelated migrations. Exact local prerequisite and iOS native
-security scopes requested; live activation/device rehydration need separate scope.
-Offline records cannot survive complete phone loss without an independent copy;
-no-loss remains FAIL. Independent custody/factor and exact recovery implementation
-approval precede key/writer/schema/storage changes. Seven remaining readiness groups
-stay pending; Batch6medicine data and direct bKash integration remain deferred.
-
-
-## 2026-11-11 — separately approved F3/F4 read-graph closure
-
-Founder approved local F3 draft projection/FK reconstruction and HELD F4 parent
-readability, then separately approved amendment C for reconciliation/customer
-closure. Five initial actual SQL/SQLite failures and two C failures are retained.
-The HELD pull masks only a hidden sale's completed_sale_id in draft JSON, using
-sale ownership/history visibility rather than draft actor. Completed drafts cannot
-be edited by the client; server writes already require own actor/origin device.
-No new draft write normalization is added on the server.
-
-The local DB apply writer DOES change again: unknown/changed-access full hydration
-may restore only an otherwise-identical equal-timestamp null completedSaleId.
-Dynamic complete local-column equality includes checkout/prescription data, with
-strict remote-key presence and boolean/timestamp normalization. Same-shop parent,
-unique-link and pending/failed dependency guards fail closed. A shared guarded
-helper retains every existing R1 assertion. Default/same-context LWW, other fields,
-queue writes, accounting and stock logic remain unchanged. Pending-ACK limitations
-still apply; this is not a general recovery mechanism.
-
-The HELD readable predicate now requires allocation access plus already-readable
-credits/payments/customers, and reconciliation access plus already-readable
-customers. Narrow credit_view/sale_return-only roles lose inconsistent child
-history without gaining financial parent access. Default sales+sale_return keeps
-customers/reconciliation but cannot receive allocations without payments. Refund
-paths lacking readable parents remain refused; no narrow-role acceptance claimed.
-This deliberately makes sync pull narrower than existing RLS for these children;
-RLS policies/grants are unchanged. Tests pin the exception, prewarmed callers,
-private service-role denial, pagination, revoke/pending behavior and exact ledgers.
-Staff inventory_edit receipt-less restock remains enabled. No active migration,
-classification/seal, schema, hosted change, device hydration, Metro or deployment.
-All release and no-loss gates remain open. No commit/push/merge.
-
-
-## 2026-11-11 — separately approved HELD server credit-link candidate
-
-Real active-chain PGlite tests confirmed both review hypotheses: a grouped
-collection accepted a null sale_id and erased an existing credit link; a Staff
-pull returned colleague-credit FKs without readable parent sales, making fresh
-SQLite hydration fail atomically. These are confirmed server-contract defects.
-Founder separately approved LOCAL HELD SQL and synthetic tests only. The candidate
-preserves existing server credit identity when a client sends null, refuses a
-different nonnull identity, and masks only unreadable colleague-sale IDs in Staff
-pull JSON. Stored credit amounts/balances, permissions, row selection, pagination
-and money formulas remain unchanged. Client collection writers are unchanged.
-Only the new contract pgtest explicitly applies the held SQL after the active
-chain. The SQLite role fixture mirrors this proven candidate projection. Original
-active-chain failing evidence is preserved. Public RPCs remain service_role-only. Claude F1 found the renamed internal
-functions also need denial to service_role under the newer E4 no-bypass rule;
-that local HELD correction revokes all API/service execution on internals while
-SECURITY DEFINER wrappers still work. No privilege widening is authorized.
-
-No active migration, classification manifest/seal, hosted function/database or
-schema is changed. Activation and real DEV acceptance need separate approval.
-A credit protected by pending work can retain a null local sale link after ACK
-until the next access change; this known R1 limitation can refuse a later refund,
-without miscounting money. No silent repair of that wider lifecycle is implemented.
-No automatic historical link reconstruction, data backfill or device hydration.
-Metro remains off. Local candidate PASS cannot establish hosted parity or GO.
-
-## 2026-11-11 — separately approved credit-link apply-writer extension
-
-Claude's second review identified a remaining financial relationship defect:
-Staff history purge clears credits.sale_id through ON DELETE SET NULL without
-changing its timestamp. Equal-timestamp LWW then refuses to restore that link.
-Both incremental restart and explicit full hydration reproduce it in real SQLite.
-Founder separately approved extending db/sync-helpers.ts and sync/pull.ts.
-The DB apply writer DOES change: access-context hydration may restore only the
-null credit sale link when timestamps/other business fields agree, its same-shop
-sale exists, and pending/failed dependency graphs do not protect the credit.
-Amount, balance and other columns are not replaced; normal LWW remains unchanged.
-Unknown old access metadata also triggers a one-time full fetch on every existing
-installation after update. This can increase network/time costs for large shops.
-
-Founder also approved temporary synthetic H-A/H-B server/SQLite tests only. Any
-confirmed server or fresh-hydration defect needs its own exact repair approval.
-No hosted changes or device restoration were authorized; Metro remains off.
-The earlier statement that DB apply writers were unchanged describes only the
-previous two-source-file repair, before this separately approved extension.
-
-## 2026-11-11 — approved review follow-ups and role-switch mirror repair
-
-Founder separately approved Manager opening-cash blank refusal/disabled Save with
-existing EN/BN feedback; explicit zero remains valid. Money tests now instrument
-actual unchanged writers, settle submit before snapshots and put writer/ledger
-assertions before presentation assertions. Six scratch precision controls fail at
-real writer-call assertions. Scanner caller mocks include the native status-bar
-export; existing OCR/retake assertions remain intact. Fixture-only stable-cost and
-single-device assumptions are explicit. No formula or money writer changes here.
-
-Physical Manager and cashier Staff status contrast passed after private logins.
-After returning Owner, the DEV mirror contained zero sales/items while the DEV
-server retained eleven/fifteen; stored drawer close2150 differed from live450paisa.
-No device business transaction, clearing or recovery command caused this review
-round's history loss. Existing access purge removed colleague rows under Staff;
-the shop-wide watermark then skipped those older rows on return to Owner.
-
-Founder first approved a synthetic test-only reproduction (one restoration failure,
-three isolation/pending controls), then separately approved local source repair in
-sync/cursorStore.ts and pull.ts plus scoped tests/mocks. New device-local materialized
-access metadata binds the watermark to server actor/scope/readable tables. Unknown
-or different context restarts through existing atomic full hydration before any
-incremental page apply; unchanged context stays incremental. Metadata persists
-before access purge. Existing DB apply writers, pending protection, permissions,
-server SQL/schema, accounting and hosted data remain unchanged. Role/scope changes
-can cost a full fetch. Existing remote insert dirty-flag defaults are pinned in
-synthetic tests rather than silently changed by this sync repair.
-
-Metro was confirmed stopped before source edits. Local synthetic validation is
-authorized; loading this repair onto the connected Dev and performing hydration
-requires separate bounded approval after verification. No hosted writes or device
-restoration have run. No-loss FAIL; Production/RC/pilot NO GO; Java dialog crash,
-complete hardware/hosted/recovery/Admin gates remain open. No commit/push/merge.
-
-## 2026-11-09–10 — isolated Android remediation, scoped approvals retained
-
-The Founder approved the Android Metro Development Build baseline and routine
-local fixes. Work is isolated in `remediation/android-metro-20261109` at `D:/md`;
-Main, Production and Preview applications and their data are preserved.
-
-The domain cash formula is unchanged. Business writers DID change under separate
-Founder approvals; the earlier blanket claim that they were unchanged was wrong.
-The approved groups implemented during 9–10 November 2026 are:
-
-- **T04/T05:** synthetic-only sale/movement identity, sign, quantity and shop
-  oracles, deterministic refund/return/allocation/conflict/group fixtures and
-  negative controls. Existing evidence and sealed artifacts remain preserved.
-- **T23:** all seven cash terms including refunds and supplier payments; additive
-  read-only `db/cash.ts` refund projection from the existing formula. No formula,
-  SQL, money writer or ledger calculation was changed in this group.
-- **T20:** receipt-less new-batch route for Free Owners and Staff authorized by
-  `inventory_edit` (server key `inventory_write`), distinct from the premium
-  Owner supplier-receipt route. Separate approvals added a transaction-local
-  medicine/shop/nondeleted guard in `db/inventory.ts::addBatchToMedicine`, then
-  converted its async Drizzle callback to synchronous `.get()`/`.run()` calls so
-  invalid quantity or movement failure cannot commit partial batch/outbox rows.
-- **Seventeen additional transaction boundaries:** separately approved synchronous
-  callbacks in `db/auth.ts`, `commercial.ts`, `inventory.ts`, `settings.ts`,
-  `staff.ts` and `suppliers.ts`. Together with the T20 callback this changes
-  eighteen writer transaction boundaries. The callables are `createShopAndOwner`,
-  `setOwnerPin`, `recordSuccessfulLogin`, `getEffectiveEntitlementForShop`,
-  `cacheShopSummaries`, `createMedicineWithBatch`, `createMedicineOnly`,
-  `addBatchToMedicine`, `updateShopProfile`, `changeOwnPin`, `createStaff`,
-  `resetStaffPin`, `deactivateStaff`, `removeStaff`, `writeAuditLog`,
-  `createSupplier`, `updateSupplier` and `archiveSupplier`. Checks, hashing and domain formulas
-  remain as before; transactional rollback behavior deliberately changes.
-- **T16:** read-only shop-scoped pending/failed outbox counts and exposure UI;
-  no sync writes, recovery journal or schema change.
-- **Decimal editing:** separately approved `components/forms/FormField.tsx`
-  retains editable numeric strings such as `1.` and `1.00` while emitting numeric
-  RHF values. This changed input behavior, not integer-paisa conversion or writers.
-  Claude F-08 subsequently found excess precision still needs explicit validation.
-- **T03 dependency groups:** Next and eslint-config-next 15.5.29; Vitest 5.1.0
-  (major test-tool upgrade), Node type compatibility, Zod 4.6.6 with Zod 3
-  unchanged; scoped PostCSS/sharp/shell-quote and compatible xmldom, js-yaml,
-  brace-expansion, node-forge, source-map-js, compression, Vite,
-  postcss-selector-parser and test-only Undici pins/overrides. XLSX moved from
-  mobile runtime dependencies to devDependencies for the independent export
-  test. Expo 57/RN 0.86.2 and disabled dependency build scripts remain unchanged.
-- **Android system bars:** `plugins/withAndroidLightSystemBars.js`, Expo plugin
-  wiring and shell/modal presentation corrections alter native theme defaults
-  and status-area presentation. No navigation or permission changes in this group.
-- **10 November native approval:** upstream react-native-screens PR #4413
-  backported to 4.26.2 as four C++ files in the pinned patch, workspace and
-  lockfile. This changes native listener lifetime synchronization. A separately
-  approved exact-hash Dev APK update preserved Dev data/session; finite cold-start
-  checks do not establish universal crash freedom or release performance.
-
-Approval provenance: Founder approvals are retained in the private execution
-record and conversation for 9–10 November. Exact individual timestamps for the
-above early groups are not retained; this entry does not invent day-specific
-approval times. The native backport/build/install receipts are dated 10 November.
-The Founder approved this disclosure correction on 10 November (Claude F-02).
-
-**Claude review, 10 November: REVISE.** Staff receipt-less restocking stays enabled,
-but T20 is PARTIAL: local SQLite and Free Owner device/server evidence do not
-prove Staff server or hardware acceptance. F-01 server tests, F-05/F-06/F-11 fixture corrections and F-08 money validation
-received separate scoped Founder approvals on 10 November; one additional pgtest
-include and the actual-writer F-06 amendment were approved separately that day.
-The amendment corrects the review premise: recordChange rereads complete rows
-and serializes snake_case. Refund fixtures now snapshot those rows at refund
-time, with real SQLite writer tests and independent cash/line invariants.
-Money FormFields keep raw editing strings while invalid excess precision becomes
-an explicitly rejected form value; shared taka schemas reject sub-paisa input.
-fromTaka, accounting formulas and production writers are unchanged in this round.
-The Founder separately approved the four custom cash inputs (OpeningCashModal,
-WithdrawSheet, ManagerDashboard and cash-summary) to validate raw precision before
-Number conversion, plus real SQLite regression tests. Current FormField handling
-also consumes delayed native numeric echoes without replacing the latest raw draft;
-Android exposed this defect and focused tests reproduced it before the fix.
-The Founder approved F-03 Staff/Manager status contrast, F-04 non-destructive Dev
-scanner inspection and F-13 consistent seven-term cash presentation with the
-supplier-payments row always visible, including zero, as a deliberate T23
-presentation decision. This supersedes the prototype's conditional supplier row;
-the domain formula and financial ledgers remain unchanged.
-
-No blanket authority covers hosted migrations, sync/auth/money/stock/recovery
-changes, destructive device operations, real SMS/payments, deployment or paid
-resources. No iOS or Batch 6 integration is implemented. No-loss remains FAIL;
-full physical, hosted, recovery and Admin gates remain open. RC/pilot/Production
-remain NO GO. Changes are uncommitted pending independent review and approval.
-See [implementation record](docs/plans/android-remediation-2026-11-09.md) and
-[Claude remediation scopes](docs/plans/claude-review-remediation-2026-11-10.md).
-
-
-## 2026-10-18 — H-9 F1–F8 local remediation (hosted gates pending)
-
-Founder authorized one coordinated local remediation batch. Canonical H1 tooling is
-`scripts/h9/`; the external WS1 package uses an owner-protected allowlist/hash manifest,
-native startup-environment bootstrap, pinned Node and unchanged pinned F12 evaluator/SQL.
-Role/database/read-only/fingerprint continuity and deployed-state checks now fail closed;
-source checkpoint remains pending even when local source-file hashes match: no
-local manifest can establish hosted download provenance or produce full A5 PASS.
-A2 stages 1–33 before
-fresh gated 34. A3 uses strict catalog-v1 input/comparison and exact reviewed normalization,
-not nested F12 snapshots. H5 requires real isolated PG17 restore proof; PG18 is supplemental.
-Post-deploy rollback retains DEV ref and explicit legacy mode with compatible redeploys.
-Execution/dependency details: `backend/supabase/deploy/H9-LOCAL-REMEDIATION.md` and
-`backend/supabase/checks/h9_pg17_restore.md`. D1 prefers a new Free org only after eligibility
-and $0 capacity verification; D2 password already held; D5 scratch retained. No hosted
-authorization, password retrieval, project creation, migrations, deploy/build/SMS/device
-operations, commit or push. The narrow F12 rehearsal hosted-evidence closure and
-original E2 deviation stay unchanged. The separate N0 inspection record stopped
-after CLI startup EPERM; eligibility/capacity/cost remain UNVERIFIED. This local
-remediation conveys no hosted authorization, including N0 account reads.
-Historical classifier remains separate. Final local evidence is recorded in
-`docs/plans/h9-local-remediation-report-2026-10-18.md`.
-### A running log of real decisions made during the build, dated, with a why.
-### Read alongside CLAUDE.md, PROJECT_CONTEXT.md, TECH_STACK.md, and
-### DEVELOPMENT_RULES.md.
-
----
-
 ## 2026-08-09 — Expo SDK 52 → current stable (SDK 57)
 
 **What changed:** TECH_STACK.md originally locked "React Native 0.76+ / Expo
@@ -3930,10 +3619,37 @@ uncommitted; nothing hosted, no DEV change; Codex review pending).**
   - **supabase_admin's public defaults are not enforced.** They give anon/authenticated full table rights on objects *it* creates; this is unchanged and identical on DEV and fresh projects. Enforcing it would fail on both projects and needs founder approval.
   - **One check is now defense in depth only.** The migration's post-change effective-column check has no independent witness, because every path to an extra column privilege is refused earlier.
 
-
 ## H-9 F12 R4 — local implementation, 2026-10-16
 
 Founder authorized the complete local R4 workflow and the remaining verification corrections. D1 stays exactly 48 semantic supabase_admin public default items, never modified. API roots and conservative Reach refuse six unsafe attributes; pg_roles supplies readable metadata. rolconfig is inventoried for hosted review and is outside F12 enforcement. Mandatory hosted preflight separates enforced predicates from observations and rejects unexpected platform absence/drift. B13/M15 now require real revocable grants and drift before canary activation; C11 expects checks 3 and 10. Shared RLS restoration and all prior security contracts remain. No hosted access or production authorization. C4, Data API disabling, F14 and H-11 remain out of scope. Details: [R4 implementation](docs/plans/h9-f12-r4.md). Local sign-off not yet granted; final verification evidence follows in the verification report.
+
+## 2026-10-18 — H-9 F1–F8 local remediation (hosted gates pending)
+
+Founder authorized one coordinated local remediation batch. Canonical H1 tooling is
+`scripts/h9/`; the external WS1 package uses an owner-protected allowlist/hash manifest,
+native startup-environment bootstrap, pinned Node and unchanged pinned F12 evaluator/SQL.
+Role/database/read-only/fingerprint continuity and deployed-state checks now fail closed;
+source checkpoint remains pending even when local source-file hashes match: no
+local manifest can establish hosted download provenance or produce full A5 PASS.
+A2 stages 1–33 before
+fresh gated 34. A3 uses strict catalog-v1 input/comparison and exact reviewed normalization,
+not nested F12 snapshots. H5 requires real isolated PG17 restore proof; PG18 is supplemental.
+Post-deploy rollback retains DEV ref and explicit legacy mode with compatible redeploys.
+Execution/dependency details: `backend/supabase/deploy/H9-LOCAL-REMEDIATION.md` and
+`backend/supabase/checks/h9_pg17_restore.md`. D1 prefers a new Free org only after eligibility
+and $0 capacity verification; D2 password already held; D5 scratch retained. No hosted
+authorization, password retrieval, project creation, migrations, deploy/build/SMS/device
+operations, commit or push. The narrow F12 rehearsal hosted-evidence closure and
+original E2 deviation stay unchanged. The separate N0 inspection record stopped
+after CLI startup EPERM; eligibility/capacity/cost remain UNVERIFIED. This local
+remediation conveys no hosted authorization, including N0 account reads.
+Historical classifier remains separate. Final local evidence is recorded in
+`docs/plans/h9-local-remediation-report-2026-10-18.md`.
+### A running log of real decisions made during the build, dated, with a why.
+### Read alongside CLAUDE.md, PROJECT_CONTEXT.md, TECH_STACK.md, and
+### DEVELOPMENT_RULES.md.
+
+---
 
 ## 2026-10-19 — H-9 N0 final focused acceptance and single inventory
 
@@ -3948,6 +3664,7 @@ project mutation, migration, deployment, installation, commit, push or device ac
 New runtime metadata records the actual base commit and uncommitted reviewed hashes;
 historical SOURCE_REVISION and stale installer audit hash were retained as history.
 Details: docs/plans/h9-n0-final-acceptance-2026-10-19.md.
+
 ## 2026-10-19 — PG17 local environment start; image pull withheld
 
 Founder approved Docker Desktop startup and one verified digest-pinned official
@@ -3963,6 +3680,7 @@ Founder confirms DEV and rehearsal consume both Free slots; preserve both, no pa
 upgrade or deletion. Next obtain trusted extension metadata under separate read-only
 authorization if no retained inventory exists; existing image-pull approval persists.
 Details: docs/plans/h9-pg17-local-setup-2026-10-19.md.
+
 ## 2026-10-19 — DEV extension read and conditional PG17 image pull completed
 
 Founder approved one DEV-only catalog inventory and clarified the fixed project SQL
@@ -5094,7 +4812,6 @@ the founder has authorised three.
 
 *Batch 4 is not begun.*
 
-
 ## 2026-11-01 — Batch 3: explicit existing-medicine restocking
 
 Manual Entry previously allocated a fresh medicine ID for every receipt. Identical
@@ -5379,6 +5096,284 @@ claimed as defects: an expiry notification for `FEFO-C` timestamped before that
 batch existed, and a Tk -82.00 expected drawer for 2026-11-01, which may simply
 be yesterday's COD purchases against an opening of 0.
 
+## 2026-11-09–10 — isolated Android remediation, scoped approvals retained
+
+The Founder approved the Android Metro Development Build baseline and routine
+local fixes. Work is isolated in `remediation/android-metro-20261109` at `D:/md`;
+Main, Production and Preview applications and their data are preserved.
+
+The domain cash formula is unchanged. Business writers DID change under separate
+Founder approvals; the earlier blanket claim that they were unchanged was wrong.
+The approved groups implemented during 9–10 November 2026 are:
+
+- **T04/T05:** synthetic-only sale/movement identity, sign, quantity and shop
+  oracles, deterministic refund/return/allocation/conflict/group fixtures and
+  negative controls. Existing evidence and sealed artifacts remain preserved.
+- **T23:** all seven cash terms including refunds and supplier payments; additive
+  read-only `db/cash.ts` refund projection from the existing formula. No formula,
+  SQL, money writer or ledger calculation was changed in this group.
+- **T20:** receipt-less new-batch route for Free Owners and Staff authorized by
+  `inventory_edit` (server key `inventory_write`), distinct from the premium
+  Owner supplier-receipt route. Separate approvals added a transaction-local
+  medicine/shop/nondeleted guard in `db/inventory.ts::addBatchToMedicine`, then
+  converted its async Drizzle callback to synchronous `.get()`/`.run()` calls so
+  invalid quantity or movement failure cannot commit partial batch/outbox rows.
+- **Seventeen additional transaction boundaries:** separately approved synchronous
+  callbacks in `db/auth.ts`, `commercial.ts`, `inventory.ts`, `settings.ts`,
+  `staff.ts` and `suppliers.ts`. Together with the T20 callback this changes
+  eighteen writer transaction boundaries. The callables are `createShopAndOwner`,
+  `setOwnerPin`, `recordSuccessfulLogin`, `getEffectiveEntitlementForShop`,
+  `cacheShopSummaries`, `createMedicineWithBatch`, `createMedicineOnly`,
+  `addBatchToMedicine`, `updateShopProfile`, `changeOwnPin`, `createStaff`,
+  `resetStaffPin`, `deactivateStaff`, `removeStaff`, `writeAuditLog`,
+  `createSupplier`, `updateSupplier` and `archiveSupplier`. Checks, hashing and domain formulas
+  remain as before; transactional rollback behavior deliberately changes.
+- **T16:** read-only shop-scoped pending/failed outbox counts and exposure UI;
+  no sync writes, recovery journal or schema change.
+- **Decimal editing:** separately approved `components/forms/FormField.tsx`
+  retains editable numeric strings such as `1.` and `1.00` while emitting numeric
+  RHF values. This changed input behavior, not integer-paisa conversion or writers.
+  Claude F-08 subsequently found excess precision still needs explicit validation.
+- **T03 dependency groups:** Next and eslint-config-next 15.5.29; Vitest 5.1.0
+  (major test-tool upgrade), Node type compatibility, Zod 4.6.6 with Zod 3
+  unchanged; scoped PostCSS/sharp/shell-quote and compatible xmldom, js-yaml,
+  brace-expansion, node-forge, source-map-js, compression, Vite,
+  postcss-selector-parser and test-only Undici pins/overrides. XLSX moved from
+  mobile runtime dependencies to devDependencies for the independent export
+  test. Expo 57/RN 0.86.2 and disabled dependency build scripts remain unchanged.
+- **Android system bars:** `plugins/withAndroidLightSystemBars.js`, Expo plugin
+  wiring and shell/modal presentation corrections alter native theme defaults
+  and status-area presentation. No navigation or permission changes in this group.
+- **10 November native approval:** upstream react-native-screens PR #4413
+  backported to 4.26.2 as four C++ files in the pinned patch, workspace and
+  lockfile. This changes native listener lifetime synchronization. A separately
+  approved exact-hash Dev APK update preserved Dev data/session; finite cold-start
+  checks do not establish universal crash freedom or release performance.
+
+Approval provenance: Founder approvals are retained in the private execution
+record and conversation for 9–10 November. Exact individual timestamps for the
+above early groups are not retained; this entry does not invent day-specific
+approval times. The native backport/build/install receipts are dated 10 November.
+The Founder approved this disclosure correction on 10 November (Claude F-02).
+
+**Claude review, 10 November: REVISE.** Staff receipt-less restocking stays enabled,
+but T20 is PARTIAL: local SQLite and Free Owner device/server evidence do not
+prove Staff server or hardware acceptance. F-01 server tests, F-05/F-06/F-11 fixture corrections and F-08 money validation
+received separate scoped Founder approvals on 10 November; one additional pgtest
+include and the actual-writer F-06 amendment were approved separately that day.
+The amendment corrects the review premise: recordChange rereads complete rows
+and serializes snake_case. Refund fixtures now snapshot those rows at refund
+time, with real SQLite writer tests and independent cash/line invariants.
+Money FormFields keep raw editing strings while invalid excess precision becomes
+an explicitly rejected form value; shared taka schemas reject sub-paisa input.
+fromTaka, accounting formulas and production writers are unchanged in this round.
+The Founder separately approved the four custom cash inputs (OpeningCashModal,
+WithdrawSheet, ManagerDashboard and cash-summary) to validate raw precision before
+Number conversion, plus real SQLite regression tests. Current FormField handling
+also consumes delayed native numeric echoes without replacing the latest raw draft;
+Android exposed this defect and focused tests reproduced it before the fix.
+The Founder approved F-03 Staff/Manager status contrast, F-04 non-destructive Dev
+scanner inspection and F-13 consistent seven-term cash presentation with the
+supplier-payments row always visible, including zero, as a deliberate T23
+presentation decision. This supersedes the prototype's conditional supplier row;
+the domain formula and financial ledgers remain unchanged.
+
+No blanket authority covers hosted migrations, sync/auth/money/stock/recovery
+changes, destructive device operations, real SMS/payments, deployment or paid
+resources. No iOS or Batch 6 integration is implemented. No-loss remains FAIL;
+full physical, hosted, recovery and Admin gates remain open. RC/pilot/Production
+remain NO GO. Changes are uncommitted pending independent review and approval.
+See [implementation record](docs/plans/android-remediation-2026-11-09.md) and
+[Claude remediation scopes](docs/plans/claude-review-remediation-2026-11-10.md).
+
+## 2026-11-11 — approved review follow-ups and role-switch mirror repair
+
+Founder separately approved Manager opening-cash blank refusal/disabled Save with
+existing EN/BN feedback; explicit zero remains valid. Money tests now instrument
+actual unchanged writers, settle submit before snapshots and put writer/ledger
+assertions before presentation assertions. Six scratch precision controls fail at
+real writer-call assertions. Scanner caller mocks include the native status-bar
+export; existing OCR/retake assertions remain intact. Fixture-only stable-cost and
+single-device assumptions are explicit. No formula or money writer changes here.
+
+Physical Manager and cashier Staff status contrast passed after private logins.
+After returning Owner, the DEV mirror contained zero sales/items while the DEV
+server retained eleven/fifteen; stored drawer close2150 differed from live450paisa.
+No device business transaction, clearing or recovery command caused this review
+round's history loss. Existing access purge removed colleague rows under Staff;
+the shop-wide watermark then skipped those older rows on return to Owner.
+
+Founder first approved a synthetic test-only reproduction (one restoration failure,
+three isolation/pending controls), then separately approved local source repair in
+sync/cursorStore.ts and pull.ts plus scoped tests/mocks. New device-local materialized
+access metadata binds the watermark to server actor/scope/readable tables. Unknown
+or different context restarts through existing atomic full hydration before any
+incremental page apply; unchanged context stays incremental. Metadata persists
+before access purge. Existing DB apply writers, pending protection, permissions,
+server SQL/schema, accounting and hosted data remain unchanged. Role/scope changes
+can cost a full fetch. Existing remote insert dirty-flag defaults are pinned in
+synthetic tests rather than silently changed by this sync repair.
+
+Metro was confirmed stopped before source edits. Local synthetic validation is
+authorized; loading this repair onto the connected Dev and performing hydration
+requires separate bounded approval after verification. No hosted writes or device
+restoration have run. No-loss FAIL; Production/RC/pilot NO GO; Java dialog crash,
+complete hardware/hosted/recovery/Admin gates remain open. No commit/push/merge.
+
+## 2026-11-11 — separately approved credit-link apply-writer extension
+
+Claude's second review identified a remaining financial relationship defect:
+Staff history purge clears credits.sale_id through ON DELETE SET NULL without
+changing its timestamp. Equal-timestamp LWW then refuses to restore that link.
+Both incremental restart and explicit full hydration reproduce it in real SQLite.
+Founder separately approved extending db/sync-helpers.ts and sync/pull.ts.
+The DB apply writer DOES change: access-context hydration may restore only the
+null credit sale link when timestamps/other business fields agree, its same-shop
+sale exists, and pending/failed dependency graphs do not protect the credit.
+Amount, balance and other columns are not replaced; normal LWW remains unchanged.
+Unknown old access metadata also triggers a one-time full fetch on every existing
+installation after update. This can increase network/time costs for large shops.
+
+Founder also approved temporary synthetic H-A/H-B server/SQLite tests only. Any
+confirmed server or fresh-hydration defect needs its own exact repair approval.
+No hosted changes or device restoration were authorized; Metro remains off.
+The earlier statement that DB apply writers were unchanged describes only the
+previous two-source-file repair, before this separately approved extension.
+
+## 2026-11-11 — separately approved HELD server credit-link candidate
+
+Real active-chain PGlite tests confirmed both review hypotheses: a grouped
+collection accepted a null sale_id and erased an existing credit link; a Staff
+pull returned colleague-credit FKs without readable parent sales, making fresh
+SQLite hydration fail atomically. These are confirmed server-contract defects.
+Founder separately approved LOCAL HELD SQL and synthetic tests only. The candidate
+preserves existing server credit identity when a client sends null, refuses a
+different nonnull identity, and masks only unreadable colleague-sale IDs in Staff
+pull JSON. Stored credit amounts/balances, permissions, row selection, pagination
+and money formulas remain unchanged. Client collection writers are unchanged.
+Only the new contract pgtest explicitly applies the held SQL after the active
+chain. The SQLite role fixture mirrors this proven candidate projection. Original
+active-chain failing evidence is preserved. Public RPCs remain service_role-only. Claude F1 found the renamed internal
+functions also need denial to service_role under the newer E4 no-bypass rule;
+that local HELD correction revokes all API/service execution on internals while
+SECURITY DEFINER wrappers still work. No privilege widening is authorized.
+
+No active migration, classification manifest/seal, hosted function/database or
+schema is changed. Activation and real DEV acceptance need separate approval.
+A credit protected by pending work can retain a null local sale link after ACK
+until the next access change; this known R1 limitation can refuse a later refund,
+without miscounting money. No silent repair of that wider lifecycle is implemented.
+No automatic historical link reconstruction, data backfill or device hydration.
+Metro remains off. Local candidate PASS cannot establish hosted parity or GO.
+
+## 2026-11-11 — separately approved F3/F4 read-graph closure
+
+Founder approved local F3 draft projection/FK reconstruction and HELD F4 parent
+readability, then separately approved amendment C for reconciliation/customer
+closure. Five initial actual SQL/SQLite failures and two C failures are retained.
+The HELD pull masks only a hidden sale's completed_sale_id in draft JSON, using
+sale ownership/history visibility rather than draft actor. Completed drafts cannot
+be edited by the client; server writes already require own actor/origin device.
+No new draft write normalization is added on the server.
+
+The local DB apply writer DOES change again: unknown/changed-access full hydration
+may restore only an otherwise-identical equal-timestamp null completedSaleId.
+Dynamic complete local-column equality includes checkout/prescription data, with
+strict remote-key presence and boolean/timestamp normalization. Same-shop parent,
+unique-link and pending/failed dependency guards fail closed. A shared guarded
+helper retains every existing R1 assertion. Default/same-context LWW, other fields,
+queue writes, accounting and stock logic remain unchanged. Pending-ACK limitations
+still apply; this is not a general recovery mechanism.
+
+The HELD readable predicate now requires allocation access plus already-readable
+credits/payments/customers, and reconciliation access plus already-readable
+customers. Narrow credit_view/sale_return-only roles lose inconsistent child
+history without gaining financial parent access. Default sales+sale_return keeps
+customers/reconciliation but cannot receive allocations without payments. Refund
+paths lacking readable parents remain refused; no narrow-role acceptance claimed.
+This deliberately makes sync pull narrower than existing RLS for these children;
+RLS policies/grants are unchanged. Tests pin the exception, prewarmed callers,
+private service-role denial, pagination, revoke/pending behavior and exact ledgers.
+Staff inventory_edit receipt-less restock remains enabled. No active migration,
+classification/seal, schema, hosted change, device hydration, Metro or deployment.
+All release and no-loss gates remain open. No commit/push/merge.
+
+## 2026-11-11 — Founder three-priority execution scope
+
+Work order is Android missing-data restoration, independently recoverable encrypted
+backup protection, then iOS compatibility in the SAME apps/mobile React Native/Expo
+app. Existing screens, services, domain logic and design are reused. iOS source and
+necessary native implementation are now authorized; no separate app, iOS physical
+acceptance, TestFlight/AppStore or release testing. Native build requires actual
+macOS/Xcode; this Windows host has none. Earlier iOS-on-hold wording is historical.
+
+Preserve317files7459testsPASS and Claude scopedACCEPT. No Main/Production/Preview
+operations or commit/push/merge/deploy. DEV is31migrations while repo is37; do not
+automatically apply unrelated migrations. Exact local prerequisite and iOS native
+security scopes requested; live activation/device rehydration need separate scope.
+Offline records cannot survive complete phone loss without an independent copy;
+no-loss remains FAIL. Independent custody/factor and exact recovery implementation
+approval precede key/writer/schema/storage changes. Seven remaining readiness groups
+stay pending; Batch6medicine data and direct bKash integration remain deferred.
+
+## 2026-11-11 - approved three-priority implementation boundaries
+
+Founder approved DEV31 local prerequisite tests, iOS native/security group,
+local encrypted recovery core, HELD wrapper-order guard, and affected fixture
+migration setup. Existing DEV private Storage plus an owner recovery code is the
+selected independent custody. No hosted/device activation is authorized.
+The shared recordChange business-write boundary DOES change: it now appends an
+immutable shop/outbox-identity journal within the existing transaction, failing
+closed and rolling back the whole writer when the journal cannot persist. New
+additive SQLite0034 backfills the prior queue without changing it. This is a local
+implementation awaiting final independent review and explicit device activation;
+existing financial calculations, stock triggers, auth policies and server sync
+contracts are unchanged by the recovery core.
+
+Business-only archives use authenticated AES256GCM, random256bit recovery factor,
+exact tenant/owner/device/watermark metadata and original IDs. No automatic key
+persistence, setup UI, Staff continuous backup or live restoration is wired.
+Only independently downloaded, authenticated copies advance a protection receipt;
+new offline writes remain exposed. Archives restore to a fresh isolated database,
+using existing movement identities/triggers and comparing exact rows before commit;
+no live database swap or enrollment-authority bypass is provided. Credentials and
+device secrets are not restored. Authentic recovery and hosted Storage durability
+remain unverified. No-loss remains FAIL; a phone-only journal is not an independent
+surviving copy.
+
+The HELD role-credit candidate now refuses partial/unknown/later wrapper ordering
+instead of overwriting the E4 protection during reapplication. It remains HELD;
+active migration ordering/promotion and DEV activation require separate approval.
+iOS adds Apple implementations of the existing three native modules, device-only
+Keychain, fixed upstream bcrypt, SQLCipher and CoreBluetooth in the SAME app.
+Android native code is unchanged. Xcode/native runtime verification is blocked on
+this Windows host, and iOS physical testing is explicitly deferred. Baseline
+317files7459tests/Claude scopedACCEPT is retained as historical evidence; current
+changed source requires new full regression and independent review. Claude review capacity was restored after the scheduled reset. Independent review
+accepted local A/A2 and fixture scope C2. Recovery C and Apple source revisions
+remain under final re-review; no overall acceptance is inferred.
+
+## 2026-11-11 - independently reviewed Apple and archive follow-ups
+
+Founder approved B2/B3: installation-scoped Apple Keychain services and excluded
+Documents/SQLite, installed MMKV Documents/mmkv, and installation metadata; Expo
+startup subscriber initializes before JS. Missing/corrupt marker with existing
+artifacts fails closed. A fresh reinstall uses a new marker without deleting old
+Keychain items. Authenticated key recovery preserves raw corrupt bytes atomically;
+corrupt pending-state inspection returns false while actual Keychain access errors
+still throw. Missing-key recovery is one add; marker publication uses a synced temp
+and no-clobber rename. Apple BLE retains the connection for a bounded500ms drain.
+Native runtime/build/XCTest remain unverified without Xcode; physical iOS deferred.
+Vendor LF rules are local to the new vendor folder; sealed root attributes unchanged.
+
+Founder approved C3 after independent review reproduced nested serialized conflict
+PIN credentials in business archives. Capture now parses/redacts that exact nested
+history; domain validation independently refuses credentials or malformed payloads.
+The actual keep-remote writer is unchanged. Regression proves original conflict,
+immutable journal, live credentials and financial ledgers remain unchanged while
+isolated decrypted/restored archives contain only reauthentication placeholders.
+Initial11FAIL44PASS and independent disabled-guard failures are retained. No live
+restoration, held SQL activation or automatic backup integration has occurred.
 
 ## 2026-11-11 — Approved local A3/C4/C5 integration; live gates remain held
 
@@ -5413,7 +5408,6 @@ native compilation, which remains BLOCKED without macOS/Xcode. Physical iOS test
 remain deferred. Production NO GO; no commit/push/merge/deploy is authorized.
 
 C5 independent review corrections: custody now requires nonempty actual PRAGMA cipher_version in addition to the initialized encryption outcome; genuine plain SQLite is refused. After independent-copy receipt/job completion, the coordinator rereads current journal exposure and returns pending while newer writes remain uncovered. The inactive lifecycle checks only setup status and does not load the factor; prepublish custody is compared again. Each confirmed safeguard has its own disabled-fix negative (1 intended FAIL/18 PASS) alongside the valid full-file control. Actual native at-rest behavior still requires separately authorized platform validation.
-
 
 ## 2026-11-11 — Approved A4 setup progress; Q/H/D remain conditional
 
@@ -6328,6 +6322,7 @@ Founder items 5, 6, 7 and the "hidden behind the nav bar" report.
 - **Report dates.** The custom range on Reports was two typed "YYYY-MM-DD"
   boxes. It now uses the existing calendar `DateField`: the start cannot pass
   the end, and neither can be in the future.
+
 ## 2026-11-27 — Suppliers like the prototype; a medicine can be added without a supplier (opening stock)
 
 Founder item 8 ("prototype web follow করো … একদম ঐভাবে করো"; "মেডিসিন এড করার
@@ -6622,53 +6617,6 @@ cost record.
     and must not reach a PROD build before migration 45 does, or a staff
     member's add would sit in the failed-sync list.
 
-## 2026-11-30 — Migration 46: staff opening stock hardened, and never below the current price
-
-The review of 2026-11-28 found what migration 45's graph could still carry.
-Founder: "১. করো" (fix them all) and "২. খ": Staff may add stock to an
-EXISTING medicine, but its sale price must not be below that medicine's current
-price.
-
-- **Refused now** (`20261130000000_staff_opening_stock_hardening.sql`; the
-  whole operation writes nothing):
-  - an audit or movement id that already exists — `on conflict do nothing`
-    would have skipped it, leaving stock with no audit row;
-  - a `created_at`/`updated_at` more than an hour ahead of the server. Under
-    last-write-wins it would beat every later Owner edit of that medicine or
-    batch until that time passed. An hour still allows a fast phone clock;
-  - quantity over 1,000,000, a price over ৳10,00,000, a threshold over
-    1,000,000 — the app's own limits (`domain/stockLimits.ts`);
-  - a row arriving already soft-deleted (`deleted_at` / `deleted_by`).
-- **Decision খ — the price floor.** Price lives on the batch, so "current
-  price" is defined as:
-  - the highest sale price among the medicine's live batches that still hold
-    stock (never undercut stock on the shelf);
-  - when every batch is sold out, the newest live batch's price;
-  - no batch at all: no floor. A new medicine has no floor.
-  - The Owner is never limited.
-- **W4-05**, which 45 missed: the two renamed `_pre_staff_opening` functions
-  lose service_role EXECUTE; they are reachable only through their wrappers.
-- Only the staff branch of `sync_apply_operation` changes; the header gate is
-  untouched. No schema change. Rollback class B: redeploy 45's
-  `sync_apply_operation` and grant service_role EXECUTE on both renamed
-  functions again.
-- **Known, not changed here:** the staff purchase path
-  (`inventory_add_purchase`, live in PROD) has the same gap for future
-  timestamps. It is tracked separately and needs its own approval.
-- **Tests** (`staff-opening-stock.pgtest.ts`, 19 + 18):
-  - the floor at, below and above; sold-out and deleted batches ignored while
-    stock remains; the newest price when sold out; the Owner unlimited;
-  - a clock half an hour fast accepted, `created_at` and `updated_at` two
-    hours ahead refused;
-  - each limit exceeded refused, the limits themselves accepted;
-  - a soft-deleted batch or audit row, a reused audit id, a reused movement id;
-  - the wrappers reachable by service_role, the renamed functions by nobody.
-  - Mutation run: 20 of 20 caught (every check above, the floor's three
-    rules, the one-hour window both ways, an off-by-one cap, and the Owner
-    exemption).
-- **Rollout.** DEV first (founder approval for DEV). PROD needs migrations 44,
-  45 and 46, each with the founder's separate approval (rule 16).
-
 ## 2026-11-27 — Staff may save Add Medicine without a supplier (client half of B2)
 
 Decision B2, with the server half in migration 45 (PR #27, applied on DEV
@@ -6725,6 +6673,122 @@ only).
 - **Tests.** Real SQLite and the form: 49 together, including the floor
   three ways, the Owner exemption, a backend without 45/46, and the mapped
   message. Mutation run: 11 of 11 caught.
+
+## 2026-11-30 — Migration 46: staff opening stock hardened, and never below the current price
+
+The review of 2026-11-28 found what migration 45's graph could still carry.
+Founder: "১. করো" (fix them all) and "২. খ": Staff may add stock to an
+EXISTING medicine, but its sale price must not be below that medicine's current
+price.
+
+- **Refused now** (`20261130000000_staff_opening_stock_hardening.sql`; the
+  whole operation writes nothing):
+  - an audit or movement id that already exists — `on conflict do nothing`
+    would have skipped it, leaving stock with no audit row;
+  - a `created_at`/`updated_at` more than an hour ahead of the server. Under
+    last-write-wins it would beat every later Owner edit of that medicine or
+    batch until that time passed. An hour still allows a fast phone clock;
+  - quantity over 1,000,000, a price over ৳10,00,000, a threshold over
+    1,000,000 — the app's own limits (`domain/stockLimits.ts`);
+  - a row arriving already soft-deleted (`deleted_at` / `deleted_by`).
+- **Decision খ — the price floor.** Price lives on the batch, so "current
+  price" is defined as:
+  - the highest sale price among the medicine's live batches that still hold
+    stock (never undercut stock on the shelf);
+  - when every batch is sold out, the newest live batch's price;
+  - no batch at all: no floor. A new medicine has no floor.
+  - The Owner is never limited.
+- **W4-05**, which 45 missed: the two renamed `_pre_staff_opening` functions
+  lose service_role EXECUTE; they are reachable only through their wrappers.
+- Only the staff branch of `sync_apply_operation` changes; the header gate is
+  untouched. No schema change. Rollback class B: redeploy 45's
+  `sync_apply_operation` and grant service_role EXECUTE on both renamed
+  functions again.
+- **Known, not changed here:** the staff purchase path
+  (`inventory_add_purchase`, live in PROD) has the same gap for future
+  timestamps. It is tracked separately and needs its own approval.
+- **Tests** (`staff-opening-stock.pgtest.ts`, 19 + 18):
+  - the floor at, below and above; sold-out and deleted batches ignored while
+    stock remains; the newest price when sold out; the Owner unlimited;
+  - a clock half an hour fast accepted, `created_at` and `updated_at` two
+    hours ahead refused;
+  - each limit exceeded refused, the limits themselves accepted;
+  - a soft-deleted batch or audit row, a reused audit id, a reused movement id;
+  - the wrappers reachable by service_role, the renamed functions by nobody.
+  - Mutation run: 20 of 20 caught (every check above, the floor's three
+    rules, the one-hour window both ways, an off-by-one cap, and the Owner
+    exemption).
+- **Rollout.** DEV first (founder approval for DEV). PROD needs migrations 44,
+  45 and 46, each with the founder's separate approval (rule 16).
+
+## 2026-11-30 — Work only in the project folder; old copies brought in and removed
+
+The founder (2026-11-30): "তুমি আগ বাড়িয়ে অন্য ফোল্ডারে কাজ করবে না প্রজেক্ট
+রুটেই কাজ করবা" — work only in the project folder, never in a new clone,
+worktree or copy, and bring everything from the other folders into the project.
+
+- Every commit and uncommitted change found in the old worktrees and the second
+  clone was saved on local `salvage/*` and `wip/*` branches. They are not pushed,
+  because the repository is public.
+- With the founder's "হ্যাঁ, পুরোনো ফোল্ডারগুলো মুছে দাও" (2026-11-30), eight
+  old folders were deleted after checking each had no unsaved change, stash,
+  unique commit or unique APK.
+- The founder asked for the two report folders to be checked (2026-11-30).
+  Their reports, reviews, plans, receipts and screenshots (1,768 files) were
+  copied into the git-ignored `audit-artifacts/`, each file hash-checked.
+  Browser profiles, old fixture databases and rebuildable JS bundles were not
+  copied. One of those folders contains links into the project and into the DEV
+  backup folder, so it must not be deleted with a tool that follows links.
+- A few build-copy and package-cache folders on the D: drive remain. They are
+  reproducible from git, and the founder deletes them by hand.
+
+## 2026-12-01 — Device run on DEV: what passed, and two new defects
+
+The founder (2026-12-01) connected the phone and asked for every outstanding
+device test, run through Metro. The dev-client build approved on 2026-11-27 was
+made from `main` (EAS `1d83d1b2`, all four CPU types) and installed on the phone
+and the emulator. The JavaScript was PRs #21–#28 merged in order on a local,
+unpushed test branch.
+
+Passed on the phone and emulator, each checked against DEV:
+- the gate cover (G1);
+- notification times (G2);
+- the quantity box (G3);
+- no needless re-confirm (G4);
+- the beep and the return to Sale;
+- the supplier duplicate across 01… and +8801…;
+- Owner and Staff opening stock (migrations 45 and 46);
+- the খ refusal on the manual path;
+- the CSV import (error list, warnings, wrong column, file too large, 1,000-row
+  preview);
+- staff sales after migration 46.
+
+The full list is in `docs/testing/pending-device-tests.md`.
+
+New defects:
+1. **High, pre-existing, also on PROD.** A held sale that is resumed and
+   completed is always refused by the server (MU003). The server applies the
+   draft row before the sale it points to. The sale stays only on the phone.
+2. **Medium.** The খ price floor is missing on "Add stock to existing medicine":
+   staff saved a batch at ৳1 under a ৳2 medicine and it synced.
+
+Until defect 1 is fixed, a real shop should not use Hold → resume.
+
+## 2026-12-01 — Founder decisions: fix the held-sale sync; the price floor everywhere
+
+The founder answered "১ আর ২ দুটোই করো, পরিকল্পনা দাও":
+- fix defect 1;
+- put the খ price floor on the add-batch path too.
+
+The plan is in `docs/plans/held-sale-sync-and-price-floor-2026-12-01.md`:
+- migration 47 reorders the server's apply ranks, and the phone re-sends the
+  stuck completions once;
+- migration 48 extends the floor to every Staff batch path, with batch edits
+  as an option the founder confirms.
+
+The plan is waiting for the founder's approval (CLAUDE.md rule 10). Both
+migrations go to DEV first; PROD needs a separate approval for each.
+
 ## 2026-12-01 — Migration 47: a resumed held sale reaches the server
 
 The founder approved plan 1 ("১ অনুমোদন", 2026-12-01). See
@@ -6856,6 +6920,16 @@ The founder asked for the problem found while testing migration 48 to be fixed
 - **Rollout.** DEV first, then PROD with migrations 44–48 (founder approved
   both).
 
+## 2026-12-01 — This file is updated, with dates, after every task
+
+The founder (2026-12-01): "প্রত্যেক Date mention করে Decisions.md file আপডেট
+করো। এটা আপডেটেড রাখতে হবে প্রত্যেক কাজের পরে।"
+
+Standing rule: every finished task adds a dated entry here (`## YYYY-MM-DD —
+title`). It says what was decided or done, the founder's words when they
+decided it, and where the evidence is. Work still waiting for a decision says
+so.
+
 ## 2026-12-02 — PRs #21–#31 merged; PROD migrations 44–49 applied
 
 The founder: "মার্জ করে ফেলো এবং পুশ করে দাও সব পুল রিকোয়েস্ট। প্রোডাকশন
@@ -6888,84 +6962,6 @@ The founder: "মার্জ করে ফেলো এবং পুশ কর�
   (and asserts it appears exactly once); fixed in #32. Lesson: a migration that
   patches a function must be checked against every test that pins its body;
   stacked PRs got no CI of their own.
-
-## 2026-11-30 — Work only in the project folder; old copies brought in and removed
-
-The founder (2026-11-30): "তুমি আগ বাড়িয়ে অন্য ফোল্ডারে কাজ করবে না প্রজেক্ট
-রুটেই কাজ করবা" — work only in the project folder, never in a new clone,
-worktree or copy, and bring everything from the other folders into the project.
-
-- Every commit and uncommitted change found in the old worktrees and the second
-  clone was saved on local `salvage/*` and `wip/*` branches. They are not pushed,
-  because the repository is public.
-- With the founder's "হ্যাঁ, পুরোনো ফোল্ডারগুলো মুছে দাও" (2026-11-30), eight
-  old folders were deleted after checking each had no unsaved change, stash,
-  unique commit or unique APK.
-- The founder asked for the two report folders to be checked (2026-11-30).
-  Their reports, reviews, plans, receipts and screenshots (1,768 files) were
-  copied into the git-ignored `audit-artifacts/`, each file hash-checked.
-  Browser profiles, old fixture databases and rebuildable JS bundles were not
-  copied. One of those folders contains links into the project and into the DEV
-  backup folder, so it must not be deleted with a tool that follows links.
-- A few build-copy and package-cache folders on the D: drive remain. They are
-  reproducible from git, and the founder deletes them by hand.
-
-## 2026-12-01 — Device run on DEV: what passed, and two new defects
-
-The founder (2026-12-01) connected the phone and asked for every outstanding
-device test, run through Metro. The dev-client build approved on 2026-11-27 was
-made from `main` (EAS `1d83d1b2`, all four CPU types) and installed on the phone
-and the emulator. The JavaScript was PRs #21–#28 merged in order on a local,
-unpushed test branch.
-
-Passed on the phone and emulator, each checked against DEV:
-- the gate cover (G1);
-- notification times (G2);
-- the quantity box (G3);
-- no needless re-confirm (G4);
-- the beep and the return to Sale;
-- the supplier duplicate across 01… and +8801…;
-- Owner and Staff opening stock (migrations 45 and 46);
-- the খ refusal on the manual path;
-- the CSV import (error list, warnings, wrong column, file too large, 1,000-row
-  preview);
-- staff sales after migration 46.
-
-The full list is in `docs/testing/pending-device-tests.md`.
-
-New defects:
-1. **High, pre-existing, also on PROD.** A held sale that is resumed and
-   completed is always refused by the server (MU003). The server applies the
-   draft row before the sale it points to. The sale stays only on the phone.
-2. **Medium.** The খ price floor is missing on "Add stock to existing medicine":
-   staff saved a batch at ৳1 under a ৳2 medicine and it synced.
-
-Until defect 1 is fixed, a real shop should not use Hold → resume.
-
-## 2026-12-01 — Founder decisions: fix the held-sale sync; the price floor everywhere
-
-The founder answered "১ আর ২ দুটোই করো, পরিকল্পনা দাও":
-- fix defect 1;
-- put the খ price floor on the add-batch path too.
-
-The plan is in `docs/plans/held-sale-sync-and-price-floor-2026-12-01.md`:
-- migration 47 reorders the server's apply ranks, and the phone re-sends the
-  stuck completions once;
-- migration 48 extends the floor to every Staff batch path, with batch edits
-  as an option the founder confirms.
-
-The plan is waiting for the founder's approval (CLAUDE.md rule 10). Both
-migrations go to DEV first; PROD needs a separate approval for each.
-
-## 2026-12-01 — This file is updated, with dates, after every task
-
-The founder (2026-12-01): "প্রত্যেক Date mention করে Decisions.md file আপডেট
-করো। এটা আপডেটেড রাখতে হবে প্রত্যেক কাজের পরে।"
-
-Standing rule: every finished task adds a dated entry here (`## YYYY-MM-DD —
-title`). It says what was decided or done, the founder's words when they
-decided it, and where the evidence is. Work still waiting for a decision says
-so.
 
 ## 2026-12-07 — The live scanner reads only what is inside its frame
 
