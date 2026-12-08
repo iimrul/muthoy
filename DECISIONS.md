@@ -7229,3 +7229,41 @@ Nothing was changed.
   GitHub's failure emails arrive.
 - **Waiting for the founder:** whether to fix the README and the restore
   test. A plan comes first (CLAUDE.md rule 10).
+
+## 2026-12-08 — Backup fix: plan proposed, waiting for approval
+
+The founder asked for the plan: "হ্যাঁ, পরিকল্পনা দাও". Nothing has been
+changed yet (CLAUDE.md rule 10).
+
+- **ক (P0, recommended): backup repo only, on a branch and a PR.**
+  - Both workflows pinned to Supabase CLI 3.5.0, the latest stable release
+    (2026-12-01); the restore test of 2026-12-02 passed with it. `latest` is
+    dropped: v4 pre-releases have started.
+  - 3.5.0's data dump leaves out the same schemas as 2.117.0: auth, storage
+    and cron are in, vault is out.
+  - Dump, decrypt and restore move into scripts (`dump.sh`, `decrypt.sh`,
+    `restore.sh`) that both the README and the tests run. `restore.sh` stops at
+    the first error and compares every table's row count, storage and cron
+    included, with the counts in the dump file. README lines 46 and 53 and the
+    test's time comment are fixed.
+- **Tests, DEV first.**
+  - The restore test with DEV as its source. This needs a `DEV_DB_URL`
+    secret, which the founder enters. Nothing from DEV is stored.
+  - Then once with PROD, read-only, on a separate approval.
+  - After the merge, the first 3.5.0 backup is downloaded, checked, decrypted
+    with the real key and restored into a throwaway database on the founder's
+    computer. Only counts are shown and everything is deleted afterwards. This
+    also needs a separate approval.
+- **খ (small):** the schedule moves off the top of the hour, backups run twice
+  a day, and a watchdog fails (so GitHub emails) when the newest backup is
+  more than 24 h old. A backup run takes 2.6 min on average, so this is about
+  160 min a month.
+- **গ (later, part of H-11 C5):** per-table digests in the restore test.
+- **ঘ (small):** `release-readiness-checklist.md` updated: the backup exists,
+  C5 is still owed.
+- **Outside this plan:** a written plan for losing the whole PROD project, and
+  the hosted rehearsal, which needs a third Supabase project while the Free
+  plan has two slots.
+- At 02:32 UTC on 2026-12-08 the day's scheduled backup, due at 21:00 UTC the
+  day before, had not started.
+- **Waiting for the founder:** which of ক–ঘ to do, and the `DEV_DB_URL` secret.
