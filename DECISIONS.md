@@ -7328,3 +7328,82 @@ The founder asked (2026-12-07): "সকল কিছু কি ঠিকমত�
   entry of its own. It had happened by 2026-11-25, when the first PROD shop
   was registered. When it was done, and what was checked, is not recorded
   here.
+
+## 2026-12-15 — Admin panel redesign: built and reviewed on a branch; three decisions wait for the founder
+
+The founder asked (2026-12-08): "এডমিন প্যনেল এখনো সুন্দর হয় নি। সব কিছু
+ফাংশনাল ও না। আর অনেক হিজিবিজি। … নতুন কোন এডমিনকে এক্সেস দেওয়ার কোন
+অপশন নেই। … তুমি আমাকে সুন্দর ফাংশনাল এবং ওয়েল সিকিওরিটির একটি এডমিন
+প্যানেল করে দাও। … তুমি তারপর আমাকে ওপেন করে দেখাও কেমন হয়েছে এবং কি কি
+চেঞ্জ করেছো।"
+
+- **Scope.** The redesign and the add-admin option are Volume 5 P1 ("Full
+  Admin"), not P0; built because the founder asked. Only `apps/admin`
+  changed. No query, sign-in, middleware, API route, database or money
+  calculation changed, and DEV and PROD were not touched.
+- **Where it is.** Branch `feat/admin-redesign-20261208` from main `d7d4397`:
+  `bf9c46c` (redesign), `896a03d` (what-if held), `a9610b0` (review fixes),
+  `d0e34ab` (same-page links) and this entry. Pushed; no PR opened.
+- **What the reader sees.**
+  - All 16 pages, sign-in included, rebuilt from one kit: a green hero,
+    white cards, plain words instead of codes, and empty and error states
+    that say what to do next.
+  - Every chart states its point in one sentence and has a "Show numbers"
+    table, so nothing is told by colour alone.
+  - English | বাংলা switch (Hind Siliguri for Bengali script) and
+    day / night / system appearance.
+  - A grouped sidebar, a phone-width layout, and tables that scroll sideways
+    only.
+  - "Try a role" on /admins shows what each role can open, built from the
+    real role rules; it stores nothing. A preview on /accounts/[id] shows the
+    dates a plan grant will set before it is given.
+  - A browser-tab icon and security headers (one Content-Security-Policy,
+    Permissions-Policy, Cross-Origin-Opener and -Resource-Policy, noindex).
+- **Fixed along the way.**
+  - Income and Payments left out cancelled orders, so the parts added up to
+    75 of 77. All six states the database allows are now counted.
+  - A cancelled plan that is still paid up showed as "Ended"; it now counts
+    as paying, as the server's own entitlement check reads it.
+  - On /reports, Clear also dropped the chosen report.
+  - Paging, Clear and the tabs often did nothing: 7 of 12 "Next" clicks
+    stuck for 80 s and more. The cause is Next 15.5.29's client router, and
+    it was already on main. Such links now load the whole page: 12 of 12,
+    and links to other pages stay fast.
+  - A page test failed between 00:00 and 06:00 Dhaka time, because its dates
+    were anchored at UTC midnight. They are now anchored on the Dhaka
+    calendar.
+- **Held for approval (CLAUDE.md rule 10).** A page agent built an income
+  "what-if" calculator on /revenue without an approved plan. It is removed;
+  reverting `896a03d` brings it back.
+- **Checks.** Typecheck and lint clean; 57 test files, 2264 tests pass;
+  production build passes. An independent review found 15 things: 10 fixed,
+  5 need a decision. Browser checks used a local preview with made-up data,
+  never DEV or PROD.
+- **Still open.**
+  - React error #418 on about 1 page load in 12, a bug in the React copy
+    inside Next 15.5.29; the page recovers by itself. Fixing it means
+    patching or upgrading Next, a dependency change for the founder to
+    decide.
+  - Needs approval as money or privacy wording: the pharmacy-sales card and
+    chart stay English in Bengali; the tile captions "Monthly recurring run
+    rate" and "Currently paid entitlements"; the English "buckets were
+    withheld" note on Bengali money charts; and "Gate E4-H (migration 35 …)"
+    in the audit warning.
+  - Needs query changes (rule 10): no grant history (`admin_plan_grants` is
+    never read); subscription counts cover one page; /payments has no
+    paging; empty analytics days are not filled in; report subtitles are
+    English; alert links open unfiltered lists; the audit search runs in
+    memory (500 rows); two control bytes sit in
+    `lib/adminPlatformQueries.ts` (lines 1412 and 1414).
+- **Adding a new admin: plan only, waiting for approval.** Admins live in
+  the `ADMIN_ACCOUNTS` server setting today, so adding one means editing
+  that setting. Proposed:
+  - an `admin_accounts` table (hashed password, role, active), readable by
+    the server only;
+  - a super-admin-only "Add admin" form that shows a one-time password once
+    and forces a new one at first sign-in;
+  - every step written to the audit log; DEV first.
+
+  It changes the database and sign-in, so rule 10 applies. A second admin on
+  another computer also needs the panel hosted (today it runs only on the
+  founder's PC), which is a separate decision.

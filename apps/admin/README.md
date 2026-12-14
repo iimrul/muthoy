@@ -10,7 +10,7 @@ trusting any page.
 
 | Route | Page | Permission |
 | --- | --- | --- |
-| `/` | Dashboard — nine metrics, five computed alerts, two 30-day trends | `shops.read` |
+| `/` | Dashboard — headline tiles, five computed checks, 30-day charts, the newest pharmacies | `shops.read` |
 | `/pharmacies`, `/shops/[id]` | Pharmacy Management, with the drill-down | `shops.read` |
 | `/subscriptions` | Subscriptions, with next billing and renewal history | `subscriptions.read` |
 | `/revenue` | Revenue & Billing, plus W4-04's separately-labelled pharmacy section | `revenue.read` |
@@ -208,6 +208,30 @@ Day 14 P0 code is complete. Still outstanding before Day 14 counts as verified:
 - Day 14's Testing Checklist item — register a test shop on the mobile app, sync
   it, confirm it appears here within one sync cycle — has not been run.
 - The panel has not been deployed to Vercel.
+
+## Design, language and browser safety (redesign, 2026-12-14)
+
+- **One kit.** Pages are built from `components/ui/*` (hero, cards, tiles,
+  callouts, disclosures, filter row, tables) and `components/charts/*`. Every
+  chart says its point in one sentence and keeps a "Show numbers" table, so
+  nothing is told by colour alone. Chart colours come from
+  `theme/palette.json`; day and night are server-applied from the
+  `muthoy_admin_appearance` cookie.
+- **Bengali.** The English | বাংলা switch writes `muthoy_admin_locale`; the
+  dictionaries in `i18n/bn/*.ts` are keyed by the English text, and a Bengali
+  render fails its test on any missing key. Bengali script uses Hind Siliguri;
+  digits stay Latin, so money is still DM Mono and every other number Plus
+  Jakarta Sans.
+- **Security headers** are set in `next.config.ts` (one Content-Security-Policy
+  with `frame-ancestors 'none'`, Permissions-Policy, Cross-Origin-Opener and
+  -Resource-Policy, `X-Robots-Tag: noindex`). They are fixed at `next build`:
+  changing `ADMIN_MAP_TILE_URL` needs a rebuild.
+- **Same-page links load the whole page.** In Next 15.5.29 a client
+  navigation that changes only the query (`?page=2`, a tab, Clear) can hang
+  with nothing changed, so `components/SamePageNavigation.tsx` loads such a
+  link as a whole page. Remove it once a Next upgrade fixes the router.
+- **Held for approval (CLAUDE.md rule 10):** the income what-if on `/revenue`
+  (commit `896a03d` removed it; reverting that commit brings it back).
 
 ## Conventions
 
