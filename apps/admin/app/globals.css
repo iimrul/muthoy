@@ -85,7 +85,7 @@
   .admin-brand-plus { stroke-width: 2.25; }
   .admin-brand-text { @apply min-w-0; }
   .admin-brand-caption { @apply mt-0.5 block text-xs font-medium text-midGray; }
-  .admin-sidebar > .admin-brand { @apply mx-2 mt-3 px-3 py-2; }
+  .admin-sidebar > .admin-brand { @apply mx-2 mt-2 px-3 py-1.5; }
 
   .admin-navigation { @apply flex flex-col gap-4; }
   /* On a short screen the eleven links scroll between the brand and the
@@ -93,7 +93,7 @@
      while there is more to scroll to (the covers travel with the content, the
      shadows stay with the box), so a hidden link is never a surprise. */
   .admin-sidebar .admin-navigation {
-    @apply min-h-0 flex-1 gap-3 overflow-y-auto px-3 py-3;
+    @apply min-h-0 flex-1 gap-2 overflow-y-auto px-3 py-2;
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--admin-line) / 0.22) transparent;
     background-image:
@@ -107,13 +107,16 @@
     background-attachment: local, local, scroll, scroll;
   }
   .admin-nav-group { @apply flex min-w-0 flex-col gap-0.5; }
-  .admin-nav-caption { @apply px-3 pb-1 text-midGray; }
+  .admin-nav-caption { @apply px-3 pb-0.5 text-midGray; }
+  /* The menu must fit a 900px-tall screen in Bengali too (17px root): the
+     captions there drop the eyebrow's tall 1.7 line; links stay 44px. */
+  .admin-sidebar .admin-nav-caption:lang(bn) { line-height: 1.35; }
   .admin-nav-link { @apply flex min-h-11 min-w-0 items-center gap-3 rounded-control px-3 py-2 text-sm font-medium text-midGray no-underline; transition: background-color 150ms ease, color 150ms ease; }
   .admin-nav-link:hover { @apply bg-brand-softGreen/60 text-brand-deepGreen; }
   .admin-nav-link[aria-current='page'] { @apply bg-brand-softGreen font-semibold text-brand-deepGreen; }
   .admin-nav-link .admin-icon { @apply h-5 w-5; }
 
-  .admin-sidebar-foot { @apply flex flex-col gap-3 border-t border-black/10 p-4; }
+  .admin-sidebar-foot { @apply flex flex-col gap-2 border-t border-black/10 p-3; }
   .admin-account { @apply flex min-w-0 items-center gap-3; }
   .admin-avatar { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-softGreen text-sm font-bold uppercase text-brand-deepGreen; }
   .admin-account-text { @apply min-w-0; }
@@ -441,8 +444,10 @@
   .admin-tab { @apply inline-flex min-h-11 items-center gap-2 rounded-full border border-black/15 bg-white px-4 text-small font-semibold text-midGray no-underline; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
   .admin-tab:hover { @apply border-brand-deepGreen/40 text-brand-deepGreen; }
   .admin-tab[aria-current='true'] { @apply border-transparent bg-brand-deepGreen text-white; }
-  .admin-tab-count { @apply rounded-full bg-black/10 px-2 text-xs tabular-nums; }
-  .admin-tab[aria-current='true'] .admin-tab-count { background-color: rgb(var(--admin-onHero) / 0.22); }
+  /* Small text, so the count is ink on its chip (14:1 day, 10:1 night); on the
+     chosen tab it is onHero on a darker green chip (7.7:1 day, 8.3:1 night). */
+  .admin-tab-count { @apply rounded-full bg-black/10 px-2 text-xs tabular-nums text-richBlack; }
+  .admin-tab[aria-current='true'] .admin-tab-count { color: rgb(var(--admin-onHero)); background-color: rgb(var(--admin-heroDeep) / 0.6); }
 
   .admin-pager { @apply mt-4 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-small text-midGray; }
   .admin-pager-steps { @apply ml-auto flex flex-wrap items-center gap-2; }
@@ -452,9 +457,12 @@
   .admin-pager .admin-icon { @apply h-4 w-4; }
 
   /* ── tables ── */
-  /* The wrapper scrolls both ways, which is what lets the header row stay in
-     view while a long table scrolls under it. */
-  .admin-table-scroll { @apply max-w-full overflow-auto; max-height: min(78vh, 46rem); }
+  /* The wrapper scrolls SIDEWAYS only: a list table is as tall as its rows
+     and the page scrolls, so the wheel and a swipe never get caught in a box
+     inside the page (2026-12-14). The one exception is the numbers table
+     behind a chart's "Show numbers" (.admin-chart-table below), which keeps a
+     short cap and its sticky header row. */
+  .admin-table-scroll { @apply max-w-full overflow-x-auto; }
   .admin-table-scroll:focus-visible { outline-offset: -2px; }
   /* `text-left` on the table, not on the cells: a header cell is centred by
      the browser unless an ancestor says otherwise, and a cell's own

@@ -58,6 +58,16 @@ export function FilterField({ label, children, wide = false }: FilterFieldProps)
   );
 }
 
+/**
+ * Where "Clear" goes for a form with hidden fields: every filter dropped, the
+ * hidden fields kept. A hidden field holds what the filters work INSIDE (the
+ * chosen report, the page size), so clearing the filters must not lose it.
+ */
+export function clearHrefKeeping(hidden: Readonly<Record<string, string>>): string {
+  const kept = new URLSearchParams(Object.entries(hidden)).toString();
+  return kept === '' ? '?' : '?' + kept;
+}
+
 interface FilterActionsProps {
   t?: Translate;
   /** Where "Clear" goes. `?` drops every filter and keeps the page. */

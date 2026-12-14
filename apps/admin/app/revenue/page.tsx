@@ -9,6 +9,7 @@ import { MetricTile } from '../../components/PageParts';
 import Callout from '../../components/ui/Callout';
 import Disclosure from '../../components/ui/Disclosure';
 import Icon from '../../components/ui/Icon';
+import MoneySentence, { MONEY_SLOT } from '../../components/ui/MoneySentence';
 import PageHero from '../../components/ui/PageHero';
 import { requireAdminPermission } from '../../lib/adminAuthz';
 import { summarizeSeries } from '../../lib/adminChartGeometry';
@@ -368,10 +369,15 @@ export default async function RevenuePage() {
             takeaway={
               bestMonth === undefined
                 ? undefined
-                : t('Best month: {month}, with {amount} received.', {
-                    month: formatMonthLabel(bestMonth.month, t),
-                    amount: formatMoney(bestMonth.totalPaisa),
-                  })
+                : (
+                    <MoneySentence
+                      sentence={t('Best month: {month}, with {amount} received.', {
+                        month: formatMonthLabel(bestMonth.month, t),
+                        amount: MONEY_SLOT,
+                      })}
+                      amount={formatMoney(bestMonth.totalPaisa)}
+                    />
+                  )
             }
             kind="trend"
             points={trend}
@@ -390,10 +396,15 @@ export default async function RevenuePage() {
             takeaway={
               topTier === undefined
                 ? undefined
-                : t('{plan} brings in the most: {amount} a month.', {
-                    plan: t(humanizeKey(topTier[0])),
-                    amount: formatMoney(topTier[1]),
-                  })
+                : (
+                    <MoneySentence
+                      sentence={t('{plan} brings in the most: {amount} a month.', {
+                        plan: t(humanizeKey(topTier[0])),
+                        amount: MONEY_SLOT,
+                      })}
+                      amount={formatMoney(topTier[1])}
+                    />
+                  )
             }
             kind="share"
             points={tierPoints}

@@ -42,9 +42,10 @@ import Card from '../components/ui/Card';
 import ConfirmStep from '../components/ui/ConfirmStep';
 import Disclosure from '../components/ui/Disclosure';
 import UiEmptyState from '../components/ui/EmptyState';
-import { FilterBar, FilterField, LinkTabs } from '../components/ui/FilterBar';
+import { clearHrefKeeping, FilterBar, FilterField, LinkTabs } from '../components/ui/FilterBar';
 import Icon, { ICON_NAMES } from '../components/ui/Icon';
 import KeyValueList from '../components/ui/KeyValueList';
+import MoneySentence, { MONEY_SLOT } from '../components/ui/MoneySentence';
 import OutcomeBanner from '../components/ui/OutcomeBanner';
 import PageHero from '../components/ui/PageHero';
 import PlanBadge from '../components/ui/PlanBadge';
@@ -549,6 +550,20 @@ describe('the filter row', () => {
     expect(markup).toContain('<a href="?" class="admin-button" data-variant="ghost">Clear</a>');
   });
 
+  // /reports keeps the chosen report as a hidden field; Clear must drop the
+  // dates and the status but stay on that report, not fall back to the chooser.
+  test('Clear keeps the hidden fields (the chosen report), and drops only the filters', () => {
+    const markup = html(
+      createElement(FilterForm, {
+        hidden: { reportId: 'refund_net_pharmacy_sales' },
+        range: { from: '2026-12-01', to: '2026-12-08' },
+      }),
+    );
+    expect(markup).toContain('<a href="?reportId=refund_net_pharmacy_sales" class="admin-button" data-variant="ghost">Clear</a>');
+    expect(clearHrefKeeping({})).toBe('?');
+    expect(clearHrefKeeping({ reportId: 'a b&c', pageSize: '50' })).toBe('?reportId=a+b%26c&pageSize=50');
+  });
+
   test('every control is inside its own label', () => {
     const markup = html(
       createElement(FilterBar, {
@@ -578,6 +593,19 @@ describe('the filter row', () => {
     expect(markup).toContain('role="group" aria-label="Plan"');
     expect(markup).toContain('<a href="?" class="admin-tab" aria-current="true">All<span class="admin-tab-count">12</span></a>');
     expect(markup).toContain('<a href="?plan=pro" class="admin-tab">Pro</a>');
+  });
+});
+
+describe('MoneySentence', () => {
+  test('puts the amount in the money font, wherever the translation places it', () => {
+    const en = createTranslator('en')('Best month: {month}, with {amount} received.', { month: 'Nov 2026', amount: MONEY_SLOT });
+    expect(html(createElement(MoneySentence, { sentence: en, amount: '৳1,234.00' }))).toBe(
+      'Best month: Nov 2026, with <span class="font-mono">৳1,234.00</span> received.',
+    );
+    expect(html(createElement(MoneySentence, { sentence: MONEY_SLOT + ' first', amount: '৳5.00' }))).toBe(
+      '<span class="font-mono">৳5.00</span> first',
+    );
+    expect(html(createElement(MoneySentence, { sentence: 'No amount here.', amount: '৳5.00' }))).toBe('No amount here.');
   });
 });
 

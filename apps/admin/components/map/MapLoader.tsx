@@ -40,6 +40,14 @@ export interface MapWords {
   open: string;
   /** Shown in place of the map when Leaflet or the tiles fail. */
   failed: string;
+  /** The titles of Leaflet's zoom buttons. */
+  zoomIn: string;
+  zoomOut: string;
+  /**
+   * The plan line of a marker's popup, keyed by the marker's colour (the only
+   * plan fact a marker carries), so the plan is never told by colour alone.
+   */
+  planByColor: Readonly<Record<string, string>>;
 }
 
 /**
@@ -83,6 +91,9 @@ export default function MapLoader({ tileUrl, tileAttribution, markers, words }: 
         label={words.label}
         openText={words.open}
         failedText={words.failed}
+        zoomInText={words.zoomIn}
+        zoomOutText={words.zoomOut}
+        planByColor={words.planByColor}
       />
     </LoadingText.Provider>
   );

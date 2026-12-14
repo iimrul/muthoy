@@ -105,7 +105,7 @@ export const billing: Record<string, string> = {
   'Started, not finished yet.': 'শুরু হয়েছে, এখনো শেষ হয়নি।',
   '{count} of them ran out of time.': 'এর মধ্যে {count}টির সময় শেষ হয়ে গেছে।',
   'Not paid': 'টাকা দেওয়া হয়নি',
-  'Failed, or closed after the time ran out.': 'ব্যর্থ, অথবা সময় শেষ হওয়ায় বন্ধ।',
+  'Failed, cancelled, or closed after the time ran out.': 'ব্যর্থ, বাতিল হয়েছে, অথবা সময় শেষ হওয়ায় বন্ধ।',
   'Online payment is switched off': 'অনলাইন পেমেন্ট বন্ধ আছে',
   'No payment company is connected, so no pharmacy can pay online now. The orders here are old records.':
     'কোনো পেমেন্ট কোম্পানি যুক্ত নেই, তাই এখন কোনো ফার্মেসি অনলাইনে টাকা দিতে পারে না। এখানের অর্ডারগুলো পুরোনো রেকর্ড।',

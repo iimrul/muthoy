@@ -105,7 +105,8 @@ export default async function PaymentsPage({ searchParams }: PaymentsPageProps) 
   const countOf = (status: string): number => counts.find((entry) => entry.status === status)?.count ?? 0;
   const paid = countOf('verified');
   const open = countOf('created') + countOf('pending');
-  const closed = countOf('failed') + countOf('expired');
+  // Every stored state lands in one tile, so the three add up to All orders.
+  const closed = countOf('failed') + countOf('canceled') + countOf('expired');
   const staleCount = orders.filter((order) => order.isStaleOpen).length;
   const points = counts.map(({ status, count }) => ({
     label: stateWord(status, t),
@@ -141,7 +142,7 @@ export default async function PaymentsPage({ searchParams }: PaymentsPageProps) 
                 : t('Started, not finished yet.')
             }
           />
-          <StatCard label={t('Not paid')} value={formatNumber(closed)} hint={t('Failed, or closed after the time ran out.')} />
+          <StatCard label={t('Not paid')} value={formatNumber(closed)} hint={t('Failed, cancelled, or closed after the time ran out.')} />
         </div>
 
         <Callout tone="attention" icon="lock" title={t('Online payment is switched off')}>

@@ -21,7 +21,7 @@ import type { Metric } from '../lib/adminMetrics';
 import type { Tone } from '../lib/adminPresentation';
 import Disclosure from './ui/Disclosure';
 import UiEmptyState, { type EmptyIllustration } from './ui/EmptyState';
-import { FilterActions, FilterBar, FilterField } from './ui/FilterBar';
+import { clearHrefKeeping, FilterActions, FilterBar, FilterField } from './ui/FilterBar';
 import Icon, { type IconName } from './ui/Icon';
 import { isPresent } from './ui/present';
 
@@ -181,7 +181,7 @@ export function FilterForm({
       {/* Apply, and a Clear that is a LINK, so it empties the URL rather than
           submitting an empty form — which would leave the old values in the
           browser's own cache of the form. */}
-      <FilterActions t={t} />
+      <FilterActions t={t} clearHref={clearHrefKeeping(hidden)} />
     </FilterBar>
   );
 }

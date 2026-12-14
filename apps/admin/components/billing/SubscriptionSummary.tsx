@@ -24,6 +24,8 @@ interface SubscriptionSummaryProps {
   /** How many rows on this page need attention (late, or ending soon). */
   attentionCount: number;
   soonDays: number;
+  /** The page's one clock reading: a canceled plan still paid up is not "Ended". */
+  nowMs: number;
   t: Translate;
 }
 
@@ -36,8 +38,8 @@ function scopeSentence(shown: number, total: number, hasFilter: boolean, t: Tran
     : t('Counted from every subscription on the platform.');
 }
 
-export default function SubscriptionSummary({ rows, total, hasFilter, attentionCount, soonDays, t }: SubscriptionSummaryProps) {
-  const groups = accessGroupCounts(rows);
+export default function SubscriptionSummary({ rows, total, hasFilter, attentionCount, soonDays, nowMs, t }: SubscriptionSummaryProps) {
+  const groups = accessGroupCounts(rows, nowMs);
   const points = statusCounts(
     rows.map((row) => row.entitlementStatus),
     ACCESS_STATUS_ORDER,

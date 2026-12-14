@@ -9,7 +9,7 @@
 import type { Translate } from '../../i18n/translate';
 import { COMMERCIAL_STATUSES } from '../../lib/adminViews';
 import Disclosure from '../ui/Disclosure';
-import { FilterActions, FilterBar, FilterField } from '../ui/FilterBar';
+import { clearHrefKeeping, FilterActions, FilterBar, FilterField } from '../ui/FilterBar';
 
 export interface PharmacyFilterValues {
   search: string;
@@ -121,7 +121,7 @@ export default function PharmacyFilters({ values, districts, hidden = {}, t }: P
           </div>
         </Disclosure>
       </div>
-      <FilterActions t={t} />
+      <FilterActions t={t} clearHref={clearHrefKeeping(hidden)} />
     </FilterBar>
   );
 }

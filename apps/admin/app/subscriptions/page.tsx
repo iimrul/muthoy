@@ -244,6 +244,7 @@ export default async function SubscriptionsPage({ searchParams }: SubscriptionsP
           hasFilter={hasFilter}
           attentionCount={attentionCount}
           soonDays={UPCOMING_DAYS}
+          nowMs={result.nowMs}
           t={t}
         />
 

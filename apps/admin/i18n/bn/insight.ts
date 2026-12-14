@@ -122,6 +122,9 @@ export const insight: Record<string, string> = {
   'No pharmacy has a coordinate on record, so nothing is being withheld. Nothing in the mobile app captures one today.':
     'কোনো ফার্মেসির লোকেশন রেকর্ডে নেই, তাই কিছুই লুকানো হচ্ছে না। মোবাইল অ্যাপ এখন লোকেশন সংগ্রহ করে না।',
   'Map key': 'মানচিত্রের রঙের অর্থ',
+  'Plan: {plan}': 'প্ল্যান: {plan}',
+  'Zoom in': 'বড় করে দেখুন',
+  'Zoom out': 'ছোট করে দেখুন',
   'Pharmacies by district': 'জেলা অনুযায়ী ফার্মেসি',
   '{count} districts have pharmacies.': '{count}টি জেলায় ফার্মেসি আছে।',
   '{district} has the most pharmacies: {count}.': 'সবচেয়ে বেশি ফার্মেসি {district} জেলায়: {count}টি।',

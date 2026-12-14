@@ -2220,6 +2220,29 @@ describe('2026-12-14 subscriptions and payment orders, redesigned', () => {
     expect(html).not.toMatch(/undefined|NaN/);
   });
 
+  // b4_apply_verified_payment closes a superseded order as `canceled`; it must
+  // land in a tile, so Paid + Still open + Not paid always equals All orders.
+  test('payments: the tiles add up to All orders, cancelled orders included', async () => {
+    const base = clientBox.rowsByTable.payment_orders?.[0] ?? {};
+    clientBox.rowsByTable.payment_orders = ['verified', 'verified', 'pending', 'failed', 'canceled', 'canceled'].map(
+      (status, index) => ({ ...base, id: 'po000000-0000-4000-8000-00000000010' + String(index), status }),
+    );
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./payments/page');
+
+    const tiles = [...html.matchAll(/admin-metric-caption[^>]*>([^<]+)<\/h2><p class="admin-metric-value[^"]*">([^<]+)</g)].map(
+      ([, caption, value]) => [caption, value],
+    );
+    expect(tiles).toEqual([
+      ['All orders', '6'],
+      ['Paid', '2'],
+      ['Still open', '1'],
+      ['Not paid', '3'],
+    ]);
+    expect(html).toContain('Failed, cancelled, or closed after the time ran out.');
+  });
+
   test('payments: the stale-order column still follows support.write', async () => {
     await signInAs('founder', 'super_admin');
     expect(await render('./payments/page')).toContain('Stale order');
@@ -2397,7 +2420,12 @@ describe('the owner-account pages: list, one account, the grant form and its pre
   const ACCOUNT_DAY = 24 * 60 * 60 * 1000;
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   // Fixed relative to the test's own clock, so the paid days are still running.
-  const paidThroughMs = Math.floor(Date.now() / ACCOUNT_DAY) * ACCOUNT_DAY + 10 * ACCOUNT_DAY;
+  // Anchored at NOON on today's Dhaka date, because the pages count Dhaka
+  // calendar days: a UTC-midnight anchor was one day short from 00:00 to 06:00
+  // Dhaka time ("16 days left" instead of 17, seen 2026-12-15 00:08).
+  const DHAKA_OFFSET = 6 * 60 * 60 * 1000;
+  const dhakaMidnightMs = Math.floor((Date.now() + DHAKA_OFFSET) / ACCOUNT_DAY) * ACCOUNT_DAY - DHAKA_OFFSET;
+  const paidThroughMs = dhakaMidnightMs + ACCOUNT_DAY / 2 + 10 * ACCOUNT_DAY;
 
   beforeEach(() => {
     setEnvironment({ founder: 'super_admin', viewer: 'read_only' });
@@ -2937,6 +2965,23 @@ describe('the money pages (revenue, reports) in the redesign', () => {
     expect(html).toContain('aria-labelledby="pharmacy-sales"');
     expect(html).toContain('Pharmacy sales, net of refunds');
     expect(html).not.toContain('role="alert"');
+  });
+
+  // CLAUDE.md rule 6: the taka amount inside a chart's one-line summary is in
+  // the money font, like the same amount in the tile and the table.
+  test('revenue: the amount inside each chart summary is in the money font', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./revenue/page');
+
+    const takeaways = [...html.matchAll(/<p class="admin-chart-takeaway">(.*?)<\/p>/g)].map(([, inner]) => inner ?? '');
+    const withMoney = takeaways.filter((inner) => inner.includes('৳'));
+    expect(withMoney.length).toBeGreaterThanOrEqual(1);
+    for (const inner of withMoney) {
+      expect(inner).toMatch(/<span class="font-mono">৳[^<]+<\/span>/);
+      expect(inner.replace(/<span class="font-mono">৳[^<]+<\/span>/g, '')).not.toContain('৳');
+    }
+    expect(html).not.toContain('{amount}');
   });
 
   test('revenue: in Bengali no primary sentence is left in English', async () => {

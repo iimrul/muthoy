@@ -22,9 +22,23 @@ export type AccessGroup = 'trial' | 'paying' | 'grant' | 'extra' | 'ended' | 'un
 const ENDED_STATUSES: readonly string[] = ['canceled', 'expired'];
 const LATE_STATUSES: readonly string[] = ['past_due', 'grace'];
 
-type GroupRow = Pick<SubscriptionDetailRow, 'status' | 'entitlementStatus' | 'billingCycle'>;
+type GroupRow = Pick<SubscriptionDetailRow, 'status' | 'entitlementStatus' | 'billingCycle' | 'paidThrough'>;
 
-export function accessGroup(row: GroupRow): AccessGroup {
+/**
+ * A CANCELED plan keeps its paid features until `paid_through`, exactly as the
+ * server's entitlement checks read it (`status in ('active','canceled') and
+ * paid_through > now`, migration 20260831000000_b4_commercial_platform.sql).
+ * Measured from the PAGE'S one clock reading, as timeLeft() is.
+ */
+function isCanceledButPaidUp(row: GroupRow, nowMs: number): boolean {
+  if (row.status === 'expired' || row.entitlementStatus === 'expired') return false;
+  if (row.status !== 'canceled' && row.entitlementStatus !== 'canceled') return false;
+  const paidUntil = Date.parse(row.paidThrough);
+  return Number.isFinite(paidUntil) && Number.isFinite(nowMs) && paidUntil > nowMs;
+}
+
+export function accessGroup(row: GroupRow, nowMs: number): AccessGroup {
+  if (isCanceledButPaidUp(row, nowMs)) return isAdminGrantCycle(row.billingCycle) ? 'grant' : 'paying';
   if (ENDED_STATUSES.includes(row.status) || ENDED_STATUSES.includes(row.entitlementStatus)) return 'ended';
   if (LATE_STATUSES.includes(row.status) || LATE_STATUSES.includes(row.entitlementStatus)) return 'extra';
   if (row.entitlementStatus === 'trialing') return 'trial';
@@ -35,9 +49,9 @@ export function accessGroup(row: GroupRow): AccessGroup {
 
 export type AccessGroupCounts = Readonly<Record<AccessGroup, number>>;
 
-export function accessGroupCounts(rows: readonly GroupRow[]): AccessGroupCounts {
+export function accessGroupCounts(rows: readonly GroupRow[], nowMs: number): AccessGroupCounts {
   const counts: Record<AccessGroup, number> = { trial: 0, paying: 0, grant: 0, extra: 0, ended: 0, unknown: 0 };
-  for (const row of rows) counts[accessGroup(row)] += 1;
+  for (const row of rows) counts[accessGroup(row, nowMs)] += 1;
   return counts;
 }
 

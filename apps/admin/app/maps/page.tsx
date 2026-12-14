@@ -18,6 +18,7 @@ import {
   MAP_TILE_URL_ENV,
   mapConfiguration,
   mapDistricts,
+  markerColorForPlan,
   noLocationConsent,
   type MapConfiguration,
 } from '../../lib/adminGeo';
@@ -274,6 +275,9 @@ export default async function MapsPage({ searchParams }: MapsPageProps) {
                       : t('Pharmacy map showing {count} locations.', { count: configuration.markers.length }),
                   open: t('Open this pharmacy'),
                   failed: t('The map could not be loaded.'),
+                  zoomIn: t('Zoom in'),
+                  zoomOut: t('Zoom out'),
+                  planByColor: planLinesByColor(t),
                 }}
               />
               <MapLegend t={t} />
@@ -321,6 +325,20 @@ export default async function MapsPage({ searchParams }: MapsPageProps) {
       </div>
     </>
   );
+}
+
+/**
+ * The popup's plan line for each marker colour (the colours lib/adminGeo.ts
+ * gives the plans), so a reader who cannot tell the colours apart still reads
+ * the plan. Grey is also the colour of a plan with no colour of its own, as in
+ * the key below.
+ */
+function planLinesByColor(t: Translate): Readonly<Record<string, string>> {
+  return {
+    [markerColorForPlan('pro')]: t('Plan: {plan}', { plan: t('Pro') }),
+    [markerColorForPlan('ultra')]: t('Plan: {plan}', { plan: t('Ultra') }),
+    [markerColorForPlan('free')]: t('Plan: {plan}', { plan: t('Free') }),
+  };
 }
 
 /** What a marker's colour means. Colour never alone: every swatch has its word. */

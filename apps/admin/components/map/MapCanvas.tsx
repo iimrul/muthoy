@@ -38,6 +38,11 @@ interface MapCanvasProps {
   openText: string;
   /** Shown instead of the map when it cannot be created, already translated. */
   failedText: string;
+  /** The zoom buttons' titles, already translated. */
+  zoomInText: string;
+  zoomOutText: string;
+  /** A marker colour's plan line for the popup, already translated. */
+  planByColor: Readonly<Record<string, string>>;
 }
 
 /** Dhaka, for a configured map with nothing on it. */
@@ -85,6 +90,9 @@ export default function MapCanvas({
   label,
   openText,
   failedText,
+  zoomInText,
+  zoomOutText,
+  planByColor,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // The live map, so Strict Mode's second mount can tell that a map already
@@ -113,8 +121,11 @@ export default function MapCanvas({
 
         // No attribution control of our own: the tile layer adds one, and two
         // would stack.
-        const map = leaflet.map(element, { attributionControl: true });
+        // Leaflet's own zoom control is titled in English, so it is replaced
+        // by one with the page's words.
+        const map = leaflet.map(element, { attributionControl: true, zoomControl: false });
         mapRef.current = map;
+        leaflet.control.zoom({ zoomInTitle: zoomInText, zoomOutTitle: zoomOutText }).addTo(map);
 
         leaflet.tileLayer(tileUrl, { attribution: tileAttribution, maxZoom: 18 }).addTo(map);
 
@@ -143,7 +154,7 @@ export default function MapCanvas({
             // The popup carries the fields the summary panel shows plus a link
             // to the drill-down. Built from Leaflet's own DOM rather than an
             // HTML string, so a pharmacy name cannot become markup.
-            .bindPopup(popupFor(marker, openText))
+            .bindPopup(popupFor(marker, openText, planLine(planByColor, marker.color)))
             .addTo(map);
         }
 
@@ -176,7 +187,7 @@ export default function MapCanvas({
         (map as { remove: () => void }).remove();
       }
     };
-  }, [tileUrl, tileAttribution, markers, openText, failedText]);
+  }, [tileUrl, tileAttribution, markers, openText, failedText, zoomInText, zoomOutText, planByColor]);
 
   if (failure !== null) {
     return (
@@ -198,8 +209,13 @@ export default function MapCanvas({
   );
 }
 
+/** The plan line for a colour; an own key only, so `__proto__` finds nothing. */
+function planLine(planByColor: Readonly<Record<string, string>>, color: string): string | null {
+  return Object.hasOwn(planByColor, color) ? planByColor[color] ?? null : null;
+}
+
 /** A popup built as DOM, so a pharmacy's name is text and never markup. */
-function popupFor(marker: MapMarker, openText: string): HTMLElement {
+function popupFor(marker: MapMarker, openText: string, plan: string | null): HTMLElement {
   const wrapper = document.createElement('div');
   wrapper.className = 'flex flex-col gap-1 font-sans text-sm';
 
@@ -213,6 +229,13 @@ function popupFor(marker: MapMarker, openText: string): HTMLElement {
     district.className = 'm-0 text-midGray';
     district.textContent = marker.district;
     wrapper.append(district);
+  }
+
+  if (plan !== null) {
+    const planText = document.createElement('p');
+    planText.className = 'm-0 text-midGray';
+    planText.textContent = plan;
+    wrapper.append(planText);
   }
 
   const link = document.createElement('a');

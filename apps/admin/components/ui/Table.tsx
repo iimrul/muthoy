@@ -10,8 +10,8 @@
 //   </TableShell>
 //
 // The shell scrolls sideways on a narrow screen instead of squeezing the
-// columns, keeps the header row in view while the body scrolls, and is
-// focusable so a keyboard can scroll it. Classes for cells:
+// columns (the page, not the table, scrolls down), and is focusable so a
+// keyboard can scroll it. Classes for cells:
 //   `admin-num`   a numeric column: right-aligned, tabular digits (th and td)
 //   `font-mono`   add it on a money cell (CLAUDE.md rule 6)
 

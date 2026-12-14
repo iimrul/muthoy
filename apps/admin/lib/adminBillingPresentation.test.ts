@@ -52,17 +52,45 @@ describe('accessGroup: where a subscription stands, in four plain groups', () =>
     [{ status: 'past_due', entitlementStatus: 'active' }, 'extra'],
     [{ status: 'active', entitlementStatus: 'past_due' }, 'extra'],
     [{ status: 'grace', entitlementStatus: 'grace' }, 'extra'],
-    [{ status: 'canceled', entitlementStatus: 'active' }, 'ended'],
+    [{ status: 'canceled', entitlementStatus: 'active', paidThrough: iso(NOW - DAY) }, 'ended'],
     [{ status: 'expired', entitlementStatus: 'expired' }, 'ended'],
     [{ status: 'odd', entitlementStatus: 'unknown' }, 'unknown'],
   ] as const)('%o -> %s', (over, group) => {
-    expect(accessGroup(row(over))).toBe(group);
+    expect(accessGroup(row(over), NOW)).toBe(group);
   });
 
   test('counts every row exactly once, zeros included', () => {
-    const counts = accessGroupCounts([row(), row({ entitlementStatus: 'trialing' }), row({ status: 'expired' })]);
+    const counts = accessGroupCounts([row(), row({ entitlementStatus: 'trialing' }), row({ status: 'expired' })], NOW);
     expect(counts).toEqual({ trial: 1, paying: 1, grant: 0, extra: 0, ended: 1, unknown: 0 });
-    expect(accessGroupCounts([])).toEqual({ trial: 0, paying: 0, grant: 0, extra: 0, ended: 0, unknown: 0 });
+    expect(accessGroupCounts([], NOW)).toEqual({ trial: 0, paying: 0, grant: 0, extra: 0, ended: 0, unknown: 0 });
+  });
+
+  // The server keeps a CANCELED plan's paid features until paid_through
+  // (`status in ('active','canceled') and paid_through > now`), so the tiles
+  // must not call it "Ended" while the table row says it ends in N days.
+  test('a canceled plan still paid up counts where its features are: paying, or given free', () => {
+    const paidUp = { status: 'canceled', entitlementStatus: 'canceled', paidThrough: iso(NOW + 27 * DAY) };
+    expect(accessGroup(row(paidUp), NOW)).toBe('paying');
+    expect(accessGroup(row({ ...paidUp, entitlementStatus: 'active' }), NOW)).toBe('paying');
+    expect(accessGroup(row({ ...paidUp, billingCycle: 'grant' }), NOW)).toBe('grant');
+  });
+
+  test('a canceled plan whose paid time has run out, or is unreadable, is ended', () => {
+    const base = { status: 'canceled', entitlementStatus: 'canceled' };
+    expect(accessGroup(row({ ...base, paidThrough: iso(NOW - DAY) }), NOW)).toBe('ended');
+    expect(accessGroup(row({ ...base, paidThrough: iso(NOW) }), NOW)).toBe('ended');
+    expect(accessGroup(row({ ...base, paidThrough: 'not a date' }), NOW)).toBe('ended');
+    expect(accessGroup(row({ ...base, paidThrough: iso(NOW + DAY) }), Number.NaN)).toBe('ended');
+    // Expired always wins, whatever paid_through says.
+    expect(accessGroup(row({ status: 'canceled', entitlementStatus: 'expired', paidThrough: iso(NOW + DAY) }), NOW)).toBe('ended');
+  });
+
+  test('the counts follow the same clock', () => {
+    const rows = [
+      row({ status: 'canceled', entitlementStatus: 'canceled', paidThrough: iso(NOW + 27 * DAY) }),
+      row({ status: 'canceled', entitlementStatus: 'canceled', paidThrough: iso(NOW - 3 * DAY) }),
+    ];
+    expect(accessGroupCounts(rows, NOW)).toEqual({ trial: 0, paying: 1, grant: 0, extra: 0, ended: 1, unknown: 0 });
   });
 });
 

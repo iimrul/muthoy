@@ -9,13 +9,21 @@
 
 import { layoutPeriod, type PeriodKind, type PeriodSegment } from '../../lib/adminAccountsPresentation';
 
-// Whole class names, written out, so Tailwind keeps every one of them.
+// Whole class names, written out, so Tailwind keeps every one of them. Each
+// fill keeps at least 3:1 against the empty track in both themes (paid ramp-4
+// 5.7/6.0, new series-1 3.1/4.7, trial series-2 3.4/3.4, extra warning
+// 5.9/8.3), and SEGMENT_GAP draws a 2px surface line where one ends, so two
+// neighbours never meet edge to edge (2026-12-14).
 const KIND_CLASS: Readonly<Record<PeriodKind, string>> = {
   trial: 'bg-series-2',
-  paid: 'bg-ramp-1',
+  paid: 'bg-ramp-4',
   new: 'bg-series-1',
-  extra: 'bg-series-5',
+  extra: 'bg-warning',
 };
+const SEGMENT_GAP = 'shadow-[inset_-2px_0_0_rgb(var(--admin-surface))]';
+// Today: an ink line with a 1px surface edge each side, so it stands out on the
+// empty track (ink) and on every fill (the surface edge) in both themes.
+const TODAY_CLASS = 'bg-richBlack';
 
 export interface PeriodLegendItem {
   id: string;
@@ -42,13 +50,13 @@ export default function PeriodBar({ nowMs, segments, summary, legend }: PeriodBa
           {layout.segments.map((segment) => (
             <span
               key={segment.id}
-              className={'absolute inset-y-0 ' + KIND_CLASS[segment.kind]}
+              className={'absolute inset-y-0 ' + SEGMENT_GAP + ' ' + KIND_CLASS[segment.kind]}
               style={{ left: segment.left + '%', width: segment.width + '%' }}
             />
           ))}
         </div>
         <span
-          className="absolute inset-y-0 w-0.5 bg-heroDeep"
+          className={'absolute inset-y-0 w-0.5 shadow-[0_0_0_1px_rgb(var(--admin-surface))] ' + TODAY_CLASS}
           style={{ left: 'calc(' + layout.todayLeft + '% - ' + (layout.todayLeft >= 100 ? '2px' : '0px') + ')' }}
         />
       </div>
@@ -58,7 +66,7 @@ export default function PeriodBar({ nowMs, segments, summary, legend }: PeriodBa
             <span
               className={
                 'inline-block h-3 w-3 shrink-0 rounded-sm '
-                + (item.kind === 'today' ? 'bg-heroDeep' : KIND_CLASS[item.kind])
+                + (item.kind === 'today' ? TODAY_CLASS : KIND_CLASS[item.kind])
               }
             />
             <span className="min-w-0 text-midGray">{item.label}</span>
