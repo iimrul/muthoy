@@ -61,24 +61,6 @@ export const revenue: Record<string, string> = {
     'সার্ভার একটি পেমেন্ট-বার্তা গ্রহণ করেনি, তাই সেটি কাজে লাগানো হয়নি।',
   'Payments that were started and did not go through.': 'যেসব পেমেন্ট শুরু হয়েছিল কিন্তু সম্পন্ন হয়নি।',
 
-  // ── components/money/IncomeWhatIfCard + IncomeWhatIf
-  'What if more pharmacies paid?': 'আরও ফার্মেসি পেমেন্ট করলে কী হতো?',
-  'An illustration only. Nothing is saved, and it is not a forecast.':
-    'এটি শুধু একটি উদাহরণ। কিছুই সেভ হয় না, আর এটি কোনো পূর্বাভাস নয়।',
-  'Nothing to project yet': 'হিসাব করার মতো এখনো কিছু নেই',
-  'No subscription has a price today. The illustration starts once one does.':
-    'আজ কোনো সাবস্ক্রিপশনের দাম নেই। দাম থাকলে এই উদাহরণ দেখা যাবে।',
-  'Paying pharmacies today': 'আজ পেমেন্ট করা ফার্মেসি',
-  'Each month today': 'আজকের হিসাবে প্রতি মাসে',
-  'Average per paying pharmacy': 'প্রতি পেমেন্ট করা ফার্মেসির গড়',
-  'Each extra pharmacy is counted at today’s average price.':
-    'প্রতিটি বাড়তি ফার্মেসিকে আজকের গড় দামে ধরা হয়েছে।',
-  'More paying pharmacies': 'আরও পেমেন্ট করা ফার্মেসি',
-  'Or type a number': 'অথবা সংখ্যা লিখুন',
-  'Each month': 'প্রতি মাসে',
-  'Each year': 'প্রতি বছরে',
-  'With {count} more paying pharmacies:': 'আরও {count}টি ফার্মেসি পেমেন্ট করলে:',
-
   // ── app/reports + components/money/Report*
   'Pick a report, check it here, then download it.': 'একটি রিপোর্ট বেছে নিন, এখানে দেখে নিন, তারপর ডাউনলোড করুন।',
   'Choose a report': 'একটি রিপোর্ট বেছে নিন',

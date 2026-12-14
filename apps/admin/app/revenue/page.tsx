@@ -4,7 +4,6 @@ import { formatMoney, formatNumber, sumNetSales } from '@muthoy/utils';
 import ChartPanel from '../../components/charts/ChartPanel';
 import ErrorNotice from '../../components/ErrorNotice';
 import BillingExceptions, { type BillingCheck } from '../../components/money/BillingExceptions';
-import IncomeWhatIfCard from '../../components/money/IncomeWhatIfCard';
 import NetSalesCard from '../../components/NetSalesCard';
 import { MetricTile } from '../../components/PageParts';
 import Callout from '../../components/ui/Callout';
@@ -360,12 +359,6 @@ export default async function RevenuePage() {
             })}
           </Callout>
         ) : null}
-
-        <IncomeWhatIfCard
-          monthlyPaisa={Number(runRate.totalPaisa)}
-          pricedCount={runRate.countedSubscriptions}
-          t={t}
-        />
 
         <div className="admin-columns" data-split="2-1">
           <ChartPanel

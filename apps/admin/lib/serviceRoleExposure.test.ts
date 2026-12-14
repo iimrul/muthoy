@@ -96,12 +96,6 @@ describe('service-role key exposure guards', () => {
     'components/charts/PlatformCharts.tsx',
     'components/map/MapCanvas.tsx',
     'components/map/MapLoader.tsx',
-    // 2026-12-14 (admin redesign, /revenue): the subscription-income what-if
-    // slider. Presentational: it receives already-formatted money strings, one
-    // per slider position, plus plain numbers that only size two bars, and
-    // translated labels. It imports only React — no lib/, i18n/ or server
-    // module — computes no money and stores or sends nothing.
-    'components/money/IncomeWhatIf.tsx',
   ];
 
   function clientFiles(): typeof SOURCE_FILES {

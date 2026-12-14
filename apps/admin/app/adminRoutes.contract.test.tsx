@@ -2914,7 +2914,7 @@ describe('the money pages (revenue, reports) in the redesign', () => {
     seedPlatform();
   });
 
-  test('revenue: a hero, four manifest tiles, the what-if, the charts and all five checks', async () => {
+  test('revenue: a hero, four manifest tiles, the charts and all five checks; no what-if', async () => {
     await signInAs('founder', 'super_admin');
 
     const html = await render('./revenue/page');
@@ -2922,7 +2922,9 @@ describe('the money pages (revenue, reports) in the redesign', () => {
     expect(html).toContain('<h1 class="admin-hero-title">Revenue &amp; billing</h1>');
     // Four manifest tiles, plus the pharmacies' card drawn by NetSalesCard.
     expect(count(html, 'class="admin-metric"')).toBe(5);
-    expect(html).toContain('id="income-what-if"');
+    // The income what-if is money arithmetic: held back until the founder
+    // approves it (CLAUDE.md rule 10).
+    expect(html).not.toContain('id="income-what-if"');
     for (const id of [
       'chart-collected-subscription-payments-by-month',
       'chart-run-rate-by-tier',
@@ -2935,17 +2937,6 @@ describe('the money pages (revenue, reports) in the redesign', () => {
     expect(html).toContain('aria-labelledby="pharmacy-sales"');
     expect(html).toContain('Pharmacy sales, net of refunds');
     expect(html).not.toContain('role="alert"');
-  });
-
-  test('revenue: with no priced subscription the what-if says there is nothing to project', async () => {
-    clientBox.rowsByTable = {};
-    await signInAs('founder', 'super_admin');
-
-    const html = await render('./revenue/page');
-
-    const card = html.slice(html.indexOf('id="income-what-if"'));
-    expect(card).toContain('Nothing to project yet');
-    expect(card).not.toContain('type="range"');
   });
 
   test('revenue: in Bengali no primary sentence is left in English', async () => {
