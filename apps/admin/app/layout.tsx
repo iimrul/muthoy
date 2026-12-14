@@ -9,6 +9,7 @@ import { roleLabel } from '../lib/adminPresentation';
 import AdminNavigation, { type NavigationGroup } from '../components/AdminNavigation';
 import AppearanceControls from '../components/AppearanceControls';
 import LanguageControl from '../components/LanguageControl';
+import SamePageNavigation from '../components/SamePageNavigation';
 import BrandMark from '../components/ui/BrandMark';
 import Icon, { type IconName } from '../components/ui/Icon';
 import { LOCALE_COOKIE, parseLocale } from '../i18n/locale';
@@ -270,6 +271,8 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang={locale} {...appearanceAttributes(appearance)} className={fonts}>
       <body className="min-h-screen bg-canvas font-sans text-richBlack antialiased">
+        {/* Same-page query links (paging, tabs, Clear) load the whole page. */}
+        <SamePageNavigation />
         <a href="#main-content" className="admin-skip-link">{t('Skip to content')}</a>
         <div className="admin-shell">
           {/* lg and wider: the white sidebar. Hidden below lg, where the green
