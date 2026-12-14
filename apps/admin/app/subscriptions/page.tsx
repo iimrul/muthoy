@@ -1,29 +1,26 @@
 import Link from 'next/link';
-import DataTable, { type DataColumn } from '../../components/DataTable';
-import AuditSourceNotice from '../../components/AuditSourceNotice';
 import ErrorNotice from '../../components/ErrorNotice';
-import { EmptyState, FilterForm, Pager } from '../../components/PageParts';
-import { formatMoney } from '@muthoy/utils';
-import type { AdminAuditEntry } from '../../lib/adminAudit';
+import { FilterForm, Pager } from '../../components/PageParts';
+import { ChangeHistory, LifecycleNotice } from '../../components/billing/SubscriptionNotes';
+import SubscriptionSummary from '../../components/billing/SubscriptionSummary';
+import SubscriptionTable from '../../components/billing/SubscriptionTable';
+import Callout from '../../components/ui/Callout';
+import Card from '../../components/ui/Card';
+import Disclosure from '../../components/ui/Disclosure';
+import EmptyState from '../../components/ui/EmptyState';
+import Icon from '../../components/ui/Icon';
+import PageHero from '../../components/ui/PageHero';
+import { formatNumber } from '@muthoy/utils';
+import type { Translate } from '../../i18n/translate';
 import { auditHistory } from '../../lib/adminAuditStore';
 import { requireAdminPermission } from '../../lib/adminAuthz';
+import { needsAttention } from '../../lib/adminBillingPresentation';
 import { parseListQuery } from '../../lib/adminFilters';
+import { getTranslator } from '../../lib/adminLocale';
 import { subscriptionsOverview, type SubscriptionsOverview } from '../../lib/adminPlatformQueries';
-import {
-  LIFECYCLE_OVERRIDE_UNAVAILABLE,
-  nextBillingBasisLabel,
-  upcomingExpirations,
-  type SubscriptionDetailRow,
-} from '../../lib/adminSubscriptionViews';
-import {
-  billingCycleLabel,
-  formatCount,
-  formatDhakaDate,
-  formatDhakaDateTime,
-  statusLabel,
-  SUBSCRIPTION_STATUSES,
-  tierLabel,
-} from '../../lib/adminViews';
+import { formatClockTime, knownOrHumanized } from '../../lib/adminPresentation';
+import { upcomingExpirations } from '../../lib/adminSubscriptionViews';
+import { billingCycleLabel, statusLabel, SUBSCRIPTION_STATUSES, tierLabel } from '../../lib/adminViews';
 import { toDisplayMessage } from '../../lib/errors';
 
 // Batch 3 §8.3 — Subscriptions.
@@ -49,6 +46,11 @@ import { toDisplayMessage } from '../../lib/errors';
 // a disabled button: a greyed-out control says "this exists and you may not use
 // it", and the truth is that the design was withdrawn. §8.3(ii)'s entitlement
 // refresh was removed from the panel entirely in this same batch (E11).
+//
+// 2026-12-14 redesign: the hero, the lifted summary (components/billing/
+// SubscriptionSummary.tsx), the table (SubscriptionTable.tsx) and the two
+// notes (SubscriptionNotes.tsx) are look only. The gate, the query, the
+// filters, the clock reading and the audit filter below are unchanged.
 
 export const dynamic = 'force-dynamic';
 
@@ -76,68 +78,18 @@ const SUBSCRIPTION_AUDIT_PREFIXES = [
   'account.',
 ] as const;
 
-const COLUMNS: readonly DataColumn<SubscriptionDetailRow>[] = [
-  { heading: 'Account', cell: (row) => row.accountLabel },
-  { heading: 'Plan', cell: (row) => tierLabel(row.tier) },
-  { heading: 'Cycle', cell: (row) => billingCycleLabel(row.billingCycle) },
-  { heading: 'Subscription status', cell: (row) => statusLabel(row.status) },
-  { heading: 'Entitlement status', cell: (row) => statusLabel(row.entitlementStatus) },
-  {
-    heading: 'Billed amount',
-    // An admin grant bills nothing, so it shows no plan price (migration 42).
-    cell: (row) => (row.billedAmountPaisa === null ? 'No charge' : formatMoney(row.billedAmountPaisa)),
-    isMoney: true,
-    align: 'right',
-  },
-  { heading: 'Started', cell: (row) => formatDhakaDate(row.startsAt) },
-  { heading: 'Paid through', cell: (row) => formatDhakaDate(row.paidThrough) },
-  {
-    heading: 'Next billing',
-    cell: (row) =>
-      row.nextBilling.on === null ? (
-        '—'
-      ) : (
-        <>
-          {formatDhakaDate(row.nextBilling.on)}
-          <span className="ml-1 text-xs text-midGray">
-            ({nextBillingBasisLabel(row.nextBilling.basis)})
-          </span>
-        </>
-      ),
-  },
-  {
-    heading: 'Renewals',
-    cell: (row) =>
-      row.latestRenewal === null ? (
-        '—'
-      ) : (
-        <>
-          {formatCount(row.renewalCount)}
-          <span className="ml-1 text-xs text-midGray">
-            (latest {formatDhakaDate(row.latestRenewal.verifiedAt)})
-          </span>
-        </>
-      ),
-  },
-  { heading: 'Grace ends', cell: (row) => formatDhakaDate(row.graceEndsAt) },
-];
-
-const AUDIT_COLUMNS: readonly DataColumn<AdminAuditEntry>[] = [
-  { heading: 'When', cell: (entry) => formatDhakaDateTime(entry.at) },
-  { heading: 'Actor', cell: (entry) => entry.actor },
-  { heading: 'Action', cell: (entry) => entry.action },
-  { heading: 'Target', cell: (entry) => entry.target ?? '—' },
-  { heading: 'Outcome', cell: (entry) => entry.outcome },
-];
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'Any status' },
-  // ROUND 14 FINDING 7: the five statuses `billing_subscriptions.status`
-  // allows, not the six entitlement ones. `trialing` is not among them -- a
-  // trial lives in the entitlement snapshot, which is the only record holding
-  // its end date -- so offering it here returned zero rows and zero total.
-  ...SUBSCRIPTION_STATUSES.map((status) => ({ value: status, label: statusLabel(status) })),
-];
+/**
+ * ROUND 14 FINDING 7: the five statuses `billing_subscriptions.status`
+ * allows, not the six entitlement ones. `trialing` is not among them -- a
+ * trial lives in the entitlement snapshot, which is the only record holding
+ * its end date -- so offering it here returned zero rows and zero total.
+ */
+function statusOptions(t: Translate) {
+  return [
+    { value: '', label: t('Any status') },
+    ...SUBSCRIPTION_STATUSES.map((status) => ({ value: status, label: t(statusLabel(status)) })),
+  ];
+}
 
 type Result =
   | { ok: true; data: SubscriptionsOverview; nowMs: number }
@@ -147,9 +99,10 @@ async function loadSubscriptions(
   query: Parameters<typeof subscriptionsOverview>[0],
 ): Promise<Result> {
   try {
-    // ONE clock reading, used for the "bills within seven days" summary. The
-    // read itself takes no instant: every figure it returns is a stored value
-    // or a count, so there is nothing in it for a clock to change.
+    // ONE clock reading, used for the "bills within seven days" summary and
+    // every "ends in N days" on the page. The read itself takes no instant:
+    // every figure it returns is a stored value or a count, so there is
+    // nothing in it for a clock to change.
     const now = new Date();
     return { ok: true, data: await subscriptionsOverview(query), nowMs: now.getTime() };
   } catch (error: unknown) {
@@ -169,31 +122,30 @@ function carriedParams(raw: Record<string, string | string[] | undefined>): Reco
   return carried;
 }
 
-function LifecycleNotice() {
-  return (
-    <section
-      aria-labelledby="lifecycle-overrides"
-      className="mt-6 rounded-xl border border-warning/30 bg-warningBg p-4"
-    >
-      <h2 id="lifecycle-overrides" className="text-base font-semibold text-warning">
-        Lifecycle overrides are unavailable
-      </h2>
-      <p className="mt-1 text-sm text-warning">{LIFECYCLE_OVERRIDE_UNAVAILABLE}</p>
-    </section>
-  );
-}
-
 interface SubscriptionsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function SubscriptionsPage({ searchParams }: SubscriptionsPageProps) {
+  let session: Awaited<ReturnType<typeof requireAdminPermission>>;
   try {
-    await requireAdminPermission('subscriptions.read');
+    session = await requireAdminPermission('subscriptions.read');
   } catch (error: unknown) {
     console.error('[admin] subscriptions denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
+
+  const { locale, t } = await getTranslator();
+  // English fine print on a Bengali page is marked as English.
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const hero = (
+    <PageHero
+      eyebrow={t('Business')}
+      title={t('Subscriptions')}
+      lead={t('Who is on a trial, who pays, and whose plan ends soon.')}
+    />
+  );
 
   const raw = await searchParams;
   const parsed = parseListQuery(raw);
@@ -202,28 +154,50 @@ export default async function SubscriptionsPage({ searchParams }: SubscriptionsP
     // still renders its form so the operator can correct it. Nothing is read.
     return (
       <>
-        <h1 className="text-xl font-semibold">Subscriptions</h1>
-        <p role="alert" className="mt-4 text-sm text-richBlack">
-          {parsed.message}
-        </p>
-        <FilterForm
-          selects={[{ name: 'status', label: 'Status', value: '', options: STATUS_OPTIONS }]}
-        />
-        <LifecycleNotice />
+        {hero}
+        <div className="admin-stack">
+          <Card title={t('That filter could not be used')} icon="filter" tone="attention">
+            <Callout tone="problem" role="alert" title={t('Nothing was loaded. Change the filter and try again.')}>
+              <span lang={fine}>{parsed.message}</span>
+            </Callout>
+            <FilterForm
+              t={t}
+              title={t('Filter subscriptions')}
+              selects={[{ name: 'status', label: t('Status'), value: '', options: statusOptions(t) }]}
+            />
+          </Card>
+          <LifecycleNotice fineLang={fine} t={t} />
+        </div>
       </>
     );
   }
 
   const query = parsed.query;
   const result = await loadSubscriptions(query);
-  if (!result.ok) return <ErrorNotice message={result.message} />;
+  if (!result.ok) {
+    return (
+      <>
+        {hero}
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
+  }
 
   const { rows, meta, undatedVerifiedOrders, cycles, tiers } = result.data;
   const upcoming = upcomingExpirations(rows, result.nowMs, UPCOMING_DAYS);
+  const upcomingIds = new Set(upcoming.map((row) => row.id));
+  const attentionCount = rows.filter((row) => needsAttention(row, upcomingIds)).length;
   const hasFilter =
     (query.status ?? '').length > 0
     || (query.plan ?? '').length > 0
     || (query.cycle ?? '').length > 0;
+  // Visibility only: each linked page runs its own server gate. A link the
+  // reader cannot follow is not offered.
+  const canOpenAccounts = session.permissions.includes('accounts.read');
+  const canOpenPayments = session.permissions.includes('payments.read');
+  const canOpenBilling = session.permissions.includes('revenue.read');
 
   // §8.3's change history. The actions are matched by PREFIX against the
   // recorded action name, so a new subscription action is included the day it
@@ -234,104 +208,148 @@ export default async function SubscriptionsPage({ searchParams }: SubscriptionsP
     SUBSCRIPTION_AUDIT_PREFIXES.some((prefix) => entry.action.startsWith(prefix)),
   );
 
+  const emptyMessage = meta.isPastEnd
+    ? t('That page is past the end of the list. There are {count} subscriptions in total.', {
+        count: formatNumber(meta.total),
+      })
+    : hasFilter
+      ? t('No subscription matches these filters.')
+      : t('No subscription has been created yet.');
+
   return (
     <>
-      <h1 className="text-xl font-semibold">Subscriptions</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Read-only. The billed amount is the plan price for that tier and cycle. It is not a charged
-        total, not a collected sum, and not a figure to read as income.
-      </p>
-
-      <FilterForm
-        selects={[
-          { name: 'status', label: 'Status', value: query.status ?? '', options: STATUS_OPTIONS },
-          {
-            name: 'plan',
-            label: 'Tier',
-            value: query.plan ?? '',
-            options: [
-              { value: '', label: 'Any tier' },
-              ...tiers.map((tier) => ({ value: tier, label: tierLabel(tier) })),
-            ],
-          },
-          {
-            name: 'cycle',
-            label: 'Cycle',
-            value: query.cycle ?? '',
-            options: [
-              { value: '', label: 'Any cycle' },
-              ...cycles.map((cycle) => ({ value: cycle, label: billingCycleLabel(cycle) })),
-            ],
-          },
-        ]}
-      />
-
-      <p className="mt-4 text-sm text-midGray">
-        {formatCount(upcoming.length)} of the {formatCount(rows.length)} on this page{' '}
-        {upcoming.length === 1 ? 'bills' : 'bill'} within {UPCOMING_DAYS} days.
-        {undatedVerifiedOrders > 0 ? (
-          <>
-            {' '}
-            {formatCount(undatedVerifiedOrders)} verified payment order
-            {undatedVerifiedOrders === 1 ? '' : 's'} carry no verification timestamp and are
-            therefore absent from the renewal counts — counted instead among the{' '}
-            <Link href="/revenue" className="underline">
-              billing exceptions
+      <PageHero
+        eyebrow={t('Business')}
+        title={t('Subscriptions')}
+        lead={t('Who is on a trial, who pays, and whose plan ends soon.')}
+        meta={
+          <span className="admin-hero-chip">
+            <Icon name="clock" size={14} />
+            {t('Updated {time}', { time: formatClockTime(result.nowMs) })}
+          </span>
+        }
+        actions={
+          canOpenPayments ? (
+            <Link href="/payments" prefetch={false} className="admin-button">
+              <Icon name="receipt" size={18} />
+              {t('Payment orders')}
             </Link>
-            .
-          </>
-        ) : null}
-      </p>
-
-      {rows.length === 0 ? (
-        <EmptyState
-          message={
-            meta.isPastEnd
-              ? 'That page is past the end of the list. There are '
-                + meta.total
-                + ' subscriptions in total.'
-              : hasFilter
-                ? 'No subscription matches these filters. The filters are applied in the query, so this is the real count.'
-                : 'No subscription has been created yet. No demo data ships, so a fresh platform is empty.'
-          }
+          ) : undefined
+        }
+      />
+      <div className="admin-stack">
+        <SubscriptionSummary
+          rows={rows}
+          total={meta.total}
+          hasFilter={hasFilter}
+          attentionCount={attentionCount}
+          soonDays={UPCOMING_DAYS}
+          t={t}
         />
-      ) : (
-        <>
-          <div className="mt-4">
-            <DataTable
-              columns={COLUMNS}
-              rows={rows}
-              rowKey={(row) => row.id}
-              emptyMessage="No subscription has been created yet."
-            />
-          </div>
-          {/* The pager's total is EXACT and carries the same filters as the
-              rows. The ordering by next billing date is applied within the
-              page, because that date is a different column per status and no
-              single SQL order expresses it — stated, not hidden. */}
-          <Pager meta={meta} params={carriedParams(raw)} noun="subscriptions" />
-        </>
-      )}
 
-      <LifecycleNotice />
+        {undatedVerifiedOrders > 0 ? (
+          <Callout tone="attention" title={t('Some paid orders have no payment time')}>
+            <p>
+              {t('{count} paid orders have no confirmation time, so they are not in the renewal counts.', {
+                count: formatNumber(undatedVerifiedOrders),
+              })}
+            </p>
+            {canOpenBilling ? (
+              <p className="mt-1">
+                <Link href="/revenue" className="admin-link">
+                  {t('See them under billing exceptions')}
+                  <Icon name="arrow-right" size={16} />
+                </Link>
+              </p>
+            ) : null}
+          </Callout>
+        ) : null}
 
-      <section aria-labelledby="change-history" className="mt-8">
-        <h2 id="change-history" className="text-base font-semibold">
-          Change history
-        </h2>
-        <p className="mt-1 text-sm text-midGray">
-          Subscription, payment and account actions, newest first.
-        </p>
-        <AuditSourceNotice unavailable={history.unavailable} />
-        <div className="mt-3">
-          <DataTable
-            columns={AUDIT_COLUMNS}
-            rows={changes}
-            rowKey={(entry) => entry.at + entry.actor + entry.action}
-            emptyMessage="No subscription, payment or account action has been recorded yet."
+        <Card
+          id="subscription-list"
+          title={t('All subscriptions')}
+          description={t('Soonest date first. Rows that need attention are marked.')}
+          icon="subscriptions"
+          flush
+        >
+          <FilterForm
+            t={t}
+            title={t('Filter subscriptions')}
+            selects={[
+              { name: 'status', label: t('Status'), value: query.status ?? '', options: statusOptions(t) },
+              {
+                name: 'plan',
+                label: t('Plan'),
+                value: query.plan ?? '',
+                options: [
+                  { value: '', label: t('Any plan') },
+                  ...tiers.map((tier) => ({ value: tier, label: t(knownOrHumanized(tier, tierLabel(tier))) })),
+                ],
+              },
+              {
+                name: 'cycle',
+                label: t('Billing period'),
+                value: query.cycle ?? '',
+                options: [
+                  { value: '', label: t('Any period') },
+                  ...cycles.map((cycle) => ({
+                    value: cycle,
+                    label: t(knownOrHumanized(cycle, billingCycleLabel(cycle))),
+                  })),
+                ],
+              },
+            ]}
           />
-        </div>
-      </section>
+
+          {rows.length === 0 ? (
+            <EmptyState
+              illustration={hasFilter ? 'search' : 'empty'}
+              message={emptyMessage}
+              action={
+                hasFilter || meta.isPastEnd ? (
+                  <Link href="/subscriptions" className="admin-button" data-variant="secondary">
+                    {t('Show all subscriptions')}
+                  </Link>
+                ) : undefined
+              }
+            />
+          ) : (
+            <>
+              <SubscriptionTable
+                rows={rows}
+                upcomingIds={upcomingIds}
+                nowMs={result.nowMs}
+                canOpenAccounts={canOpenAccounts}
+                t={t}
+              />
+              {/* The pager's total is EXACT and carries the same filters as the
+                  rows. The ordering by next billing date is applied within the
+                  page, because that date is a different column per status and no
+                  single SQL order expresses it — stated, not hidden. */}
+              <Pager meta={meta} params={carriedParams(raw)} noun={t('subscriptions')} t={t} />
+            </>
+          )}
+
+          <div className="px-5 pb-5 pt-3">
+            <Disclosure summary={t('What counts here?')}>
+              <p lang={fine}>
+                Read-only. The billed amount is the plan price for that tier and cycle. It is not a charged
+                total, not a collected sum, and not a figure to read as income.
+              </p>
+              <p lang={fine} className="mt-2">
+                {formatNumber(upcoming.length)} of the {formatNumber(rows.length)} on this page{' '}
+                {upcoming.length === 1 ? 'bills' : 'bill'} within {UPCOMING_DAYS} days. The list is sorted by
+                next billing date within each page; the filters are applied in the query, so every count is
+                the real count.
+              </p>
+            </Disclosure>
+          </div>
+        </Card>
+
+        <LifecycleNotice fineLang={fine} t={t} />
+
+        <ChangeHistory entries={changes} unavailable={history.unavailable} fineLang={fine} t={t} />
+      </div>
     </>
   );
 }

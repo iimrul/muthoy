@@ -1,18 +1,23 @@
 import Link from 'next/link';
+import { formatNumber } from '@muthoy/utils';
 import ErrorNotice from '../../components/ErrorNotice';
-import { EmptyState, FilterForm, Pager } from '../../components/PageParts';
+import { EmptyState, Pager } from '../../components/PageParts';
+import PharmacyFilters from '../../components/pharmacies/PharmacyFilters';
+import PharmacyListTable from '../../components/pharmacies/PharmacyListTable';
+import Callout from '../../components/ui/Callout';
+import Card from '../../components/ui/Card';
+import Disclosure from '../../components/ui/Disclosure';
+import Icon from '../../components/ui/Icon';
+import PageHero from '../../components/ui/PageHero';
 import { requireAdminPermission } from '../../lib/adminAuthz';
 import { parseListQuery } from '../../lib/adminFilters';
+import { getTranslator } from '../../lib/adminLocale';
+import { hasListFilter } from '../../lib/adminPharmacyPresentation';
 import {
   listShopDistricts,
   listShopsPage,
   type ShopListPage,
 } from '../../lib/adminPlatformQueries';
-import {
-  COMMERCIAL_STATUSES,
-  formatDhakaDate,
-  formatDhakaDateTime,
-} from '../../lib/adminViews';
 import { toDisplayMessage } from '../../lib/errors';
 
 // Batch 3 §8.2 — Pharmacy Management.
@@ -31,56 +36,49 @@ import { toDisplayMessage } from '../../lib/errors';
 // test. `parseListQuery` runs the SHARED schema over the search params, and a
 // malformed one is reported rather than thrown — a stale bookmark is not a
 // server fault.
+//
+// 2026-12-14 redesign: the same reads and the same form fields, drawn as a
+// directory — the filters in one card, the list in the next, plan and access
+// as badges, human dates. The rows, the components and the words live in
+// components/pharmacies/.
 
 export const dynamic = 'force-dynamic';
 
-const PLAN_OPTIONS = [
-  { value: '', label: 'Any plan' },
-  { value: 'free', label: 'free' },
-  { value: 'pro', label: 'pro' },
-  { value: 'ultra', label: 'ultra' },
-];
-
-// Round 13 finding 8: built from the schema's own allowed values. The hand
-// written list offered `suspended`, which no row can hold, and omitted
-// `read_only`, which is the status that restricts a pharmacy.
-const STATUS_OPTIONS = [
-  { value: '', label: 'Any status' },
-  ...COMMERCIAL_STATUSES.map((status) => ({ value: status, label: status })),
-];
-
-const SORT_OPTIONS = [
-  { value: 'registered_desc', label: 'Newest registration' },
-  { value: 'registered_asc', label: 'Oldest registration' },
-  { value: 'activity_desc', label: 'Most recent change' },
-  { value: 'activity_asc', label: 'Least recent change' },
-];
-
 type PharmaciesResult =
-  | { ok: true; page: ShopListPage; districts: readonly string[] }
+  | { ok: true; page: ShopListPage; districts: readonly string[]; nowMs: number }
   | { ok: false; message: string };
 
 async function loadPharmacies(
   query: Parameters<typeof listShopsPage>[0],
 ): Promise<PharmaciesResult> {
   try {
+    const nowMs = Date.now();
     const [page, districts] = await Promise.all([listShopsPage(query), listShopDistricts()]);
-    return { ok: true, page, districts };
+    return { ok: true, page, districts, nowMs };
   } catch (error: unknown) {
     console.error('[admin] the pharmacy list failed to load:', error);
     return { ok: false, message: toDisplayMessage(error) };
   }
 }
 
+const CARRIED_KEYS = ['search', 'district', 'plan', 'status', 'sort', 'pageSize', 'from', 'to'] as const;
+
 /** The params to carry forward in pager links, as plain strings. */
 function carriedParams(raw: Record<string, string | string[] | undefined>): Record<string, string> {
   const carried: Record<string, string> = {};
-  for (const key of ['search', 'district', 'plan', 'status', 'sort', 'pageSize', 'from', 'to']) {
+  for (const key of CARRIED_KEYS) {
     const value = raw[key];
     const first = typeof value === 'string' ? value : Array.isArray(value) ? value[0] : undefined;
     if (first !== undefined && first.length > 0) carried[key] = first;
   }
   return carried;
+}
+
+/** The first value of a raw param, for echoing a link that did not parse. */
+function rawText(raw: Record<string, string | string[] | undefined>, key: string): string {
+  const value = raw[key];
+  const first = typeof value === 'string' ? value : Array.isArray(value) ? value[0] : undefined;
+  return (first ?? '').slice(0, 120);
 }
 
 interface PharmaciesPageProps {
@@ -90,161 +88,176 @@ interface PharmaciesPageProps {
 export default async function PharmaciesPage({ searchParams }: PharmaciesPageProps) {
   // W4-06: authorization FIRST. The denial happens before the query, not after
   // it, so a forbidden role never reaches the service-role client.
+  let permissions: readonly string[];
   try {
-    await requireAdminPermission('shops.read');
+    const session = await requireAdminPermission('shops.read');
+    permissions = session.permissions;
   } catch (error: unknown) {
     console.error('[admin] pharmacy list denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return (
+      <>
+        <PageHero eyebrow={t('Business')} title={t('Pharmacies')} />
+        <div className="admin-stack">
+          <ErrorNotice message={toDisplayMessage(error)} t={t} />
+        </div>
+      </>
+    );
   }
+
+  const { locale, t } = await getTranslator();
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const hero = (lead?: string) => (
+    <PageHero
+      eyebrow={t('Business')}
+      title={t('Pharmacies')}
+      lead={lead}
+      actions={
+        permissions.includes('accounts.read') ? (
+          <Link href="/accounts" className="admin-button" data-variant="ghost">
+            <Icon name="users" size={18} />
+            {t('Owner accounts')}
+          </Link>
+        ) : null
+      }
+    />
+  );
 
   const raw = await searchParams;
   const parsed = parseListQuery(raw);
   if (!parsed.ok) {
-    // A filter that does not parse is reported WITH the reason, and the page
-    // still renders its form so the operator can correct it.
+    // A filter that does not parse is reported, and the page still renders its
+    // form — with what was typed — so the operator can correct it. No business
+    // read happens on this path, so the district list is not offered here.
     return (
       <>
-        <h1 className="text-xl font-semibold">Pharmacies</h1>
-        <p role="alert" className="mt-4 text-sm text-richBlack">
-          {parsed.message}
-        </p>
-        <FilterForm
-          search={{ value: '', label: 'Name or phone', placeholder: 'Banani, or 01712…' }}
-          selects={[
-            { name: 'plan', label: 'Plan', value: '', options: PLAN_OPTIONS },
-            { name: 'status', label: 'Status', value: '', options: STATUS_OPTIONS },
-            { name: 'sort', label: 'Sort', value: 'registered_desc', options: SORT_OPTIONS },
-          ]}
-        />
+        {hero()}
+        <div className="admin-stack">
+          <Card title={t('Find a pharmacy')} icon="search">
+            <Callout tone="problem" role="alert" title={t('This link has a filter that cannot be used.')}>
+              {t('Change it below, or start again with no filters.')}{' '}
+              <span lang={fine}>{parsed.message}</span>
+            </Callout>
+            <PharmacyFilters
+              values={{
+                search: rawText(raw, 'search'),
+                district: '',
+                plan: '',
+                status: '',
+                sort: 'registered_desc',
+                from: '',
+                to: '',
+              }}
+              districts={[]}
+              t={t}
+            />
+          </Card>
+        </div>
       </>
     );
   }
 
   const query = parsed.query;
   const result = await loadPharmacies(query);
-  if (!result.ok) return <ErrorNotice message={result.message} />;
+  if (!result.ok) {
+    return (
+      <>
+        {hero()}
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
+  }
 
   const { rows, meta } = result.page;
-  const hasFilter =
-    (query.search ?? '').length > 0 ||
-    (query.district ?? '').length > 0 ||
-    (query.plan ?? '').length > 0 ||
-    (query.status ?? '').length > 0;
+  const filtered = hasListFilter(query);
+  const params = carriedParams(raw);
+  const total = formatNumber(meta.total);
+  const firstPageParams = new URLSearchParams(params).toString();
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Pharmacies</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Read-only. Search covers the pharmacy name, its Latin-script name and its phone number.
-      </p>
+      {hero(t('Every pharmacy registered on Muthoy. Open one to see its plan, people and support history.'))}
+      <div className="admin-stack">
+        <Card
+          title={t('Find a pharmacy')}
+          description={t('Search by name, in Bangla or English letters, or by phone number.')}
+          icon="search"
+        >
+          <PharmacyFilters
+            values={{
+              search: query.search ?? '',
+              district: query.district ?? '',
+              plan: query.plan ?? '',
+              status: query.status ?? '',
+              sort: query.sort ?? 'registered_desc',
+              from: query.from ?? '',
+              to: query.to ?? '',
+            }}
+            districts={result.districts}
+            hidden={query.pageSize === undefined ? {} : { pageSize: String(query.pageSize) }}
+            t={t}
+          />
+        </Card>
 
-      <FilterForm
-        search={{
-          value: query.search ?? '',
-          label: 'Name or phone',
-          placeholder: 'Banani, or 01712…',
-        }}
-        selects={[
-          {
-            name: 'district',
-            label: 'District',
-            value: query.district ?? '',
-            options: [
-              { value: '', label: 'Any district' },
-              ...result.districts.map((district) => ({ value: district, label: district })),
-            ],
-          },
-          { name: 'plan', label: 'Plan', value: query.plan ?? '', options: PLAN_OPTIONS },
-          { name: 'status', label: 'Status', value: query.status ?? '', options: STATUS_OPTIONS },
-          {
-            name: 'sort',
-            label: 'Sort',
-            value: query.sort ?? 'registered_desc',
-            options: SORT_OPTIONS,
-          },
-        ]}
-      />
-
-      {rows.length === 0 ? (
-        <EmptyState
-          message={
-            meta.isPastEnd
-              ? 'That page is past the end of the list. There are ' +
-                meta.total +
-                ' pharmacies in total.'
-              : hasFilter
-                ? 'No pharmacy matches these filters. The filters are applied in the query, so this is the real count.'
-                : 'No pharmacy has registered yet. No demo data ships, so a fresh platform is empty.'
+        <Card
+          id="pharmacy-list"
+          title={
+            filtered
+              ? meta.total === 1
+                ? t('1 pharmacy matches')
+                : t('{count} pharmacies match', { count: total })
+              : meta.total === 1
+                ? t('1 pharmacy in total')
+                : t('{count} pharmacies in total', { count: total })
           }
-        />
-      ) : (
-        <>
-          {/* A-04: the seven columns measured 132px wider than a 360px
-              viewport; the wrapper scrolls the table, not the whole page. */}
-          <div className="admin-table-scroll mt-4" role="region" aria-label="Pharmacy list" tabIndex={0}>
-          <table className="w-full min-w-[48rem] text-sm">
-            <caption className="sr-only">
-              Pharmacies, {meta.total} in total, page {meta.page} of {Math.max(1, meta.pageCount)}.
-            </caption>
-            <thead>
-              <tr className="border-b border-black/10 text-left">
-                <th scope="col" className="py-1 font-medium">
-                  Pharmacy
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Phone
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  District
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Plan
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Status
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Registered
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Last change
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((shop) => (
-                <tr key={shop.id} className="border-b border-black/5">
-                  <th scope="row" className="py-1 text-left font-normal">
-                    <Link href={'/shops/' + shop.id} className="underline">
-                      {shop.name}
-                    </Link>
-                    {/* The Latin-script name, where one exists and differs —
-                        it is what a search for "Banani" may have matched on. */}
-                    {shop.nameEn !== null && shop.nameEn.length > 0 && shop.nameEn !== shop.name ? (
-                      <span className="ml-1 text-xs text-midGray">{shop.nameEn}</span>
-                    ) : null}
-                  </th>
-                  {/* Phone is a credential as well as contact detail, so it
-                      renders in the mono variable, where its digits align. */}
-                  <td className="py-1 font-mono text-xs">{shop.phone}</td>
-                  <td className="py-1">{shop.district ?? '—'}</td>
-                  <td className="py-1">{shop.plan}</td>
-                  <td className="py-1">{shop.commercialStatus}</td>
-                  <td className="py-1">{formatDhakaDate(shop.createdAt)}</td>
-                  {/* "Last change", not "last seen": the initial schema has no
-                      updated_at trigger and keeps the CLIENT's timestamp for
-                      last-write-wins, so this is the last change that SYNCED,
-                      not the last time somebody opened the app. */}
-                  <td className="py-1">{formatDhakaDateTime(shop.updatedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          description={t('Click a row to open that pharmacy. Nothing can be changed on this page.')}
+          icon="pharmacies"
+          flush={rows.length > 0}
+        >
+          {rows.length > 0 ? (
+            <>
+              <PharmacyListTable rows={rows} nowMs={result.nowMs} t={t} />
+              <Pager meta={meta} params={params} noun={t('pharmacies')} t={t} />
+            </>
+          ) : meta.isPastEnd ? (
+            <EmptyState
+              illustration="search"
+              message={t('Nothing on this page. The list has {count} pharmacies.', { count: total })}
+              action={
+                <Link href={'?' + firstPageParams} className="admin-button" data-variant="secondary">
+                  {t('Go to the first page')}
+                </Link>
+              }
+            />
+          ) : filtered ? (
+            <EmptyState
+              illustration="search"
+              message={t('No pharmacy matches your search. Try fewer filters.')}
+              action={
+                <Link href="?" className="admin-button" data-variant="secondary">
+                  {t('Clear all filters')}
+                </Link>
+              }
+            />
+          ) : (
+            <EmptyState
+              message={t('No pharmacy has joined yet. One will show up here as soon as it registers.')}
+            />
+          )}
+          <div className={rows.length > 0 ? 'px-5 pb-4' : undefined}>
+            <Disclosure summary={t('What counts here?')} variant="plain">
+              <p lang={fine}>
+                Search covers the pharmacy name, its Latin-script name and its phone number. The
+                filters are applied in the query, so every count is the real count. &quot;Last update
+                received&quot; is the last change that synced from the pharmacy&apos;s phone, not the
+                last time somebody opened the app.
+              </p>
+            </Disclosure>
           </div>
-
-          <Pager meta={meta} params={carriedParams(raw)} noun="pharmacies" />
-        </>
-      )}
+        </Card>
+      </div>
     </>
   );
 }

@@ -1,56 +1,22 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import DataTable, { type DataColumn } from '../../../components/DataTable';
-import DetailList from '../../../components/DetailList';
+import AccountActions from '../../../components/accounts/AccountActions';
+import AccountOverview from '../../../components/accounts/AccountOverview';
+import AccountRecords from '../../../components/accounts/AccountRecords';
 import ErrorNotice from '../../../components/ErrorNotice';
+import Icon from '../../../components/ui/Icon';
+import OutcomeBanner from '../../../components/ui/OutcomeBanner';
+import PageHero from '../../../components/ui/PageHero';
+import type { Translate } from '../../../i18n/translate';
+import { grantBasePaidThrough } from '../../../lib/adminAccountsPresentation';
 import { requireAdminPermission } from '../../../lib/adminAuthz';
-import { outcomeNote } from '../../../lib/adminOutcomes';
-import ActionButton from '../../../components/ActionButton';
-import { ADMIN_FORM_PATHS } from '../../../lib/adminFormPaths';
+import { getTranslator } from '../../../lib/adminLocale';
+import { OUTCOME_SENTENCES, outcomeNote } from '../../../lib/adminOutcomes';
 import { getAccountDetail, type AccountDetailView } from '../../../lib/adminQueries';
-import {
-  billingCycleLabel,
-  formatDhakaDate,
-  isUuid,
-  statusLabel,
-  tierLabel,
-  type MembershipRow,
-  type ShopRow,
-  type SubscriptionRow,
-} from '../../../lib/adminViews';
+import { EMPTY_VALUE, isUuid } from '../../../lib/adminViews';
 import { toDisplayMessage } from '../../../lib/errors';
 
 export const dynamic = 'force-dynamic';
-
-const SHOP_COLUMNS: readonly DataColumn<ShopRow>[] = [
-  {
-    heading: 'Shop',
-    cell: (shop) => (
-      <Link href={`/shops/${shop.id}`} className="font-medium underline">
-        {shop.name}
-      </Link>
-    ),
-  },
-  { heading: 'Plan', cell: (shop) => tierLabel(shop.plan) },
-  { heading: 'Commercial status', cell: (shop) => statusLabel(shop.commercialStatus) },
-  { heading: 'Registered', cell: (shop) => formatDhakaDate(shop.createdAt) },
-];
-
-const SUBSCRIPTION_COLUMNS: readonly DataColumn<SubscriptionRow>[] = [
-  { heading: 'Plan', cell: (row) => tierLabel(row.tier) + ' ' + billingCycleLabel(row.billingCycle) },
-  { heading: 'Status', cell: (row) => statusLabel(row.status) },
-  { heading: 'Starts', cell: (row) => formatDhakaDate(row.startsAt) },
-  { heading: 'Paid through', cell: (row) => formatDhakaDate(row.paidThrough) },
-  { heading: 'Grace ends', cell: (row) => formatDhakaDate(row.graceEndsAt) },
-  { heading: 'Provider', cell: (row) => row.provider },
-];
-
-const MEMBER_COLUMNS: readonly DataColumn<MembershipRow>[] = [
-  { heading: 'Membership', cell: (row) => row.id },
-  { heading: 'Role', cell: (row) => row.role },
-  { heading: 'Active', cell: (row) => (row.isActive ? 'Yes' : 'No') },
-  { heading: 'Since', cell: (row) => formatDhakaDate(row.createdAt) },
-];
 
 interface AccountPageProps {
   params: Promise<{ id: string }>;
@@ -64,11 +30,50 @@ interface AccountPageProps {
 // The three-outcome reading itself moved to lib/adminOutcomes.ts (§8.9d): this
 // page and /payments each had their own copy, and a third outcome spread across
 // two private copies is how one page ends up telling the truth and the other
-// one not.
+// one not. The keys stay `reconcile` and `grant`: the form route redirects with
+// those words (lib/adminFormRoute.ts).
 const OUTCOME_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   reconcile: 'Plan limits reconciled.',
   grant: 'Plan granted. The shop picks it up the next time its phone is online.',
 });
+
+/**
+ * The outcome of a form post, said plainly. Rendered ONLY when the URL carries
+ * one. The two fixed sentences of lib/adminOutcomes.ts stay word for word
+ * (marked English); the plain line beside them never says "nothing changed".
+ */
+function OutcomeNotice({ note, fineLang, t }: { note: string | null; fineLang: string | undefined; t: Translate }) {
+  if (note === null) return null;
+  if (note === OUTCOME_SENTENCES.applied_unrecorded) {
+    return (
+      <OutcomeBanner tone="problem" title={t('It worked, but the record of it could not be saved.')}>
+        <p className="m-0">{t('Do not press it again. Tell the technical person.')}</p>
+        <p className="m-0" lang={fineLang}>{note}</p>
+      </OutcomeBanner>
+    );
+  }
+  if (note === OUTCOME_SENTENCES.failed) {
+    return (
+      <OutcomeBanner tone="attention" title={t('We are not sure it worked.')}>
+        <p className="m-0">{t('Look at the plan below before you try again.')}</p>
+        <p className="m-0" lang={fineLang}>{note}</p>
+      </OutcomeBanner>
+    );
+  }
+  return note === OUTCOME_MESSAGES.grant ? (
+    <OutcomeBanner tone="success" title={t('Done. The plan was given.')}>
+      {t('The dates below are the new ones. The shop sees them the next time its phone is online.')}
+    </OutcomeBanner>
+  ) : (
+    <OutcomeBanner tone="success" title={t('Done. Limits re-checked.')} />
+  );
+}
+
+/** One read and the page's ONE clock, taken together (React's purity rule keeps Date.now() out of a render). */
+async function loadAccount(id: string): Promise<{ detail: AccountDetailView | null; nowMs: number }> {
+  const detail = await getAccountDetail(id);
+  return { detail, nowMs: Date.now() };
+}
 
 export default async function AccountDetailPage({ params, searchParams }: AccountPageProps) {
   let session;
@@ -76,7 +81,8 @@ export default async function AccountDetailPage({ params, searchParams }: Accoun
     session = await requireAdminPermission('accounts.read');
   } catch (error: unknown) {
     console.error('[admin] account detail denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
 
   // The route param is client input and it decides WHICH account a
@@ -84,13 +90,25 @@ export default async function AccountDetailPage({ params, searchParams }: Accoun
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
-  let detail: AccountDetailView | null;
+  const { locale, t } = await getTranslator();
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const back = { href: '/accounts', label: t('Owner accounts') };
+
+  let loaded: { detail: AccountDetailView | null; nowMs: number };
   try {
-    detail = await getAccountDetail(id);
+    loaded = await loadAccount(id);
   } catch (error: unknown) {
     console.error('[admin] account detail failed to load:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    return (
+      <>
+        <PageHero eyebrow={t('Business')} title={t('Owner account')} back={back} />
+        <div className="admin-stack">
+          <ErrorNotice message={toDisplayMessage(error)} t={t} />
+        </div>
+      </>
+    );
   }
+  const { detail, nowMs } = loaded;
   if (detail === null) notFound();
 
   const { account, entitlement } = detail;
@@ -98,146 +116,51 @@ export default async function AccountDetailPage({ params, searchParams }: Accoun
   // Batch 3 §4.3: the EFFECTIVE set, so an assignment row that narrowed this
   // account hides the control it has already taken away.
   const mayWrite = session.permissions.includes('subscriptions.write');
+  const hasShopName = account.primaryShopName !== EMPTY_VALUE;
 
   return (
     <>
-      <h1 className="text-xl font-semibold">{account.primaryShopName}</h1>
-      <p className="mt-1 text-sm text-midGray">Billing account {account.id}</p>
-
-      {note === null ? null : (
-        <p role="status" className="mt-4 rounded border border-black/10 px-3 py-2 text-sm text-midGray">
-          {note}
-        </p>
-      )}
-
-      {/* E11. The "Refresh entitlement snapshot" button was here. It is gone,
-          along with its server action and its POST endpoint — not disabled, which
-          would have left the capability live behind a greyed-out control. */}
-      <p className="mt-6 rounded-xl border border-warning/30 bg-warningBg p-4 text-sm text-warning">
-        <strong>Entitlement refresh is not an admin action.</strong>{' '}
-        It stamped <code>verified_at</code>, which is the anchor of a device&apos;s
-        offline grace window — so pressing it asserted &ldquo;this account was
-        verified just now&rdquo; when no verification had happened, and reset the
-        window of a device that should have been made to check in. A device
-        refreshes its own snapshot whenever it comes online. This never granted or
-        extended paid access: the RPC does not touch tier, status, paid-through or
-        trial dates.
-      </p>
-
-      {mayWrite ? (
-        <div className="mt-6 flex flex-wrap items-start gap-4">
-          <ActionButton
-            action={ADMIN_FORM_PATHS.reconcileLimits}
-            fieldName="accountId"
-            fieldValue={account.id}
-            label="Reconcile plan limits"
-            hint="Re-applies the plan's shop and staff limits. Grants nothing."
-          />
-        </div>
-      ) : null}
-
-      {mayWrite ? (
-        // Founder decision 2026-11-21 (migration 41). A plain POST like every
-        // other write here; the shared schema and the RPC both re-check it.
-        <form
-          method="post"
-          action={ADMIN_FORM_PATHS.grantPlan}
-          className="mt-6 grid max-w-xl gap-3 rounded-xl border border-black/10 bg-white p-4"
-        >
-          <input type="hidden" name="accountId" value={account.id} />
-          <div>
-            <h2 className="text-sm font-semibold text-richBlack">Grant or extend a plan</h2>
-            <p className="mt-1 text-xs text-midGray">
-              Adds the days to the end of the current paid period, or starts one today. Recorded with your
-              name and the reason. The shop&apos;s phone picks it up the next time it is online.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <label className="flex flex-col gap-1 text-xs text-midGray">
-              Plan
-              <select
-                name="tier"
-                defaultValue="pro"
-                className="rounded border border-black/15 px-2 py-1.5 text-sm text-richBlack"
-              >
-                <option value="pro">Pro</option>
-                <option value="ultra">Ultra</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-midGray">
-              Days
-              <input
-                type="number"
-                name="days"
-                min={1}
-                max={366}
-                defaultValue={30}
-                required
-                className="w-24 rounded border border-black/15 px-2 py-1.5 text-sm text-richBlack"
-              />
-            </label>
-          </div>
-          <label className="flex flex-col gap-1 text-xs text-midGray">
-            Reason (required)
-            <textarea
-              name="reason"
-              required
-              minLength={5}
-              maxLength={500}
-              rows={2}
-              className="rounded border border-black/15 px-2 py-1.5 text-sm text-richBlack"
-            />
-          </label>
-          <button
-            type="submit"
-            className="justify-self-start rounded bg-brand-deepGreen px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
-          >
-            Grant plan
-          </button>
-        </form>
-      ) : null}
-
-      <div className="mt-6">
-        <DetailList
-          items={[
-            { label: 'Plan', value: tierLabel(account.tier) },
-            { label: 'Entitlement status', value: statusLabel(account.status) },
-            { label: 'Access ends', value: formatDhakaDate(account.accessEndsAt) },
-            { label: 'Trial ends', value: formatDhakaDate(entitlement?.trialEndsAt ?? null) },
-            { label: 'Shops', value: String(account.shopCount) },
-            { label: 'Active members', value: String(account.activeMemberCount) },
-            { label: 'Snapshot verified', value: formatDhakaDate(entitlement?.verifiedAt ?? null) },
-          ]}
+      <PageHero
+        eyebrow={t('Owner account')}
+        title={hasShopName ? account.primaryShopName : t('Account without a shop name')}
+        lead={t('What this owner can use, until when, and what you can do.')}
+        back={back}
+        actions={
+          hasShopName ? (
+            <Link href={`/shops/${account.primaryShopId}`} className="admin-button">
+              <Icon name="store" size={18} />
+              {t('Open the pharmacy')}
+            </Link>
+          ) : null
+        }
+      />
+      <div className="admin-stack">
+        <OutcomeNotice note={note} fineLang={fine} t={t} />
+        <AccountOverview
+          account={account}
+          entitlement={entitlement}
+          subscriptions={detail.subscriptions}
+          nowMs={nowMs}
+          fineLang={fine}
+          t={t}
         />
-      </div>
-
-      <h2 className="mt-8 text-lg font-semibold">Shops</h2>
-      <div className="mt-3">
-        <DataTable
-          columns={SHOP_COLUMNS}
-          rows={detail.shops}
-          rowKey={(shop) => shop.id}
-          emptyMessage="This account has no shops."
+        <AccountActions
+          accountId={account.id}
+          currentTier={account.tier}
+          mayWrite={mayWrite}
+          nowMs={nowMs}
+          basePaidThroughMs={grantBasePaidThrough(detail.subscriptions)}
+          fineLang={fine}
+          t={t}
         />
-      </div>
-
-      <h2 className="mt-8 text-lg font-semibold">Subscriptions</h2>
-      <div className="mt-3">
-        <DataTable
-          columns={SUBSCRIPTION_COLUMNS}
-          rows={detail.subscriptions}
-          rowKey={(row) => row.id}
-          emptyMessage="This account has never had a subscription."
-        />
-      </div>
-
-      <h2 className="mt-8 text-lg font-semibold">Memberships</h2>
-      <div className="mt-3">
-        <DataTable
-          columns={MEMBER_COLUMNS}
-          rows={detail.memberships}
-          rowKey={(row) => row.id}
-          emptyMessage="This account has no memberships."
+        <AccountRecords
+          accountId={account.id}
+          primaryShopId={account.primaryShopId}
+          shops={detail.shops}
+          subscriptions={detail.subscriptions}
+          memberships={detail.memberships}
+          fineLang={fine}
+          t={t}
         />
       </div>
     </>

@@ -1,12 +1,18 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { cookies } from 'next/headers';
-import { DM_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { DM_Mono, Hind_Siliguri, Plus_Jakarta_Sans } from 'next/font/google';
 import Link from 'next/link';
 import './globals.css';
 import { currentAdminSession } from '../lib/adminAuthz';
-import AdminNavigation from '../components/AdminNavigation';
+import { roleLabel } from '../lib/adminPresentation';
+import AdminNavigation, { type NavigationGroup } from '../components/AdminNavigation';
 import AppearanceControls from '../components/AppearanceControls';
+import LanguageControl from '../components/LanguageControl';
+import BrandMark from '../components/ui/BrandMark';
+import Icon, { type IconName } from '../components/ui/Icon';
+import { LOCALE_COOKIE, parseLocale } from '../i18n/locale';
+import { createTranslator, type Translate } from '../i18n/translate';
 import { APPEARANCE_COOKIE, appearanceAttributes, parseAppearance } from '../theme/appearance';
 
 // W4-06. The shell shows WHO is signed in and offers the sign-out the shared
@@ -16,7 +22,7 @@ import { APPEARANCE_COOKIE, appearanceAttributes, parseAppearance } from '../the
 
 // CLAUDE.md rule 6: money renders in DM Mono, every other number in Plus
 // Jakarta Sans. next/font gives each family a CSS VARIABLE that
-// tailwind.config.js binds to font-mono / font-sans, so no component ever
+// tailwind.config.ts binds to font-mono / font-sans, so no component ever
 // hardcodes a font name.
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -30,6 +36,23 @@ const dmMono = DM_Mono({
   weight: ['400', '500'],
   variable: '--font-dm-mono',
   display: 'swap',
+});
+
+// Bengali script (the mobile app's Bengali face). It sits AFTER the two Latin
+// faces in both font stacks, so Latin letters and every digit still come from
+// them and only Bengali letters and the taka sign fall through to this one.
+//
+// NOT PRELOADED, on purpose. A preload would fetch all eight files (four
+// weights, two subsets) on every page, and in English mode at most one of them
+// is used — for the word "বাংলা" on the language switch. Without the preload
+// the browser fetches exactly the weights a page really draws, and `swap`
+// shows the device's own Bengali face for the moment that takes.
+const hindSiliguri = Hind_Siliguri({
+  subsets: ['bengali', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-hind-siliguri',
+  display: 'swap',
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -57,19 +80,69 @@ export const metadata: Metadata = {
 // is linked from the pharmacy drill-down. They leave the top-level nav because
 // the brief asks for eleven pages, and a nav of thirteen would make two of them
 // look like pages the acceptance matrix had forgotten.
+//
+// 2026-12-08 redesign: the same eleven, in five groups, each with a line icon.
+// `alsoCurrentFor` only decides which entry is HIGHLIGHTED while a reader is on
+// a page that has no entry of its own (a pharmacy's drill-down, an account, the
+// payment orders). It adds no link and grants nothing.
+type NavGroupId = 'home' | 'business' | 'insight' | 'help' | 'control';
+
+interface NavLinkDefinition {
+  href: string;
+  label: string;
+  permission: string;
+  group: NavGroupId;
+  icon: IconName;
+  alsoCurrentFor?: readonly string[];
+}
+
 const NAV_LINKS = [
-  { href: '/', label: 'Dashboard', permission: 'shops.read' },
-  { href: '/pharmacies', label: 'Pharmacies', permission: 'shops.read' },
-  { href: '/subscriptions', label: 'Subscriptions', permission: 'subscriptions.read' },
-  { href: '/revenue', label: 'Revenue', permission: 'revenue.read' },
-  { href: '/analytics', label: 'Analytics', permission: 'analytics.read' },
-  { href: '/maps', label: 'Maps', permission: 'maps.read' },
-  { href: '/support', label: 'Support', permission: 'support.read' },
-  { href: '/admins', label: 'Admins', permission: 'admins.read' },
-  { href: '/audit', label: 'Audit', permission: 'audit.read' },
-  { href: '/reports', label: 'Reports', permission: 'reports.read' },
-  { href: '/settings', label: 'Settings', permission: 'settings.read' },
-] as const;
+  { href: '/', label: 'Dashboard', permission: 'shops.read', group: 'home', icon: 'dashboard' },
+  { href: '/pharmacies', label: 'Pharmacies', permission: 'shops.read', group: 'business', icon: 'pharmacies', alsoCurrentFor: ['/shops'] },
+  { href: '/subscriptions', label: 'Subscriptions', permission: 'subscriptions.read', group: 'business', icon: 'subscriptions', alsoCurrentFor: ['/accounts'] },
+  { href: '/revenue', label: 'Revenue', permission: 'revenue.read', group: 'business', icon: 'income', alsoCurrentFor: ['/payments'] },
+  { href: '/analytics', label: 'Analytics', permission: 'analytics.read', group: 'insight', icon: 'analytics' },
+  { href: '/maps', label: 'Maps', permission: 'maps.read', group: 'insight', icon: 'maps' },
+  { href: '/reports', label: 'Reports', permission: 'reports.read', group: 'insight', icon: 'reports' },
+  { href: '/support', label: 'Support', permission: 'support.read', group: 'help', icon: 'support' },
+  { href: '/admins', label: 'Admins', permission: 'admins.read', group: 'control', icon: 'admins' },
+  { href: '/audit', label: 'Audit', permission: 'audit.read', group: 'control', icon: 'audit' },
+  { href: '/settings', label: 'Settings', permission: 'settings.read', group: 'control', icon: 'settings' },
+] as const satisfies readonly NavLinkDefinition[];
+
+// The order the groups are drawn in. The first has no caption: it is home.
+const NAV_GROUPS: readonly { id: NavGroupId; title: string | null }[] = [
+  { id: 'home', title: null },
+  { id: 'business', title: 'Business' },
+  { id: 'insight', title: 'Insight' },
+  { id: 'help', title: 'Help' },
+  { id: 'control', title: 'Control' },
+];
+
+/**
+ * The navigation this session may see, grouped and translated.
+ *
+ * Only strings cross into the client component that draws it: an address, a
+ * word and an icon name per link. A group left with no link is dropped, so a
+ * narrowed account never sees a caption with nothing under it.
+ */
+function navigationFor(permissions: readonly string[], t: Translate): NavigationGroup[] {
+  const allowed: readonly NavLinkDefinition[] = NAV_LINKS.filter((link) =>
+    permissions.includes(link.permission),
+  );
+  return NAV_GROUPS.map((group) => ({
+    id: group.id,
+    title: group.title === null ? null : t(group.title),
+    links: allowed
+      .filter((link) => link.group === group.id)
+      .map((link) => ({
+        href: link.href,
+        label: t(link.label),
+        icon: link.icon,
+        alsoCurrentFor: link.alsoCurrentFor ?? [],
+      })),
+  })).filter((group) => group.links.length > 0);
+}
 
 interface SignedIn {
   username: string;
@@ -93,55 +166,150 @@ async function signedInAs(): Promise<SignedIn | null> {
   }
 }
 
+interface AccountBlockProps {
+  signedIn: SignedIn;
+  t: Translate;
+}
+
+/**
+ * Who is signed in, and the way out. Drawn twice — at the foot of the sidebar
+ * and inside the small-screen menu — and only one of the two is ever visible.
+ */
+function AccountBlock({ signedIn, t }: AccountBlockProps) {
+  // The first LETTER, not the first UTF-16 unit, so a Bengali name is not cut
+  // in half.
+  const initial = Array.from(signedIn.username.trim())[0] ?? '?';
+
+  return (
+    <>
+      <div className="admin-account">
+        <span aria-hidden="true" className="admin-avatar">{initial}</span>
+        <span className="admin-account-text">
+          <span className="admin-account-name">{signedIn.username}</span>
+          <span className="admin-account-role">{t(roleLabel(signedIn.role))}</span>
+        </span>
+      </div>
+      <form method="post" action="/api/admin/session">
+        <input type="hidden" name="intent" value="logout" />
+        <input type="hidden" name="username" value={signedIn.username} />
+        <button
+          type="submit"
+          title={t('Ends this and your older sessions. Newer sign-ins remain active.')}
+          className="admin-sign-out"
+        >
+          <Icon name="sign-out" size={18} />
+          {t('Sign out')}
+        </button>
+      </form>
+    </>
+  );
+}
+
 interface RootLayoutProps {
   children: ReactNode;
 }
 
 export default async function RootLayout({ children }: RootLayoutProps) {
   const signedIn = await signedInAs();
-  // The saved appearance is applied HERE, on the server: see theme/appearance.ts
-  // for why there is no inline script any more.
-  const appearance = parseAppearance((await cookies()).get(APPEARANCE_COOKIE)?.value);
+  // The saved appearance and language are applied HERE, on the server: see
+  // theme/appearance.ts for why nothing runs in the browser before hydration.
+  const cookieStore = await cookies();
+  const appearance = parseAppearance(cookieStore.get(APPEARANCE_COOKIE)?.value);
+  const locale = parseLocale(cookieStore.get(LOCALE_COOKIE)?.value);
+  const t = createTranslator(locale);
+
+  // Language first, then appearance: translucent chips on the green.
+  const controls = (
+    <div className="admin-strip-controls">
+      <LanguageControl initial={locale} label={t('Language')} />
+      <AppearanceControls
+        initial={appearance}
+        labels={{
+          group: t('Appearance'),
+          modes: { system: t('System'), day: t('Day'), night: t('Night') },
+          titles: {
+            system: t('Follow your device appearance'),
+            day: t('Use day mode'),
+            night: t('Use night mode'),
+          },
+        }}
+      />
+    </div>
+  );
+
+  const fonts = `${plusJakartaSans.variable} ${dmMono.variable} ${hindSiliguri.variable}`;
+
+  if (signedIn === null) {
+    // The sign-in world: one white card on the brand green, nothing else.
+    return (
+      <html lang={locale} {...appearanceAttributes(appearance)} className={fonts}>
+        <body className="min-h-screen bg-canvas font-sans text-richBlack antialiased">
+          <a href="#main-content" className="admin-skip-link">{t('Skip to content')}</a>
+          <div className="admin-public-shell">
+            <header className="admin-public-bar">{controls}</header>
+            <div className="admin-public-card">
+              <div className="admin-brand admin-public-brand">
+                <BrandMark />
+                <span className="admin-brand-text">
+                  Muthoy Admin
+                  <span className="admin-brand-caption">{t('Pharmacy platform')}</span>
+                </span>
+              </div>
+              <main id="main-content" tabIndex={-1} className="admin-content">{children}</main>
+            </div>
+            <p className="admin-public-foot">Muthoy POS · {t('Bangladesh')}</p>
+          </div>
+        </body>
+      </html>
+    );
+  }
+
+  const groups = navigationFor(signedIn.permissions, t);
+  const navigationLabel = t('Main navigation');
 
   return (
-    <html lang="en" {...appearanceAttributes(appearance)} className={`${plusJakartaSans.variable} ${dmMono.variable}`}>
+    <html lang={locale} {...appearanceAttributes(appearance)} className={fonts}>
       <body className="min-h-screen bg-canvas font-sans text-richBlack antialiased">
-        <a href="#main-content" className="admin-skip-link">Skip to content</a>
-        <div className={signedIn ? 'admin-shell' : 'admin-public-shell'}>
-          <aside className="admin-sidebar" aria-label="Platform console">
+        <a href="#main-content" className="admin-skip-link">{t('Skip to content')}</a>
+        <div className="admin-shell">
+          {/* lg and wider: the white sidebar. Hidden below lg, where the green
+              strip carries the brand and a menu instead. */}
+          <aside className="admin-sidebar" aria-label={t('Sidebar')}>
             <Link href="/" prefetch={false} className="admin-brand">
-              <span aria-hidden="true" className="admin-brand-symbol">m</span>
-              <span>Muthoy Admin<span className="admin-brand-caption">Platform console</span></span>
+              <BrandMark />
+              <span className="admin-brand-text">
+                Muthoy Admin
+                <span className="admin-brand-caption">{t('Pharmacy platform')}</span>
+              </span>
             </Link>
-            {signedIn ? (
-              <>
-                <p className="admin-nav-caption">Workspace</p>
-                <AdminNavigation links={NAV_LINKS.filter((link) => signedIn.permissions.includes(link.permission))} />
-                <p className="admin-sidebar-footer">Muthoy POS · Bangladesh</p>
-              </>
-            ) : null}
+            <AdminNavigation label={navigationLabel} groups={groups} />
+            <div className="admin-sidebar-foot">
+              <AccountBlock signedIn={signedIn} t={t} />
+            </div>
           </aside>
-          <div className="min-w-0">
-            {signedIn ? (
-              <header className="admin-topbar">
-                <p className="text-sm font-medium text-brand-deepGreen">Administration</p>
-                <AppearanceControls initial={appearance} />
-                <div className="admin-account">
-                  <div className="min-w-0 text-right">
-                    <p className="break-words text-sm font-semibold">{signedIn.username}</p>
-                    <p className="text-xs text-midGray">{signedIn.role.replaceAll('_', ' ')}</p>
+          <div className="admin-main">
+            {/* The green strip. A page's own hero continues it without a seam. */}
+            <header className="admin-topstrip">
+              <Link href="/" prefetch={false} className="admin-brand">
+                <BrandMark />
+                <span className="admin-brand-text">Muthoy Admin</span>
+              </Link>
+              {/* Below lg the menu is a <details>: it opens with no JavaScript. */}
+              <details className="admin-menu">
+                <summary>
+                  <Icon name="menu" size={18} className="admin-menu-open" />
+                  <Icon name="x" size={18} className="admin-menu-close" />
+                  {t('Menu')}
+                </summary>
+                <div className="admin-menu-panel">
+                  <AdminNavigation label={navigationLabel} groups={groups} />
+                  <div className="admin-menu-foot">
+                    <AccountBlock signedIn={signedIn} t={t} />
                   </div>
-                  <form method="post" action="/api/admin/session">
-                    <input type="hidden" name="intent" value="logout" />
-                    <input type="hidden" name="username" value={signedIn.username} />
-                    <button type="submit" title="Ends this and your older sessions. Newer sign-ins remain active." className="admin-sign-out">
-                      Sign out
-                    </button>
-                  </form>
                 </div>
-              </header>
-            ) : null}
-            {!signedIn ? <div className="admin-public-appearance"><AppearanceControls initial={appearance} /></div> : null}
+              </details>
+              {controls}
+            </header>
             <main id="main-content" tabIndex={-1} className="admin-content">{children}</main>
           </div>
         </div>

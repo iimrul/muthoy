@@ -1,14 +1,28 @@
-import DataTable, { type DataColumn } from '../../components/DataTable';
+import Link from 'next/link';
+import AuditSourceNotice from '../../components/AuditSourceNotice';
+import ChartPanel from '../../components/charts/ChartPanel';
 import ErrorNotice from '../../components/ErrorNotice';
-import { EmptyState, FilterForm, Pager } from '../../components/PageParts';
-import type { AdminAuditEntry } from '../../lib/adminAudit';
+import { FilterForm, Pager } from '../../components/PageParts';
+import AuditEntryTable from '../../components/support/AuditEntryTable';
+import ShopAuditCard, { type ShopAuditView } from '../../components/support/ShopAuditCard';
+import Callout from '../../components/ui/Callout';
+import Card from '../../components/ui/Card';
+import Disclosure from '../../components/ui/Disclosure';
+import EmptyState from '../../components/ui/EmptyState';
+import Icon from '../../components/ui/Icon';
+import PageHero from '../../components/ui/PageHero';
+import {
+  auditFamilyWord,
+  auditOutcomeCounts,
+  auditOutcomeSeries,
+  auditOutcomeWord,
+} from '../../lib/adminAuditPresentation';
 import { auditHistory, AUDIT_READ_LIMIT } from '../../lib/adminAuditStore';
 import {
   auditActionNamespaces,
   auditActors,
   AUDIT_OUTCOMES,
   filterAuditEntries,
-  formatAuditMeta,
   sliceAuditEntries,
 } from '../../lib/adminAuditViews';
 import { requireAnyAdminPermission } from '../../lib/adminAuthz';
@@ -19,8 +33,9 @@ import {
   parseListQuery,
   rangeSpec,
 } from '../../lib/adminFilters';
-import { shopAuditPage, type ShopAuditPage } from '../../lib/adminPlatformQueries';
-import { formatCount, formatDhakaDateTime, isUuid } from '../../lib/adminViews';
+import { getTranslator } from '../../lib/adminLocale';
+import { shopAuditPage } from '../../lib/adminPlatformQueries';
+import { formatCount, isUuid } from '../../lib/adminViews';
 import { toDisplayMessage } from '../../lib/errors';
 
 // Batch 3 §8.9 — Audit Logs, in TWO views, because Volume 5 requires both and
@@ -70,30 +85,6 @@ function auditExportHref(raw: Record<string, string | string[] | undefined>): st
   return '/api/audit/export' + (query.length > 0 ? '?' + query : '');
 }
 
-const COLUMNS: readonly DataColumn<AdminAuditEntry>[] = [
-  { heading: 'When', cell: (entry) => formatDhakaDateTime(entry.at) },
-  { heading: 'Actor', cell: (entry) => entry.actor },
-  {
-    heading: 'Actor verified',
-    // §8.9's `actor_verified`. A login ATTEMPT precedes a session by nature, so
-    // its actor is a CLAIMED subject rather than a verified one, and the
-    // distinction is shown rather than flattened.
-    cell: (entry) => (entry.actorVerified ? 'verified session' : 'claimed, unverified'),
-  },
-  { heading: 'Role', cell: (entry) => entry.role ?? '—' },
-  { heading: 'Action', cell: (entry) => entry.action },
-  { heading: 'Target', cell: (entry) => entry.target ?? '—' },
-  { heading: 'Outcome', cell: (entry) => entry.outcome },
-  { heading: 'Detail', cell: (entry) => formatAuditMeta(entry) },
-];
-
-const SHOP_COLUMNS: readonly DataColumn<ShopAuditPage['rows'][number]>[] = [
-  { heading: 'When', cell: (row) => formatDhakaDateTime(row.createdAt) },
-  { heading: 'Action', cell: (row) => row.action },
-  { heading: 'Target', cell: (row) => row.target ?? '—' },
-  { heading: 'Actor', cell: (row) => row.actorId },
-];
-
 /** The params to carry forward in pager links, as plain strings. */
 function carriedParams(raw: Record<string, string | string[] | undefined>): Record<string, string> {
   const carried: Record<string, string> = {};
@@ -112,12 +103,7 @@ function firstParam(raw: Record<string, string | string[] | undefined>, key: str
   return '';
 }
 
-type ShopAuditResult =
-  | { state: 'absent' }
-  | { state: 'forbidden' }
-  | { state: 'invalid' }
-  | { state: 'failed'; message: string }
-  | { state: 'ok'; page: ShopAuditPage; shopId: string };
+type ShopAuditResult = ShopAuditView;
 
 /**
  * The per-shop view, read only when a shop id was actually asked for.
@@ -163,9 +149,21 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
     permissions = session.permissions;
   } catch (error: unknown) {
     console.error('[admin] audit denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
   const mayReadPlatformAudit = permissions.includes('audit.read');
+  const { locale, t } = await getTranslator();
+  const fine = locale === 'bn' ? 'en' : undefined;
+  // The page's ONE clock: every "2 hr ago" on it is measured from here.
+  const now = new Date();
+  const hero = (
+    <PageHero
+      eyebrow={t('Control')}
+      title={t('Activity log')}
+      lead={t('Who did what in this panel, newest first. Refused and failed tries are kept too.')}
+    />
+  );
 
   const raw = await searchParams;
   // The shared schema bounds `page`, `pageSize`, `search`, `action` and the
@@ -180,11 +178,18 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
   if (!parsed.ok) {
     return (
       <>
-        <h1 className="text-xl font-semibold">Admin audit</h1>
-        <p role="alert" className="mt-4 text-sm text-richBlack">
-          {parsed.message}
-        </p>
-        <FilterForm search={{ value: '', label: 'Search', placeholder: 'actor, action, target' }} />
+        {hero}
+        <div className="admin-stack">
+          <Callout tone="problem" role="alert" title={t('These filters could not be used.')}>
+            <p lang={fine}>{parsed.message}</p>
+          </Callout>
+          <Card title={t('Filters')}>
+            <FilterForm
+              t={t}
+              search={{ value: '', label: t('Search'), placeholder: t('Name, action or target') }}
+            />
+          </Card>
+        </div>
       </>
     );
   }
@@ -245,197 +250,191 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
   const shopParam = firstParam(raw, 'shop');
   const shopAudit = await loadShopAudit(shopParam, permissions, query);
 
+  const outcomePoints = auditOutcomeCounts(matched).map((entry) => ({
+    label: auditOutcomeWord(entry.outcome, t).text,
+    value: entry.count,
+    series: auditOutcomeSeries(entry.outcome),
+  }));
+  const refusedOrFailed = matched.filter((entry) => entry.outcome !== 'success').length;
+
   return (
     <>
-      <h1 className="text-xl font-semibold">Admin audit</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Logins, authorization denials and write actions, newest first. Failed and denied
-        operations are included — a denial is the entry most worth keeping.
-      </p>
-      {/* ROUND 11 FINDING 5: which SOURCE answered, stated either way. The
-          page used to carry the "not the record" banner unconditionally,
-          because it only ever read the in-process ring. It now reads the
-          durable table first, so the banner appears only when that read
-          failed -- and then it appears, rather than the volatile view passing
-          itself off as the history. */}
       {permissions.includes('audit.export') ? (
-        <p className="mt-2 text-sm">
-          <a href={auditExportHref(raw)} className="underline">
-            Download this view as CSV
-          </a>{' '}
-          <span className="text-xs text-midGray">
-            — super_admin only, and the download is itself audited.
-          </span>
-        </p>
-      ) : null}
-
-      {!mayReadPlatformAudit ? (
-        <p role="status" className="mt-2 text-sm text-midGray">
-          Your admin role holds the per-pharmacy audit view below, not the platform-wide admin
-          audit. Nothing platform-wide was read for this page.
-        </p>
-      ) : history.unavailable === null ? (
-        <p className="mt-2 text-xs text-midGray">
-          Read from the durable <code>admin_audit_log</code> table, newest first, up to{' '}
-          {AUDIT_READ_LIMIT} entries. The structured stderr line remains the record of account.
-        </p>
-      ) : (
-        <p className="mt-2 rounded-xl border border-warning/30 bg-warningBg p-4 text-sm text-warning">
-          <strong>This view is not the record.</strong> {history.unavailable} The durable record
-          is the structured line written to stderr, kept by the host platform&apos;s log
-          retention.
-        </p>
-      )}
-
-      {mayReadPlatformAudit ? (
-      <>
-      <FilterForm
-        search={{
-          value: query.search ?? '',
-          label: 'Search',
-          placeholder: 'actor, action, target',
-        }}
-        selects={[
-          {
-            // Carried on `district` because that is the shared schema's spare
-            // bounded text field. Labelled "Actor" for the operator; the
-            // mapping is stated here rather than by adding a field to a schema
-            // four other pages parse.
-            name: 'district',
-            label: 'Actor',
-            value: actorFilter,
-            options: [
-              { value: '', label: 'Any actor' },
-              ...auditActors(entries).map((actor) => ({ value: actor, label: actor })),
-            ],
-          },
-          {
-            name: 'action',
-            label: 'Action',
-            value: actionFilter,
-            options: [
-              { value: '', label: 'Any action' },
-              ...auditActionNamespaces(entries).map((namespace) => ({
-                value: namespace,
-                label: namespace,
-              })),
-            ],
-          },
-          {
-            name: 'status',
-            label: 'Outcome',
-            value: outcomeFilter,
-            options: [
-              { value: '', label: 'Any outcome' },
-              ...AUDIT_OUTCOMES.map((outcome) => ({ value: outcome, label: outcome })),
-            ],
-          },
-        ]}
-        range={{ from: query.from ?? '', to: query.to ?? '' }}
-      />
-
-      {slice.entries.length === 0 ? (
-        <EmptyState
-          message={
-            hasFilter
-              ? 'No recorded action matches these filters. '
-                + formatCount(entries.length)
-                + ' entries are held by this instance in total.'
-              : 'This instance has recorded no admin action yet.'
+        <PageHero
+          eyebrow={t('Control')}
+          title={t('Activity log')}
+          lead={t('Who did what in this panel, newest first. Refused and failed tries are kept too.')}
+          actions={
+            <a href={auditExportHref(raw)} className="admin-button">
+              <Icon name="download" size={18} />
+              {t('Download as CSV')}
+            </a>
+          }
+          meta={
+            <span className="admin-hero-chip">
+              <Icon name="shield" size={14} />
+              {t('Downloads are recorded in this log too.')}
+            </span>
           }
         />
       ) : (
-        <>
-          <div className="mt-4">
-            <DataTable
-              columns={COLUMNS}
-              rows={slice.entries}
-              rowKey={(entry) => entry.at + entry.actor + entry.action}
-              emptyMessage="This instance has recorded no admin action yet."
-            />
-          </div>
-          <Pager meta={meta} params={carriedParams(raw)} noun="entries" />
-        </>
+        hero
       )}
-      </>
-      ) : null}
-
-      <section aria-labelledby="shop-audit" className="mt-10">
-        <h2 id="shop-audit" className="text-base font-semibold">
-          One pharmacy&rsquo;s own audit log
-        </h2>
-        <p className="mt-1 text-sm text-midGray">
-          A pharmacy&rsquo;s internal history, for support and debugging only. Read-only: every
-          privilege on that table is revoked from the panel&rsquo;s role and SELECT alone is
-          granted back, so this view could not edit or delete a row even if it tried. Scoped to
-          one pharmacy at a time, never all of them.
-        </p>
-
-        <form method="get" className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-midGray">Pharmacy id</span>
-            <input
-              type="text"
-              name="shop"
-              defaultValue={shopParam}
-              placeholder="7b000000-0000-4000-8000-000000000001"
-              maxLength={36}
-              className="w-80 rounded border border-black/15 px-2 py-1 font-mono text-xs"
-            />
-          </label>
-          <button
-            type="submit"
-            className="rounded bg-brand-deepGreen px-3 py-1.5 text-sm font-medium text-white"
-          >
-            Open
-          </button>
-        </form>
-
-        {/*
-          * ROUND 1B FINDING 2. Stated as policy rather than as a count: a
-          * number here would itself disclose how many refunds the pharmacy
-          * made, which is the figure the suppression exists to protect.
-          */}
-        <p className="mt-4 text-sm text-slate-600">
-          Refund entries are not shown. This panel publishes each pharmacy&apos;s gross
-          sales, so naming a refunded sale here would disclose the refund amount that
-          this panel&apos;s refund-adjusted totals are withheld to protect.
-        </p>
-
-        {shopAudit.state === 'absent' ? (
-          <EmptyState message="No pharmacy is selected. Enter a pharmacy id, or reach this view from that pharmacy's page." />
-        ) : shopAudit.state === 'forbidden' ? (
-          <EmptyState message="This account does not hold the per-shop audit permission, so no pharmacy's log was read. Volume 5 scopes that view to support and debugging use." />
-        ) : shopAudit.state === 'invalid' ? (
-          <p role="alert" className="mt-3 text-sm text-richBlack">
-            That is not a valid pharmacy id, so nothing was queried.
-          </p>
-        ) : shopAudit.state === 'failed' ? (
-          <ErrorNotice message={shopAudit.message} />
-        ) : shopAudit.page.rows.length === 0 ? (
-          <EmptyState
-            message={
-              shopAudit.page.meta.isPastEnd
-                ? 'That page is past the end of this pharmacy’s log, which holds '
-                  + shopAudit.page.meta.total
-                  + ' entries.'
-                : 'This pharmacy has no audit entries. A fresh shop has none, and no demo data ships.'
-            }
-          />
+      <div className="admin-stack">
+        {!mayReadPlatformAudit ? (
+          <Callout tone="info" role="status" title={t('Your role can open one pharmacy’s log only.')}>
+            <Disclosure summary={t('Technical details')} variant="plain">
+              <p lang={fine}>
+                Your admin role holds the per-pharmacy audit view below, not the platform-wide admin audit.
+                Nothing platform-wide was read for this page.
+              </p>
+            </Disclosure>
+          </Callout>
         ) : (
           <>
-            <div className="mt-3">
-              <DataTable
-                columns={SHOP_COLUMNS}
-                rows={shopAudit.page.rows}
-                rowKey={(row) => row.id}
-                emptyMessage="This pharmacy has no audit entries."
+            {/* ROUND 11 FINDING 5: which SOURCE answered, stated either way.
+                The page reads the durable table first, so the warning appears
+                only when that read failed -- and then it appears, rather than
+                the volatile view passing itself off as the history. */}
+            <Card
+              id="activity"
+              icon="audit"
+              title={t('Recorded actions')}
+              description={t('Sign-ins, refusals and every change an admin made.')}
+              flush={slice.entries.length > 0}
+            >
+              <div className={slice.entries.length > 0 ? 'grid gap-4 px-5 pb-4 sm:px-6' : 'grid gap-4'}>
+                <AuditSourceNotice unavailable={history.unavailable} t={t} />
+                {history.unavailable === null ? (
+                  <p lang={fine} className="admin-field-hint">
+                    Up to {AUDIT_READ_LIMIT} entries are read, newest first.
+                  </p>
+                ) : (
+                  <p lang={fine} className="admin-field-hint">
+                    <strong>This view is not the record.</strong> The durable record is the structured line written
+                    to stderr, kept by the host platform&apos;s log retention.
+                  </p>
+                )}
+                <FilterForm
+                  t={t}
+                  title={t('Filter the activity log')}
+                  search={{
+                    value: query.search ?? '',
+                    label: t('Search'),
+                    placeholder: t('Name, action or target'),
+                  }}
+                  selects={[
+                    {
+                      // Carried on `district` because that is the shared
+                      // schema's spare bounded text field. Labelled "Who" for
+                      // the operator; the mapping is stated here rather than
+                      // by adding a field to a schema four other pages parse.
+                      name: 'district',
+                      label: t('Who'),
+                      value: actorFilter,
+                      options: [
+                        { value: '', label: t('Any actor') },
+                        ...auditActors(entries).map((actor) => ({ value: actor, label: actor })),
+                      ],
+                    },
+                    {
+                      name: 'action',
+                      label: t('What happened'),
+                      value: actionFilter,
+                      options: [
+                        { value: '', label: t('Any action') },
+                        ...auditActionNamespaces(entries).map((namespace) => ({
+                          value: namespace,
+                          label: auditFamilyWord(namespace, t).text,
+                        })),
+                      ],
+                    },
+                    {
+                      name: 'status',
+                      label: t('Result'),
+                      value: outcomeFilter,
+                      options: [
+                        { value: '', label: t('Any outcome') },
+                        ...AUDIT_OUTCOMES.map((outcome) => ({
+                          value: outcome,
+                          label: auditOutcomeWord(outcome, t).text,
+                        })),
+                      ],
+                    },
+                  ]}
+                  range={{ from: query.from ?? '', to: query.to ?? '' }}
+                />
+              </div>
+              {slice.entries.length === 0 ? (
+                hasFilter ? (
+                  <EmptyState
+                    illustration="search"
+                    message={t('Nothing recorded matches these filters.')}
+                    action={
+                      <Link href="/audit" className="admin-button" data-variant="secondary">
+                        {t('Show everything')}
+                      </Link>
+                    }
+                  >
+                    <Disclosure summary={t('Technical details')} variant="plain">
+                      <p lang={fine}>
+                        No recorded action matches these filters. {formatCount(entries.length)} entries are held by
+                        this instance in total.
+                      </p>
+                    </Disclosure>
+                  </EmptyState>
+                ) : (
+                  <EmptyState
+                    illustration="clear"
+                    message={t('Nothing has been recorded yet. Sign-ins and changes will appear here.')}
+                  >
+                    <Disclosure summary={t('Technical details')} variant="plain">
+                      <p lang={fine}>This instance has recorded no admin action yet.</p>
+                    </Disclosure>
+                  </EmptyState>
+                )
+              ) : (
+                <>
+                  <AuditEntryTable entries={slice.entries} now={now} fineLang={fine} t={t} />
+                  <Pager meta={meta} params={carriedParams(raw)} noun={t('entries')} t={t} />
+                </>
+              )}
+            </Card>
+
+            {matched.length > 0 ? (
+              <ChartPanel
+                heading="How the recorded actions ended"
+                displayHeading={t('How the recorded actions ended')}
+                description={t('Every action that matches the filters, split by its result.')}
+                takeaway={
+                  refusedOrFailed === 0
+                    ? t('Every action shown here went through.')
+                    : t('{count} of {total} were refused or failed. Check the ones you do not recognise.', {
+                        count: formatCount(refusedOrFailed),
+                        total: formatCount(matched.length),
+                      })
+                }
+                kind="share"
+                points={outcomePoints}
+                valueLabel={t('Actions')}
+                periodLabel={t('Result')}
+                emptyMessage={t('Nothing has been recorded yet. Sign-ins and changes will appear here.')}
+                icon="chart"
+                t={t}
               />
-            </div>
-            <Pager meta={shopAudit.page.meta} params={carriedParams(raw)} noun="pharmacy entries" />
+            ) : null}
           </>
         )}
-      </section>
+
+        <ShopAuditCard
+          view={shopAudit}
+          shopParam={shopParam}
+          pagerParams={carriedParams(raw)}
+          now={now}
+          fineLang={fine}
+          t={t}
+        />
+      </div>
     </>
   );
 }

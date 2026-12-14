@@ -7,11 +7,23 @@
 // has a URL that can be bookmarked, shared with the founder, and re-read by a
 // test. A client-side filter would have been less code and would have made
 // "the page showing 123" impossible to reproduce.
+//
+// 2026-12-08 redesign: the same four components, the same props, a new look.
+// Every addition is an OPTIONAL prop. `t` is the page's translator; without it
+// a component prints the English copy the tests pin.
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { formatNumber } from '@muthoy/utils';
+import { canonicalTranslator, ENGLISH, translatorLocale, type Translate } from '../i18n/translate';
 import type { PageMeta } from '../lib/adminFilters';
 import type { Metric } from '../lib/adminMetrics';
+import type { Tone } from '../lib/adminPresentation';
+import Disclosure from './ui/Disclosure';
+import UiEmptyState, { type EmptyIllustration } from './ui/EmptyState';
+import { FilterActions, FilterBar, FilterField } from './ui/FilterBar';
+import Icon, { type IconName } from './ui/Icon';
+import { isPresent } from './ui/present';
 
 // ───────────────────────────────────────────────────────────────── the pager
 
@@ -19,8 +31,9 @@ interface PagerProps {
   meta: PageMeta;
   /** The current search params, so paging preserves every filter. */
   params: Readonly<Record<string, string>>;
-  /** What the rows are, for the count sentence. */
+  /** What the rows are, for the count sentence. Pass it already translated. */
   noun: string;
+  t?: Translate;
 }
 
 function hrefWithPage(params: Readonly<Record<string, string>>, page: number): string {
@@ -33,43 +46,53 @@ function hrefWithPage(params: Readonly<Record<string, string>>, page: number): s
  * Previous and next, with the exact total.
  *
  * Links rather than buttons: paging is navigation, and a link is what a
- * keyboard, a middle click and a screen reader all already understand.
+ * keyboard, a middle click and a screen reader all already understand. A step
+ * that does not exist is a greyed-out word, not a link that goes nowhere.
  */
-export function Pager({ meta, params, noun }: PagerProps) {
+export function Pager({ meta, params, noun, t = ENGLISH }: PagerProps) {
   if (meta.total === 0) return null;
 
   const first = meta.from + 1;
   const last = Math.min(meta.from + meta.pageSize, meta.total);
 
   return (
-    <nav aria-label="Pagination" className="admin-pager">
-      <p className="text-midGray">
-        {/* The EXACT count, never an estimate: an operator reads this figure. */}
-        Showing <span className="tabular-nums">{first}</span>–
-        <span className="tabular-nums">{last}</span> of{' '}
-        <span className="tabular-nums">{meta.total}</span> {noun}
+    <nav aria-label={t('Pagination')} className="admin-pager">
+      {/* The EXACT count, never an estimate: an operator reads this figure. */}
+      <p className="tabular-nums">
+        {t('Showing {first}–{last} of {total} {noun}', {
+          first: formatNumber(first),
+          last: formatNumber(last),
+          total: formatNumber(meta.total),
+          noun,
+        })}
       </p>
-      <span className="ml-auto flex flex-wrap items-center gap-3">
+      <span className="admin-pager-steps">
         {meta.isFirstPage ? (
-          <span aria-disabled="true" className="text-black/30">
-            Previous
+          <span aria-disabled="true">
+            <Icon name="chevron-left" size={16} />
+            {t('Previous')}
           </span>
         ) : (
-          <Link href={hrefWithPage(params, meta.page - 1)} className="underline">
-            Previous
+          <Link href={hrefWithPage(params, meta.page - 1)} rel="prev">
+            <Icon name="chevron-left" size={16} />
+            {t('Previous')}
           </Link>
         )}
-        <span className="text-midGray">
-          Page <span className="tabular-nums">{meta.page}</span> of{' '}
-          <span className="tabular-nums">{Math.max(1, meta.pageCount)}</span>
+        <span className="tabular-nums">
+          {t('Page {page} of {pages}', {
+            page: formatNumber(meta.page),
+            pages: formatNumber(Math.max(1, meta.pageCount)),
+          })}
         </span>
         {meta.isLastPage ? (
-          <span aria-disabled="true" className="text-black/30">
-            Next
+          <span aria-disabled="true">
+            {t('Next')}
+            <Icon name="chevron-right" size={16} />
           </span>
         ) : (
-          <Link href={hrefWithPage(params, meta.page + 1)} className="underline">
-            Next
+          <Link href={hrefWithPage(params, meta.page + 1)} rel="next">
+            {t('Next')}
+            <Icon name="chevron-right" size={16} />
           </Link>
         )}
       </span>
@@ -94,6 +117,9 @@ interface FilterFormProps {
   range?: { from: string; to: string };
   /** Extra hidden fields, so one filter does not drop another. */
   hidden?: Readonly<Record<string, string>>;
+  /** What is being filtered, for a screen reader. Already translated. */
+  title?: string;
+  t?: Translate;
 }
 
 /**
@@ -103,81 +129,60 @@ interface FilterFormProps {
  * page one, because page nine of the old filter is almost never page nine of
  * the new one, and an operator would see an empty page and read it as "no
  * matches".
+ *
+ * One row, directly above the content it scopes. A page that needs a control
+ * this form does not offer builds its own row from components/ui/FilterBar.
  */
-export function FilterForm({ search, selects = [], range, hidden = {} }: FilterFormProps) {
+export function FilterForm({
+  search,
+  selects = [],
+  range,
+  hidden = {},
+  title,
+  t = ENGLISH,
+}: FilterFormProps) {
   return (
-    <form method="get" className="admin-filter">
-      {Object.entries(hidden).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-
+    <FilterBar label={title ?? t('Filters')} hidden={hidden}>
       {search === undefined ? null : (
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-midGray">{search.label}</span>
+        <FilterField label={search.label} wide>
           <input
             type="search"
             name="search"
             defaultValue={search.value}
             placeholder={search.placeholder}
             maxLength={120}
-            className="w-56 rounded border border-black/15 px-2 py-1"
           />
-        </label>
+        </FilterField>
       )}
 
       {selects.map((select) => (
-        <label key={select.name} className="flex flex-col gap-1 text-sm">
-          <span className="text-midGray">{select.label}</span>
-          <select
-            name={select.name}
-            defaultValue={select.value}
-            className="rounded border border-black/15 px-2 py-1"
-          >
+        <FilterField key={select.name} label={select.label}>
+          <select name={select.name} defaultValue={select.value}>
             {select.options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
           </select>
-        </label>
+        </FilterField>
       ))}
 
       {range === undefined ? null : (
         <>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-midGray">From</span>
-            <input
-              type="date"
-              name="from"
-              defaultValue={range.from}
-              className="rounded border border-black/15 px-2 py-1"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-midGray">To</span>
-            <input
-              type="date"
-              name="to"
-              defaultValue={range.to}
-              className="rounded border border-black/15 px-2 py-1"
-            />
-          </label>
+          <FilterField label={t('From')}>
+            <input type="date" name="from" defaultValue={range.from} />
+          </FilterField>
+          <FilterField label={t('To')}>
+            <input type="date" name="to" defaultValue={range.to} />
+          </FilterField>
         </>
       )}
 
-      <button
-        type="submit"
-        className="rounded bg-brand-deepGreen px-3 py-1.5 text-sm font-medium text-white"
-      >
-        Apply
-      </button>
-      {/* A reset that is a LINK, so it clears the URL rather than submitting an
-          empty form — which would leave the old values in the browser's own
-          cache of the form. */}
-      <Link href="?" className="text-sm text-midGray underline">
-        Clear
-      </Link>
-    </form>
+      {/* Apply, and a Clear that is a LINK, so it empties the URL rather than
+          submitting an empty form — which would leave the old values in the
+          browser's own cache of the form. */}
+      <FilterActions t={t} />
+    </FilterBar>
   );
 }
 
@@ -187,6 +192,12 @@ interface EmptyStateProps {
   /** What is absent, and WHY — never a bare "no results". */
   message: string;
   children?: ReactNode;
+  /** An optional short headline above the sentence. */
+  title?: string;
+  /** Which drawing; `none` for a small empty spot inside a busy card. */
+  illustration?: EmptyIllustration;
+  /** The next step: usually one link or button. */
+  action?: ReactNode;
 }
 
 /**
@@ -196,12 +207,11 @@ interface EmptyStateProps {
  * different from "no pharmacies" on a fresh platform, and only one of those is
  * a reason to go looking for a bug.
  */
-export function EmptyState({ message, children }: EmptyStateProps) {
+export function EmptyState({ message, children, title, illustration, action }: EmptyStateProps) {
   return (
-    <div role="status" className="mt-6 rounded border border-black/10 bg-white p-4">
-      <p className="text-sm text-richBlack">{message}</p>
+    <UiEmptyState message={message} title={title} illustration={illustration} action={action}>
       {children}
-    </div>
+    </UiEmptyState>
   );
 }
 
@@ -212,9 +222,26 @@ interface MetricTileProps {
   metric: Metric;
   /** Already formatted. The em dash for a suppressed or unavailable figure. */
   value: string;
-  /** An optional second line: what the figure is NOT, where that matters. */
+  /** An optional short second line: what the figure is NOT, where that matters. */
   note?: string;
   href?: string;
+  /** A small picture of what is being counted, in a tinted square. */
+  icon?: IconName;
+  /** The colour of that square. Green unless the figure needs attention. */
+  tone?: Tone;
+  /** The exact counting rule, tucked behind "What counts here?". */
+  details?: ReactNode;
+  /** The one headline figure of a page: larger, and two columns wide. */
+  featured?: boolean;
+  /**
+   * The figure is withheld for privacy. Adds a lock and one fixed phrase under
+   * the dash the page already passes as `value`. The phrase never says WHY:
+   * the reason stays the page's own sentence, chosen by the page's own rule.
+   */
+  isHidden?: boolean;
+  /** A meter or a sparkline. It comes AFTER the figure, never before it. */
+  after?: ReactNode;
+  t?: Translate;
 }
 
 /**
@@ -222,33 +249,88 @@ interface MetricTileProps {
  *
  * The label is NEVER a string passed in. §5.2 exists because a bare number with
  * a hand-written caption is exactly how a pharmacy's takings get labelled
- * "revenue", and a component that accepted a caption would reopen that.
+ * "revenue", and a component that accepted a caption would reopen that. The
+ * Bengali caption is the dictionary's translation of the manifest label, looked
+ * up through the genuine translator, so `t` cannot carry a caption in either.
+ *
+ * The figure is the element right after the caption and its text is the final
+ * server number: no count-up, no per-digit spans, Latin digits in both
+ * languages.
  *
  * CLAUDE.md rule 6: a paisa figure renders in the DM Mono variable and
  * everything else in Plus Jakarta Sans, decided from the metric's own `unit`
  * rather than from a flag a caller could get wrong.
  */
-export function MetricTile({ metric, value, note, href }: MetricTileProps) {
+export function MetricTile({
+  metric,
+  value,
+  note,
+  href,
+  icon,
+  tone,
+  details,
+  featured = false,
+  isHidden = false,
+  after,
+  t,
+}: MetricTileProps) {
   const isMoney = metric.unit === 'paisa';
+  const translate = canonicalTranslator(t);
+  const isBengali = translatorLocale(t) === 'bn';
+  const hasIcon = icon !== undefined;
+
   const body = (
     <>
-      <p className="text-sm text-midGray">{metric.label}</p>
+      {icon === undefined ? null : (
+        <span className="admin-icon-square" data-tone={tone}>
+          <Icon name={icon} />
+        </span>
+      )}
+      {isBengali ? (
+        <p className="admin-metric-caption text-sm text-midGray">{translate(metric.label)}</p>
+      ) : (
+        <p className="admin-metric-caption text-sm text-midGray">{metric.label}</p>
+      )}
       <p className={'admin-metric-value tabular-nums ' + (isMoney ? 'font-mono' : 'font-sans')}>
         {value}
       </p>
-      {note === undefined ? null : <p className="mt-1 text-xs text-midGray">{note}</p>}
+      {isHidden ? (
+        <p className="admin-metric-hidden">
+          <Icon name="lock" size={16} />
+          {translate('Hidden for privacy')}
+        </p>
+      ) : null}
+      {isPresent(after) ? <div className="admin-metric-after">{after}</div> : null}
+      {note === undefined ? null : <p className="admin-metric-note">{note}</p>}
+      {href === undefined ? null : (
+        <Icon name="arrow-right" size={16} className="admin-metric-arrow" />
+      )}
     </>
   );
 
-  if (href === undefined) {
-    return <div className="admin-metric">{body}</div>;
-  }
   return (
-    <Link
-      href={href}
-      className="admin-metric block transition-colors hover:border-brand-deepGreen/40"
-    >
-      {body}
-    </Link>
+    <div className="admin-metric" data-featured={featured ? 'on' : undefined}>
+      {href === undefined ? (
+        <div className="admin-metric-main" data-icon={hasIcon ? 'on' : undefined}>
+          {body}
+        </div>
+      ) : (
+        // The whole tile is the link's target (a stretched ::after), while the
+        // disclosure below stays a separate control above it.
+        <Link
+          href={href}
+          className="admin-metric-main"
+          data-icon={hasIcon ? 'on' : undefined}
+          data-linked="on"
+        >
+          {body}
+        </Link>
+      )}
+      {isPresent(details) ? (
+        <Disclosure summary={translate('What counts here?')} variant="plain">
+          {details}
+        </Disclosure>
+      ) : null}
+    </div>
   );
 }

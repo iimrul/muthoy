@@ -1,35 +1,35 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import DataTable, { type DataColumn } from '../../../components/DataTable';
-import DetailList from '../../../components/DetailList';
 import ErrorNotice from '../../../components/ErrorNotice';
-import { EmptyState } from '../../../components/PageParts';
+import ShopAccessBadge from '../../../components/pharmacies/ShopAccessBadge';
+import ShopFigures from '../../../components/pharmacies/ShopFigures';
+import ShopLocationCard from '../../../components/pharmacies/ShopLocationCard';
+import ShopPeopleCard from '../../../components/pharmacies/ShopPeopleCard';
+import ShopProfileCards from '../../../components/pharmacies/ShopProfileCards';
+import ShopSupportCard from '../../../components/pharmacies/ShopSupportCard';
+import Disclosure from '../../../components/ui/Disclosure';
+import Icon from '../../../components/ui/Icon';
+import KeyValueList from '../../../components/ui/KeyValueList';
+import PageHero from '../../../components/ui/PageHero';
+import PlanBadge from '../../../components/ui/PlanBadge';
 import { requireAdminPermission } from '../../../lib/adminAuthz';
 import {
   hasPlottableCoordinates,
   isPlottable,
-  LOCATION_CONSENT_BLOCKED_REASON,
-  markerColorForPlan,
   noLocationConsent,
   type ShopLocationRow,
 } from '../../../lib/adminGeo';
+import { getTranslator } from '../../../lib/adminLocale';
 import {
   listShopSupportNotes,
   listSupportCaseSummaries,
   shopLocationFor,
   type ShopSupportNote,
 } from '../../../lib/adminPlatformQueries';
+import { formatHumanDate } from '../../../lib/adminPresentation';
 import { getShopDetail } from '../../../lib/adminQueries';
 import type { SupportCaseSummary } from '../../../lib/adminSupport';
-import {
-  formatDhakaDate,
-  formatDhakaDateTime,
-  isUuid,
-  statusLabel,
-  tierLabel,
-  type MembershipRow,
-  type ShopDetailView,
-} from '../../../lib/adminViews';
+import { isUuid, type ShopDetailView } from '../../../lib/adminViews';
 import { formatPhone } from '../../../lib/platformStats';
 import { toDisplayMessage } from '../../../lib/errors';
 
@@ -50,32 +50,12 @@ import { toDisplayMessage } from '../../../lib/errors';
 // THE BLOCK IS STILL BUILT, and that is the point: enabling it later is a data
 // and policy change rather than new code. What it renders today is whether a
 // coordinate EXISTS and why it is withheld — never the coordinate.
+//
+// 2026-12-14 redesign: the same reads, drawn as a profile — hero with the
+// name and badges, four figures, then one card per idea. The cards live in
+// components/pharmacies/ and only draw what this page hands them.
 
 export const dynamic = 'force-dynamic';
-
-const MEMBER_COLUMNS: readonly DataColumn<MembershipRow>[] = [
-  { heading: 'Membership', cell: (row) => row.id },
-  { heading: 'Role', cell: (row) => row.role },
-  { heading: 'Active', cell: (row) => (row.isActive ? 'Yes' : 'No') },
-  { heading: 'Since', cell: (row) => formatDhakaDate(row.createdAt) },
-];
-
-const SUPPORT_COLUMNS: readonly DataColumn<SupportCaseSummary>[] = [
-  {
-    heading: 'Case',
-    cell: (row) => (
-      <Link href={'/support?case=' + row.id} className="underline">
-        {row.summary}
-      </Link>
-    ),
-  },
-  { heading: 'Status', cell: (row) => row.statusLabel },
-  { heading: 'Priority', cell: (row) => row.priorityLabel },
-  { heading: 'Category', cell: (row) => row.categoryLabel },
-  { heading: 'Assignee', cell: (row) => row.assignee ?? '—' },
-  { heading: 'Opened', cell: (row) => row.openedOn },
-  { heading: 'Last updated', cell: (row) => row.lastUpdated },
-];
 
 interface ShopPageProps {
   params: Promise<{ id: string }>;
@@ -130,6 +110,26 @@ async function loadShop(id: string, mayReadLocation: boolean): Promise<BundleRes
   }
 }
 
+/** Ids and stored keys, for whoever has to look a pharmacy up in the database. */
+function technicalRows(detail: ShopDetailView): { id: string; label: string; value: string }[] {
+  const { shop } = detail;
+  return [
+    { id: 'shop-id', label: 'Shop', value: shop.id },
+    { id: 'account-id', label: 'Billing account', value: detail.accountId ?? '—' },
+    { id: 'plan-key', label: 'Plan (shops.plan / tier)', value: shop.plan + ' / ' + detail.tier },
+    { id: 'status-key', label: 'Entitlement status', value: detail.entitlementStatus },
+    { id: 'commercial', label: 'Commercial status', value: shop.commercialStatus },
+    { id: 'reason', label: 'Commercial reason', value: shop.commercialReason ?? '—' },
+    {
+      id: 'members',
+      label: 'Memberships',
+      value: detail.memberships.length === 0
+        ? '—'
+        : detail.memberships.map((member) => member.id + ' (' + member.role + ')').join(', '),
+    },
+  ];
+}
+
 export default async function ShopDetailPage({ params }: ShopPageProps) {
   let permissions: readonly string[];
   try {
@@ -137,7 +137,15 @@ export default async function ShopDetailPage({ params }: ShopPageProps) {
     permissions = session.permissions;
   } catch (error: unknown) {
     console.error('[admin] shop detail denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return (
+      <>
+        <PageHero eyebrow={t('Pharmacies')} title={t('Pharmacy')} />
+        <div className="admin-stack">
+          <ErrorNotice message={toDisplayMessage(error)} t={t} />
+        </div>
+      </>
+    );
   }
 
   // Validated before it reaches a query: this parameter chooses which shop a
@@ -145,181 +153,115 @@ export default async function ShopDetailPage({ params }: ShopPageProps) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
+  const { locale, t } = await getTranslator();
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const back = { href: '/pharmacies', label: t('All pharmacies') };
+
   const mayReadLocation = permissions.includes('maps.read');
   const result = await loadShop(id, mayReadLocation);
-  if (!result.ok) return <ErrorNotice message={result.message} />;
+  if (!result.ok) {
+    return (
+      <>
+        <PageHero eyebrow={t('Pharmacies')} title={t('Pharmacy')} back={back} />
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
+  }
   if (result.bundle === null) notFound();
 
   const { detail, cases, notes, casesFollowed, olderNotesWithheld, location } = result.bundle;
   const { shop } = detail;
 
-  const openCases = cases.filter((entry) => entry.isOpen).length;
   const hasCoordinates = location !== null && hasPlottableCoordinates(location);
   const plottable = location !== null && isPlottable(location, noLocationConsent, result.nowMs);
 
   return (
     <>
-      <h1 className="text-xl font-semibold">{shop.name}</h1>
-      <p className="mt-1 text-sm text-midGray">Shop {shop.id}</p>
-      {/* A-02: the per-shop audit view (`/audit?shop=`) is granted by
-          shop_audit.read, which the nav's Audit entry (audit.read) does not
-          cover — so for `support` this link is the ONLY way in. Presentation
-          only: /audit re-checks the permission server-side either way. */}
-      {permissions.includes('shop_audit.read') ? (
-        <p className="mt-2 text-sm">
-          <Link href={`/audit?shop=${shop.id}`} className="underline">
-            View this pharmacy&apos;s audit log
-          </Link>
-        </p>
-      ) : null}
-
-      <div className="mt-6">
-        <DetailList
-          items={[
-            { label: 'Phone', value: formatPhone(shop.phone) },
-            // §8.2's owner information (Gate 5 finding 16). A null name means
-            // the row could not be read, which is not the same as no owner.
-            { label: 'Owner', value: detail.ownerName ?? 'could not be read' },
-            {
-              label: 'Owner phone',
-              value: detail.ownerPhone === null ? 'could not be read' : formatPhone(detail.ownerPhone),
-            },
-            { label: 'Registered', value: formatDhakaDate(shop.createdAt) },
-            {
-              // "Last synced change", not "last seen": the schema keeps the
-              // CLIENT's timestamp for last-write-wins and has no updated_at
-              // trigger, so this is the last change that SYNCED.
-              label: 'Last synced change',
-              value: formatDhakaDateTime(detail.lastSyncedChangeAt),
-            },
-            { label: 'Plan', value: tierLabel(detail.tier) },
-            { label: 'Entitlement status', value: statusLabel(detail.entitlementStatus) },
-            { label: 'Access ends', value: formatDhakaDate(detail.accessEndsAt) },
-            { label: 'Commercial status', value: statusLabel(shop.commercialStatus) },
-            { label: 'Commercial reason', value: shop.commercialReason ?? '—' },
-            { label: 'Archived', value: formatDhakaDate(shop.archivedAt) },
-            { label: 'Active staff', value: String(detail.activeStaffCount) },
-            { label: 'Sales today (count)', value: String(detail.saleCountToday) },
-            {
-              label: 'Billing account',
-              value: detail.accountId === null
-                ? '—'
-                : <Link href={`/accounts/${detail.accountId}`} className="underline">{detail.accountId}</Link>,
-            },
-          ]}
+      <PageHero
+        eyebrow={t('Pharmacy')}
+        title={shop.name}
+        back={back}
+        lead={t('Joined Muthoy on {date}.', { date: formatHumanDate(shop.createdAt, t) })}
+        meta={
+          <>
+            <PlanBadge tier={detail.tier} t={t} />
+            <ShopAccessBadge status={shop.commercialStatus} t={t} />
+            <span className="admin-hero-chip">
+              <Icon name="phone" size={14} />
+              {formatPhone(shop.phone)}
+            </span>
+          </>
+        }
+        actions={
+          // A-02: the per-shop audit view (`/audit?shop=`) is granted by
+          // shop_audit.read, which the nav's Audit entry (audit.read) does not
+          // cover — so for `support` this link is the ONLY way in. Presentation
+          // only: /audit re-checks the permission server-side either way.
+          permissions.includes('shop_audit.read') ? (
+            <Link href={`/audit?shop=${shop.id}`} className="admin-button" data-variant="ghost">
+              <Icon name="audit" size={18} />
+              {t('See who changed what')}
+            </Link>
+          ) : null
+        }
+      />
+      <div className="admin-stack">
+        <ShopFigures
+          accessEndsAt={detail.accessEndsAt}
+          activeStaffCount={detail.activeStaffCount}
+          saleCountToday={detail.saleCountToday}
+          cases={cases}
+          nowMs={result.nowMs}
+          t={t}
         />
-      </div>
 
-      <h2 className="mt-8 text-lg font-semibold">Memberships</h2>
-      <div className="mt-3">
-        <DataTable
-          columns={MEMBER_COLUMNS}
-          rows={detail.memberships}
-          rowKey={(row) => row.id}
-          emptyMessage="This shop has no memberships."
+        <ShopProfileCards
+          detail={detail}
+          mayOpenAccount={permissions.includes('accounts.read')}
+          nowMs={result.nowMs}
+          fineLang={fine}
+          t={t}
         />
+
+        <ShopPeopleCard memberships={detail.memberships} fineLang={fine} t={t} />
+
+        <ShopSupportCard
+          cases={cases}
+          notes={notes}
+          casesFollowed={casesFollowed}
+          olderNotesWithheld={olderNotesWithheld}
+          maySeeSupport={permissions.includes('support.read')}
+          mayOpenCase={permissions.includes('support.write')}
+          shopId={shop.id}
+          fineLang={fine}
+          t={t}
+        />
+
+        <ShopLocationCard
+          mayReadLocation={mayReadLocation}
+          plottable={plottable}
+          hasCoordinates={hasCoordinates}
+          district={location?.district ?? null}
+          capturedAt={location?.locationCapturedAt ?? null}
+          plan={shop.plan}
+          fineLang={fine}
+          t={t}
+        />
+
+        <Disclosure summary={t('Technical details')}>
+          <KeyValueList
+            columns={1}
+            items={technicalRows(detail).map((row) => ({
+              id: row.id,
+              label: <span lang={fine}>{row.label}</span>,
+              value: <span lang={fine}>{row.value}</span>,
+              wide: row.id === 'members',
+            }))}
+          />
+        </Disclosure>
       </div>
-
-      <section aria-labelledby="shop-support" className="mt-8">
-        <h2 id="shop-support" className="text-lg font-semibold">
-          Support notes
-        </h2>
-        <p className="mt-1 text-sm text-midGray">
-          {cases.length === 0
-            ? 'Read-only here. Cases are opened and annotated on the Support page, where every transition is audited.'
-            : openCases
-              + (openCases === 1 ? ' open case of ' : ' open cases of ')
-              + cases.length
-              + '. Read-only here — a case is changed on the Support page, where every transition is audited.'}
-        </p>
-        <div className="mt-3">
-          <DataTable
-            columns={SUPPORT_COLUMNS}
-            rows={cases}
-            rowKey={(row) => row.id}
-            emptyMessage="No support case has been opened for this pharmacy. The support tables ship empty, and no history is fabricated."
-          />
-        </div>
-
-        {/* THE NOTES THEMSELVES (Gate 5 finding 16). This block was called
-            "Support notes" while reading no note at all — only case summaries.
-            A note is what somebody actually wrote down about this pharmacy, and
-            it is what a support conversation is reconstructed from. */}
-        {cases.length === 0 ? null : (
-          <div className="mt-4">
-            <h3 className="text-sm font-semibold">Notes on those cases</h3>
-            {notes.length === 0 ? (
-              <EmptyState message="These cases carry no notes yet. A case can be opened without one, and none is invented here." />
-            ) : (
-              <>
-                <ul className="mt-2 space-y-2">
-                  {notes.map((note) => (
-                    <li key={note.id} className="rounded border border-black/10 bg-white p-3">
-                      <p className="text-sm text-richBlack">{note.body}</p>
-                      <p className="mt-1 text-xs text-midGray">
-                        {note.author} · {formatDhakaDateTime(note.createdAt)} · on{' '}
-                        {note.caseSummary}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-                {casesFollowed < cases.length ? (
-                  <p className="mt-2 text-xs text-midGray">
-                    Notes are shown for the {casesFollowed} most recently updated cases of{' '}
-                    {cases.length}. The rest are on the Support page.
-                  </p>
-                ) : null}
-                {/* ROUND 14 FINDING 12: a different omission from the one
-                    above. That notice covers CASES this view did not follow;
-                    this one covers NOTES inside a case it did. */}
-                {olderNotesWithheld ? (
-                  <p role="status" className="mt-2 text-xs text-midGray">
-                    A case here has more notes than this view reads, so its oldest notes are not
-                    shown. The full history is on the Support page.
-                  </p>
-                ) : null}
-              </>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="shop-location" className="mt-8">
-        <h2 id="shop-location" className="text-lg font-semibold">
-          Location
-        </h2>
-        {!mayReadLocation ? (
-          <EmptyState message="Location is not shown, because this account does not hold the maps permission. A coordinate is outside the scope of pharmacy read access, so it was not read at all." />
-        ) : plottable ? (
-          // Unreachable in the shipped build — `noLocationConsent` returns null
-          // for every shop, so `isPlottable` is false. The branch exists so
-          // that landing a real consent source is a data change rather than new
-          // code, and so the plan-tier colour rule has somewhere to live.
-          <DetailList
-            items={[
-              { label: 'District', value: location?.district ?? '—' },
-              { label: 'Captured', value: formatDhakaDate(location?.locationCapturedAt ?? null) },
-              { label: 'Plan marker colour', value: markerColorForPlan(shop.plan) },
-            ]}
-          />
-        ) : (
-          <EmptyState message={LOCATION_CONSENT_BLOCKED_REASON}>
-            <p className="mt-2 text-xs text-midGray">
-              {hasCoordinates
-                ? 'This pharmacy does hold a coordinate pair and a capture timestamp. A capture '
-                  + 'timestamp is not consent, so the coordinate is withheld rather than shown.'
-                : 'This pharmacy holds no coordinate pair at all, so there is nothing to withhold. '
-                  + 'Nothing in the mobile app writes a latitude or a longitude today.'}
-            </p>
-            <p className="mt-2 text-xs text-midGray">
-              <Link href="/maps" className="underline">
-                The platform map
-              </Link>{' '}
-              reports the same two gates for every pharmacy at once.
-            </p>
-          </EmptyState>
-        )}
-      </section>
     </>
   );
 }

@@ -5,5 +5,5 @@ import PageSkeleton from '../../components/PageSkeleton';
 // what it is waiting for rather than going blank.
 
 export default function Loading() {
-  return <PageSkeleton label="the admin directory" />;
+  return <PageSkeleton label="the admin directory" variant="detail" />;
 }

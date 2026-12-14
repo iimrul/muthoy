@@ -1,13 +1,29 @@
+import Link from 'next/link';
 import { ADMIN_MAX_RANGE_DAYS } from '@muthoy/validation';
 import ChartPanel from '../../components/charts/ChartPanel';
+import Meter from '../../components/charts/Meter';
+import InsightFigure from '../../components/insight/InsightFigure';
 import NetSalesTrend from '../../components/NetSalesTrend';
-import { EMPTY_VALUE, formatCount } from '../../lib/adminViews';
+import { EMPTY_VALUE, formatCount, tierLabel } from '../../lib/adminViews';
 import ErrorNotice from '../../components/ErrorNotice';
-import { FilterForm, MetricTile } from '../../components/PageParts';
+import { EmptyState, FilterForm, MetricTile } from '../../components/PageParts';
+import Callout from '../../components/ui/Callout';
+import Card from '../../components/ui/Card';
+import Disclosure from '../../components/ui/Disclosure';
+import Icon from '../../components/ui/Icon';
+import PageHero from '../../components/ui/PageHero';
+import type { Translate } from '../../i18n/translate';
 import { requireAdminPermission } from '../../lib/adminAuthz';
 import { parseListQuery } from '../../lib/adminFilters';
+import {
+  peakWhenNothingHidden,
+  planSeries,
+  totalWhenNothingHidden,
+} from '../../lib/adminInsight';
+import { getTranslator } from '../../lib/adminLocale';
 import { requireMetric } from '../../lib/adminMetrics';
 import { analyticsOverview, type AnalyticsOverview } from '../../lib/adminPlatformQueries';
+import { formatHumanDate, knownOrHumanized } from '../../lib/adminPresentation';
 import { featureState } from '../../lib/adminSettings';
 import {
   PUBLICATION_IS_REVISION_SAFE,
@@ -89,28 +105,73 @@ interface AnalyticsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+/** "1 day is hidden." / "3 days are hidden." — how many, never why. */
+function hiddenNote(
+  count: number,
+  unit: 'day' | 'month' | 'plan',
+  t: Translate,
+): string {
+  if (unit === 'day') {
+    return count === 1 ? t('1 day is hidden.') : t('{count} days are hidden.', { count: formatCount(count) });
+  }
+  if (unit === 'month') {
+    return count === 1
+      ? t('1 month is hidden.')
+      : t('{count} months are hidden.', { count: formatCount(count) });
+  }
+  return count === 1 ? t('1 plan is hidden.') : t('{count} plans are hidden.', { count: formatCount(count) });
+}
+
 export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps) {
   try {
     await requireAdminPermission('analytics.read');
   } catch (error: unknown) {
     console.error('[admin] analytics denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
+
+  const { locale, t } = await getTranslator();
+  // Exact counting rules stay English fine print, marked for a screen reader.
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const heroWords = {
+    eyebrow: t('Insight'),
+    title: t('Analytics'),
+    lead: t('Are pharmacies using Muthoy more or less? Pick a period to compare.'),
+  };
+  const hero = <PageHero {...heroWords} />;
 
   const flag = await featureState('flag.analytics_enabled');
   if (flag === 'disabled') {
     return (
       <>
-        <h1 className="text-xl font-semibold">Analytics</h1>
-        <p role="status" className="mt-4 text-sm text-midGray">
-          Analytics is switched off in Settings. Nothing is hidden by this page itself.
-        </p>
+        {hero}
+        <div className="admin-stack">
+          <EmptyState
+            illustration="chart"
+            title={t('Analytics is switched off')}
+            message={t('Analytics is switched off in Settings. Nothing is hidden by this page itself.')}
+            action={
+              <Link href="/settings" className="admin-button" data-variant="secondary">
+                {t('Open Settings')}
+              </Link>
+            }
+          />
+        </div>
       </>
     );
   }
   if (flag === 'unknown') {
     return (
-      <ErrorNotice message="The settings store could not be read, so analytics was not loaded. Analytics has not been switched off." />
+      <>
+        {hero}
+        <div className="admin-stack">
+          <ErrorNotice
+            message={'The settings store could not be read, so analytics was not loaded. Analytics has not been switched off.'}
+            t={t}
+          />
+        </div>
+      </>
     );
   }
 
@@ -129,12 +190,19 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
   if (!parsedRange.ok) {
     return (
       <>
-        <h1 className="text-xl font-semibold">Analytics</h1>
-        <p role="alert" className="mt-4 text-sm text-richBlack">
-          {parsedRange.message} Nothing was queried. The range is capped at{' '}
-          {ADMIN_MAX_RANGE_DAYS} days.
-        </p>
-        <FilterForm range={{ from: '', to: '' }} />
+        {hero}
+        <div className="admin-stack">
+          <Callout tone="problem" role="alert" title={t('These dates cannot be used')}>
+            <p>{t('Choose a start date before the end date, at most {days} days apart.', { days: ADMIN_MAX_RANGE_DAYS })}</p>
+            <p lang={fine}>
+              {parsedRange.message} Nothing was queried. The range is capped at{' '}
+              {ADMIN_MAX_RANGE_DAYS} days.
+            </p>
+          </Callout>
+          <Card title={t('Period')} icon="calendar">
+            <FilterForm range={{ from: '', to: '' }} t={t} />
+          </Card>
+        </div>
       </>
     );
   }
@@ -143,7 +211,16 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
   const to = parsedRange.query.to ?? '';
 
   const result = await loadAnalytics(from, to);
-  if (!result.ok) return <ErrorNotice message={result.message} />;
+  if (!result.ok) {
+    return (
+      <>
+        {hero}
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
+  }
 
   const {
     activeByDay,
@@ -175,15 +252,18 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
 
   const distinct = (ids: readonly string[]) => new Set(ids).size;
 
+  // Day labels are read by a person ("10 Sep 2026"); the year stays because a
+  // range may span more than one. Month labels stay `2026-09`, the form the
+  // pharmacy-sales chart beside them prints (its labels are not this page's).
   const active = toPoints(
     activeByDay,
-    (bucket) => bucket.day,
+    (bucket) => formatHumanDate(bucket.day, t),
     (bucket) => distinct(bucket.shopIds),
     (bucket) => bucket.shopIds,
   );
   const registered = toPoints(
     registeredByDay,
-    (bucket) => bucket.day,
+    (bucket) => formatHumanDate(bucket.day, t),
     (bucket) => distinct(bucket.shopIds),
     (bucket) => bucket.shopIds,
   );
@@ -258,144 +338,370 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
   });
   const plans = toPoints(
     shopsByPlan,
-    (bucket) => bucket.plan,
+    (bucket) => t(knownOrHumanized(bucket.plan, tierLabel(bucket.plan))),
     (bucket) => distinct(bucket.shopIds),
     (bucket) => bucket.shopIds,
   );
+  // The colour of each plan, by the plan's own key (same order as `plans`).
+  const planPoints = plans.points.map((point, index) => ({
+    ...point,
+    series: planSeries(shopsByPlan[index]?.plan ?? ''),
+  }));
+
+  // THE TAKEAWAYS AND TOTALS. While ANY bucket of a series is withheld, the
+  // sentence above its chart is ONE fixed sentence (the rule itself) and no
+  // total or peak is computed: a sum over a series with a gap would publish
+  // the gap. Only a fully visible series is summed, and then every value is
+  // already in its table.
+  const values = (points: readonly { value: number | null }[]) => points.map((point) => point.value);
+  const newPharmacies = totalWhenNothingHidden(values(registered.points));
+  const subscriptionsStarted = totalWhenNothingHidden(values(growth.points));
+  const salesRecorded = totalWhenNothingHidden(values(volume.points));
+  const cancellationsTotal = totalWhenNothingHidden(values(cancellations.points));
+  const pharmaciesOnPlans = totalWhenNothingHidden(values(plans.points));
+  const busiestDay = peakWhenNothingHidden(values(active.points));
+  const busiestMonth = peakWhenNothingHidden(values(volume.points));
+
+  const periodText =
+    from.length > 0 && to.length > 0
+      ? t('{from} to {to}', { from: formatHumanDate(from, t), to: formatHumanDate(to, t) })
+      : from.length > 0
+        ? t('From {date}', { date: formatHumanDate(from, t) })
+        : to.length > 0
+          ? t('Until {date}', { date: formatHumanDate(to, t) })
+          : t('All time');
+
+  const conversionPublished = conversion.ratio !== null && !conversionGate.suppressed;
+  const hiddenText = t('Hidden for privacy');
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Analytics</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Platform aggregates only. Any bucket built from fewer than five distinct pharmacies is
-        withheld, because such a bucket is one pharmacy&rsquo;s figure wearing an aggregate&rsquo;s
-        label. No customer, sale line or medicine appears here.
-      </p>
+      <PageHero
+        {...heroWords}
+        meta={
+          <span className="admin-hero-chip">
+            <Icon name="calendar" size={14} />
+            {periodText}
+          </span>
+        }
+      />
 
-      <FilterForm range={{ from, to }} />
-      <p className="mt-1 text-xs text-midGray">
-        A range of at most {ADMIN_MAX_RANGE_DAYS} days. Leave both dates blank for all time.
-      </p>
+      <div className="admin-stack">
+        <div className="admin-group">
+          <div className="admin-tiles" data-layout="lead">
+            {/* §8.5's TRIAL-TO-PAID CONVERSION (Gate 5 finding 8), which was
+                absent from this page and from the billing page the acceptance
+                record also claimed it on. NULL rather than 0% when nobody was
+                ever granted a trial: "0% converted" reads as a failure, and "no
+                trials granted yet" is the truth.
 
-      <div className="mt-6 space-y-6">
+                GATE 5 DELTA FINDING 2: both the percentage AND the numerator /
+                denominator note are behind the floor. The note was the worse
+                leak of the two — "1 of 1 accounts granted a trial later held a
+                verified payment" states one account's payment activity
+                outright, while the percentage at least needs the denominator to
+                decode. The short plain note is a CONSTANT chosen by the same
+                two booleans; the exact sentence moved, word for word, into
+                "What counts here?". */}
+            <MetricTile
+              metric={requireMetric('trial_to_paid_conversion')}
+              value={
+                conversion.ratio === null || conversionGate.suppressed
+                  ? EMPTY_VALUE
+                  : (conversion.ratio * 100).toFixed(1) + '%'
+              }
+              icon="trend-up"
+              featured
+              isHidden={conversion.ratio !== null && conversionGate.suppressed}
+              note={
+                conversion.ratio === null
+                  ? t('No trial has been granted yet, so there is nothing to compare.')
+                  : conversionGate.suppressed
+                    ? t('Too few trials so far to show this safely.')
+                    : t('{count} of {total} trial accounts went on to pay.', {
+                        count: formatCount(conversion.numerator),
+                        total: formatCount(conversion.denominator),
+                      })
+              }
+              after={
+                conversionPublished ? (
+                  <Meter
+                    value={conversion.numerator}
+                    max={conversion.denominator}
+                    label={t('{count} of {total} trial accounts went on to pay.', {
+                      count: formatCount(conversion.numerator),
+                      total: formatCount(conversion.denominator),
+                    })}
+                  />
+                ) : undefined
+              }
+              details={
+                <span lang={fine}>
+                  {conversion.ratio === null
+                    ? 'No account has been granted a launch trial, so there is nothing to convert. This is not a zero.'
+                    : conversionGate.suppressed
+                      ? 'Withheld: fewer than '
+                        + formatCount(SUPPRESSION_K)
+                        + ' accounts have been granted a trial, so a conversion figure here would describe those accounts individually.'
+                      : formatCount(conversion.numerator)
+                        + ' of '
+                        + formatCount(conversion.denominator)
+                        + ' accounts granted a trial later held a verified payment.'}
+                </span>
+              }
+              t={t}
+            />
+            <InsightFigure
+              label={t('New pharmacies')}
+              value={newPharmacies === null ? EMPTY_VALUE : formatCount(newPharmacies)}
+              icon="store"
+              isHidden={newPharmacies === null}
+              hiddenText={hiddenText}
+              note={newPharmacies === null ? t('Some days are hidden, so no total is shown.') : t('Joined in this period.')}
+            />
+            <InsightFigure
+              label={t('Subscriptions started')}
+              value={subscriptionsStarted === null ? EMPTY_VALUE : formatCount(subscriptionsStarted)}
+              icon="subscriptions"
+              isHidden={subscriptionsStarted === null}
+              hiddenText={hiddenText}
+              note={
+                subscriptionsStarted === null
+                  ? t('Some months are hidden, so no total is shown.')
+                  : t('Started in this period.')
+              }
+            />
+            <InsightFigure
+              label={t('Sales recorded')}
+              value={salesRecorded === null ? EMPTY_VALUE : formatCount(salesRecorded)}
+              icon="receipt"
+              isHidden={salesRecorded === null}
+              hiddenText={hiddenText}
+              note={
+                salesRecorded === null
+                  ? t('Some months are hidden, so no total is shown.')
+                  : t('Sales rung up in this period. Refunds are not sales.')
+              }
+            />
+          </div>
 
-      {/* §8.5's TRIAL-TO-PAID CONVERSION (Gate 5 finding 8), which was absent
-          from this page and from the billing page the acceptance record also
-          claimed it on. NULL rather than 0% when nobody was ever granted a
-          trial: "0% converted" reads as a failure, and "no trials granted yet"
-          is the truth.
+          <div className="admin-footnote">
+            <p>
+              <Icon name="lock" size={16} />
+              <span>
+                {t('A figure built from fewer than 5 pharmacies is hidden, because it would describe one pharmacy.')}
+              </span>
+            </p>
+            <Disclosure summary={t('Technical details')} variant="plain">
+              <span lang={fine}>
+                Platform aggregates only. Any bucket built from fewer than five distinct pharmacies is
+                withheld, because such a bucket is one pharmacy&rsquo;s figure wearing an aggregate&rsquo;s
+                label. No customer, sale line or medicine appears here.
+              </span>
+            </Disclosure>
+          </div>
+        </div>
 
-          GATE 5 DELTA FINDING 2: both the percentage AND the numerator /
-          denominator note are now behind the floor. The note was the worse
-          leak of the two — "1 of 1 accounts granted a trial later held a
-          verified payment" states one account's payment activity outright,
-          while the percentage at least needs the denominator to decode. */}
-      <div className="mt-6 max-w-md">
-        <MetricTile
-          metric={requireMetric('trial_to_paid_conversion')}
-          value={
-            conversion.ratio === null || conversionGate.suppressed
-              ? EMPTY_VALUE
-              : (conversion.ratio * 100).toFixed(1) + '%'
-          }
-          note={
-            conversion.ratio === null
-              ? 'No account has been granted a launch trial, so there is nothing to convert. This is not a zero.'
-              : conversionGate.suppressed
-                ? 'Withheld: fewer than '
-                  + formatCount(SUPPRESSION_K)
-                  + ' accounts have been granted a trial, so a conversion figure here would describe those accounts individually.'
-                : formatCount(conversion.numerator)
-                  + ' of '
-                  + formatCount(conversion.denominator)
-                  + ' accounts granted a trial later held a verified payment.'
-          }
-        />
-      </div>
+        <Card
+          title={t('Period')}
+          description={t('At most {days} days. Leave both dates empty for all time.', { days: ADMIN_MAX_RANGE_DAYS })}
+          icon="calendar"
+        >
+          <FilterForm range={{ from, to }} t={t} />
+        </Card>
 
-        <ChartPanel
-          heading={requireMetric('active_pharmacies_today').label + ', by day'}
-          description="Distinct pharmacies that recorded a sale on each Dhaka business date."
-          kind="trend"
-          points={active.points}
-          valueLabel="Pharmacies"
-          withheld={active.withheld}
-          emptyMessage="No sale has been recorded in this range, so there is no activity series."
-        />
+        <div className="admin-columns" data-split="1-1">
+          <ChartPanel
+            heading={requireMetric('active_pharmacies_today').label + ', by day'}
+            displayHeading={t('Pharmacies selling each day')}
+            description={t('How many pharmacies sold something each day.')}
+            takeaway={
+              active.withheld > 0
+                ? t('Days when fewer than 5 pharmacies sold are hidden for privacy.')
+                : busiestDay === null
+                  ? undefined
+                  : t('Busiest day: {count} pharmacies sold on {date}.', {
+                      count: formatCount(busiestDay.value),
+                      date: active.points[busiestDay.index]?.label ?? '',
+                    })
+            }
+            kind="trend"
+            points={active.points}
+            valueLabel={t('Pharmacies selling')}
+            periodLabel={t('Date')}
+            withheld={active.withheld}
+            withheldNote={hiddenNote(active.withheld, 'day', t)}
+            emptyMessage={t('No sale has been recorded in this period yet.')}
+            icon="trend-up"
+            t={t}
+          />
 
-        <ChartPanel
-          heading={requireMetric('registered_pharmacies').label + ', by day'}
-          description="New registrations on each Dhaka day."
-          kind="trend"
-          points={registered.points}
-          valueLabel="Registrations"
-          withheld={registered.withheld}
-          emptyMessage="No pharmacy registered in this range."
-        />
+          <ChartPanel
+            heading={requireMetric('registered_pharmacies').label + ', by day'}
+            displayHeading={t('New pharmacies each day')}
+            description={t('How many pharmacies joined each day.')}
+            takeaway={
+              registered.withheld > 0
+                ? t('Days when fewer than 5 pharmacies joined are hidden for privacy.')
+                : newPharmacies === null || registered.points.length === 0
+                  ? undefined
+                  : t('{count} new pharmacies in this period.', { count: formatCount(newPharmacies) })
+            }
+            kind="distribution"
+            points={registered.points}
+            valueLabel={t('New pharmacies')}
+            periodLabel={t('Date')}
+            withheld={registered.withheld}
+            withheldNote={hiddenNote(registered.withheld, 'day', t)}
+            emptyMessage={t('No pharmacy joined in this period.')}
+            icon="store"
+            t={t}
+          />
+        </div>
 
         {/* §6i round 11: buckets in, nothing else. The heading, the series
             name, the description, the conversion and the per-point formatting
             all live inside NetSalesTrend, which resolves them from the §5.2
             manifest entry named by the ID. There is no points prop to map
             over, no format prop to falsify and no heading prop to swap. */}
-        <NetSalesTrend
-          metricId="pharmacy_sales_net"
-          buckets={salesBuckets}
-          grain="month"
-          emptyMessage="No sale has been recorded in this range, so there is no sales series."
-        />
+        {/* English by design (a gated money component, see above): on a
+            Bengali page the whole panel is marked as an English passage. */}
+        <div lang={fine}>
+          <NetSalesTrend
+            metricId="pharmacy_sales_net"
+            buckets={salesBuckets}
+            grain="month"
+            emptyMessage="No sale has been recorded in this range, so there is no sales series."
+          />
+        </div>
 
         <ChartPanel
-          heading="Plan distribution"
-          description="Distinct pharmacies on each plan tier."
-          kind="distribution"
-          points={plans.points}
-          valueLabel="Pharmacies"
-          withheld={plans.withheld}
-          emptyMessage="No pharmacy is registered, so there is no plan distribution."
+          heading="Pharmacy sales volume, by month"
+          displayHeading={t('Pharmacy sales volume, by month')}
+          description={t('How many sales the pharmacies rang up each month. A refund is not a sale.')}
+          takeaway={
+            volume.withheld > 0
+              ? t('Months when fewer than 5 pharmacies sold are hidden for privacy.')
+              : busiestMonth === null
+                ? undefined
+                : t('Busiest month: {count} sales in {month}.', {
+                    count: formatCount(busiestMonth.value),
+                    month: volume.points[busiestMonth.index]?.label ?? '',
+                  })
+          }
+          kind="trend"
+          points={volume.points}
+          valueLabel={t('Sales recorded')}
+          periodLabel={t('Month')}
+          withheld={volume.withheld}
+          withheldNote={hiddenNote(volume.withheld, 'month', t)}
+          emptyMessage={t('No sale has been recorded in this period yet.')}
+          icon="receipt"
+          t={t}
         />
 
         {/* §8.5's REMAINING FIGURES (Gate 5 finding 8). All four were
             specified, none rendered, and the acceptance record claimed them. */}
-        <ChartPanel
-          heading="Subscription growth, by month"
-          description="Subscriptions that STARTED in each month, by the account behind them. A renewal is not a start, so this counts new agreements rather than activity."
-          kind="trend"
-          points={growth.points}
-          valueLabel="Subscriptions started"
-          withheld={growth.withheld}
-          emptyMessage="No subscription has started yet, so there is no growth series."
-        />
+        <div className="admin-columns" data-split="1-1">
+          <ChartPanel
+            heading="Subscription growth, by month"
+            displayHeading={t('Subscription growth, by month')}
+            description={t('New subscriptions that started each month. A renewal is not a new start.')}
+            takeaway={
+              growth.withheld > 0
+                ? t('Months with fewer than 5 new accounts are hidden for privacy.')
+                : subscriptionsStarted === null || growth.points.length === 0
+                  ? undefined
+                  : t('{count} subscriptions started in this period.', { count: formatCount(subscriptionsStarted) })
+            }
+            kind="distribution"
+            points={growth.points}
+            valueLabel={t('Subscriptions started')}
+            periodLabel={t('Month')}
+            withheld={growth.withheld}
+            withheldNote={hiddenNote(growth.withheld, 'month', t)}
+            emptyMessage={t('No subscription has started yet.')}
+            icon="subscriptions"
+            t={t}
+          />
+
+          <ChartPanel
+            heading={requireMetric('recorded_cancellations').label + ', by month'}
+            displayHeading={t('Recorded cancellations, by month')}
+            description={t('Subscriptions marked as cancelled in each month.')}
+            takeaway={
+              cancellations.withheld > 0
+                ? t('Months with fewer than 5 cancelling accounts are hidden for privacy.')
+                : cancellationsTotal === null || cancellations.points.length === 0
+                  ? undefined
+                  : t('{count} cancellations recorded in this period.', { count: formatCount(cancellationsTotal) })
+            }
+            kind="distribution"
+            points={cancellations.points}
+            valueLabel={t('Recorded cancellations')}
+            periodLabel={t('Month')}
+            withheld={cancellations.withheld}
+            withheldNote={hiddenNote(cancellations.withheld, 'month', t)}
+            emptyMessage={t('No cancellation is recorded.')}
+            icon="trend-down"
+            t={t}
+          />
+        </div>
 
         <ChartPanel
-          heading={requireMetric('recorded_cancellations').label + ', by month'}
-          description="Subscriptions carrying a cancellation in that month. NOT a churn series: a renewal overwrites the same row and clears the flag, so a past month can only ever under-report (gate E12)."
-          kind="trend"
-          points={cancellations.points}
-          valueLabel="Recorded cancellations"
-          withheld={cancellations.withheld}
-          emptyMessage="No cancellation is recorded in current state."
+          heading="Plan distribution"
+          displayHeading={t('Pharmacies by plan')}
+          description={t('How many pharmacies are on each plan.')}
+          takeaway={
+            plans.withheld > 0
+              ? t('Plans with fewer than 5 pharmacies are hidden for privacy.')
+              : pharmaciesOnPlans === null || plans.points.length === 0
+                ? undefined
+                : t('{count} pharmacies across all plans.', { count: formatCount(pharmaciesOnPlans) })
+          }
+          kind="share"
+          points={planPoints}
+          valueLabel={t('Pharmacies')}
+          periodLabel={t('Plan')}
+          withheld={plans.withheld}
+          withheldNote={hiddenNote(plans.withheld, 'plan', t)}
+          emptyMessage={t('No pharmacies have registered yet.')}
+          icon="pharmacies"
+          t={t}
         />
 
-        <ChartPanel
-          heading="Pharmacy sales volume, by month"
-          description="How many sales were rung up, beside the money total above — whose own
-            caption comes from the metric manifest. A refund is not a sale, so it is not
-            counted here."
-          kind="trend"
-          points={volume.points}
-          valueLabel="Sales recorded"
-          withheld={volume.withheld}
-          emptyMessage="No sale has been recorded, so there is no volume series."
-        />
+        <div className="admin-footnote">
+          <p>
+            <Icon name="info" size={16} />
+            <span>{t('Muthoy’s own subscription income is on the billing pages, not here.')}</span>
+          </p>
+          <Disclosure summary={t('How each chart is counted')} variant="plain">
+            <div className="admin-definitions">
+              <p lang={fine}>
+                <strong>Subscription growth.</strong> Subscriptions that STARTED in each month, by the
+                account behind them. A renewal is not a start, so this counts new agreements rather
+                than activity.
+              </p>
+              <p lang={fine}>
+                <strong>Recorded cancellations.</strong> Subscriptions carrying a cancellation in that
+                month. NOT a churn series: a renewal overwrites the same row and clears the flag, so a
+                past month can only ever under-report (gate E12).
+              </p>
+              <p lang={fine}>
+                <strong>Sales volume.</strong> How many sales were rung up, beside the money total
+                above — whose own caption comes from the metric manifest. A refund is not a sale, so it
+                is not counted here.
+              </p>
+              <p lang={fine}>
+                Trial-to-paid conversion and the subscription figures are reported on the billing page,
+                where the subscription family is kept together. Churn is not claimed: a renewal
+                overwrites the subscription row, so a true churn trend needs an immutable
+                subscription-lifecycle table (gate E12).
+              </p>
+            </div>
+          </Disclosure>
+        </div>
       </div>
-
-      <p className="mt-8 text-xs text-midGray">
-        Trial-to-paid conversion and the subscription figures are reported on the billing page,
-        where the subscription family is kept together. Churn is not claimed: a renewal overwrites
-        the subscription row, so a true churn trend needs an immutable subscription-lifecycle table
-        (gate E12).
-      </p>
     </>
   );
 }

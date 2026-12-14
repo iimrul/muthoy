@@ -24,7 +24,12 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const cookieStore = vi.hoisted(() => ({ value: undefined as string | undefined }));
+const cookieStore = vi.hoisted(() => ({
+  value: undefined as string | undefined,
+  // 2026-12-08: the language cookie. Unset (English) for every test that
+  // does not ask for Bengali by name.
+  locale: undefined as string | undefined,
+}));
 const clientBox = vi.hoisted(() => ({
   calls: [] as { table: string; columns: string; filters: { method: string; args: unknown[] }[] }[],
   // PER TABLE, and that is not a convenience. One shared array means the
@@ -51,10 +56,14 @@ const clientBox = vi.hoisted(() => ({
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({
-    get: (name: string) =>
-      name === 'muthoy_admin_session' && cookieStore.value !== undefined
+    get: (name: string) => {
+      if (name === 'muthoy_admin_locale' && cookieStore.locale !== undefined) {
+        return { name, value: cookieStore.locale };
+      }
+      return name === 'muthoy_admin_session' && cookieStore.value !== undefined
         ? { name, value: cookieStore.value }
-        : undefined,
+        : undefined;
+    },
   }),
 }));
 
@@ -66,7 +75,10 @@ vi.mock('next/link', () => ({
 }));
 
 vi.mock('../components/charts/ChartLoader', () => ({
-  default: ({ valueLabel }: { valueLabel: string }) => <div data-chart={valueLabel} />,
+  // `data-kind` added 2026-12-14 so a test can tell columns from a line.
+  default: ({ valueLabel, kind }: { valueLabel: string; kind: string }) => (
+    <div data-chart={valueLabel} data-kind={kind} />
+  ),
 }));
 
 vi.mock('../components/map/MapLoader', () => ({
@@ -247,8 +259,24 @@ async function render(path: string, searchParams: Record<string, string> = {}): 
   const routeModule = (await import(path)) as {
     default: (props: { searchParams: Promise<Record<string, string>> }) => Promise<unknown>;
   };
-  const element = await routeModule.default({ searchParams: Promise.resolve(searchParams) });
-  return renderToStaticMarkup(element as never);
+  return drawPage(() => routeModule.default({ searchParams: Promise.resolve(searchParams) }));
+}
+
+/**
+ * 2026-12-14: every page rendered in BENGALI also reports, through the
+ * missing-key recorder of i18n/translate.ts, each sentence it asked the
+ * dictionary for and did not find, and the render fails if there is one. The
+ * recorder is imported after `vi.resetModules()`, so it is the same module
+ * instance the page uses. English renders are untouched.
+ */
+async function drawPage(build: () => Promise<unknown>): Promise<string> {
+  if (cookieStore.locale !== 'bn') return renderToStaticMarkup((await build()) as never);
+  const { collectMissingTranslationsAsync } = await import('../i18n/translate');
+  const { result, missing } = await collectMissingTranslationsAsync(async () =>
+    renderToStaticMarkup((await build()) as never),
+  );
+  expect(missing, 'sentences with no Bengali entry').toEqual([]);
+  return result;
 }
 
 /**
@@ -275,6 +303,7 @@ function businessCalls(): { table: string; columns: string }[] {
 
 beforeEach(() => {
   cookieStore.value = undefined;
+  cookieStore.locale = undefined;
   clientBox.calls = [];
   clientBox.rowsByTable = {};
   clientBox.effectiveTierByAccount = {};
@@ -715,7 +744,10 @@ describe('§8.5 Analytics renders all four missing figures (Gate 5 finding 8)', 
     const volume = panel(html, 'chart-pharmacy-sales-volume-by-month');
     expect(volume).toContain('2026-09');
     // Withheld: an em dash in the cell, and the panel says so.
-    expect(volume).toContain('withheld');
+    // (2026-12-14 redesign: the panel now says it in plain words, "1 month is
+    // hidden.", instead of the built-in "1 bucket was withheld." sentence.)
+    expect(volume).toContain('<p class="admin-chart-note">1 month is hidden.</p>');
+    expect(volume).toContain('<span title="Withheld: fewer than five pharmacies contributed.">—</span>');
     expect(volume).not.toMatch(/>\s*1\s*</);
   });
 
@@ -819,11 +851,12 @@ async function renderWithParams(
       searchParams: Promise<Record<string, string>>;
     }) => Promise<unknown>;
   };
-  const element = await routeModule.default({
-    params: Promise.resolve(params),
-    searchParams: Promise.resolve(searchParams),
-  });
-  return renderToStaticMarkup(element as never);
+  return drawPage(() =>
+    routeModule.default({
+      params: Promise.resolve(params),
+      searchParams: Promise.resolve(searchParams),
+    }),
+  );
 }
 
 function tablesTouched(): string[] {
@@ -1180,6 +1213,312 @@ describe('§8.1 the Dashboard renders its nine figures and all five alerts', () 
     expect(html).toContain('Registered pharmacies');
     expect(html).not.toContain('Monthly recurring run rate');
     expect(html).toContain('does not hold the permission');
+  });
+});
+
+// 2026-12-08 redesign. The figures and rules above are untouched; these tests
+// pin WHERE the reader now meets them, and that the page reads in Bengali.
+
+const count = (text: string, part: string): number => text.split(part).length - 1;
+
+/**
+ * What a reader of the page sees or hears, minus the passages the page itself
+ * marks as English fine print (`lang="en"`): text, then the accessible names.
+ */
+function readableText(html: string): string {
+  // The marked passages on this page hold plain text only, so the first
+  // closing tag of the same name is the element's own.
+  const withoutFinePrint = html.replace(/<(span|p|dd)\b[^>]*\blang="en"[^>]*>[\s\S]*?<\/\1>/g, ' ');
+  const names = [...withoutFinePrint.matchAll(/\baria-label="([^"]*)"/g)].map((match) => match[1] ?? '');
+  const text = withoutFinePrint.replace(/<[^>]+>/g, ' ');
+  return [text, ...names].join(' ').replace(/&[a-z#0-9]+;/gi, ' ');
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+
+/** The Bangladesh calendar day `daysAgo` days before today, as `YYYY-MM-DD`. */
+function dhakaDay(daysAgo: number): string {
+  return new Date(Date.now() + DHAKA_OFFSET_MS - daysAgo * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** One sale each by `howMany` different pharmacies, at noon of a Bangladesh day. */
+function salesOn(day: string, howMany: number): Record<string, unknown>[] {
+  return Array.from({ length: howMany }, (_unused, index) => ({
+    id: 'sale-' + day + '-' + index,
+    shop_id: '7b000000-0000-4000-8000-00000000005' + index,
+    business_date: day,
+    total: 10_000,
+    created_at: day + 'T06:00:00.000Z',
+  }));
+}
+
+/** The "pharmacies selling each day" panel of a rendered dashboard. */
+function activityPanel(html: string): string {
+  const start = html.indexOf('aria-labelledby="chart-pharmacies-active-last-30-days"');
+  return html.slice(start, html.indexOf('</section>', start));
+}
+
+describe('the Dashboard is the reference page of the redesign', () => {
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin', helper: 'support' });
+    seedPlatform();
+  });
+
+  test('opens with the hero: one h1, the business date, when it was read, and a way to read it again', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+
+    expect(count(html, '<h1')).toBe(1);
+    expect(html).toContain('<h1 class="admin-hero-title">Dashboard</h1>');
+    expect(html).toContain('<header class="admin-hero" data-lift="on">');
+    expect(html).toMatch(/All pharmacies together — today, \d{1,2} [A-Z][a-z]{2} \d{4}\./);
+    // 24-hour Bangladesh time, from the page's one clock reading.
+    expect(html).toMatch(/Updated \d{2}:\d{2}</);
+    expect(html).toMatch(/<a href="\/">(?:<svg[\s\S]*?<\/svg>)?Refresh<\/a>/);
+  });
+
+  test('eight tiles with the money permission, seven without, and no locked placeholder', async () => {
+    await signInAs('founder', 'super_admin');
+    const withMoney = await render('./page');
+
+    cookieStore.value = undefined;
+    await signInAs('helper', 'support');
+    const withoutMoney = await render('./page');
+
+    expect(count(withMoney, 'class="admin-metric"')).toBe(8);
+    expect(count(withoutMoney, 'class="admin-metric"')).toBe(7);
+    // Exactly one tile leads, and it is the same one for both.
+    for (const html of [withMoney, withoutMoney]) {
+      expect(count(html, 'data-featured="on"')).toBe(1);
+      expect(html).toMatch(/data-featured="on"[\s\S]{0,1500}?Registered pharmacies/);
+    }
+    // The plain reason a figure is missing, and nothing drawn in its place.
+    expect(withoutMoney).toContain('Your account is not allowed to see the subscription income of Muthoy.');
+    expect(withMoney).not.toContain('Your account is not allowed');
+    expect(withoutMoney).not.toContain('href="/revenue"');
+  });
+
+  test('every counting rule is still in the HTML, behind a closed disclosure', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+
+    // Nothing on the page starts open: the page is calm until asked.
+    expect(html).not.toMatch(/<details[^>]* open/);
+    // One per tile (8), the footnote, the checks, and one per chart (3).
+    expect(count(html, '<details')).toBe(13);
+    expect(count(html, 'What counts here?')).toBe(8);
+    expect(count(html, 'Show numbers')).toBe(3);
+    for (const rule of [
+      'Excluding deleted shops.',
+      'Active rows whose paid or grace period is still running.',
+      'At least one verified payment order, ever. A past payment, not current access.',
+      'What a device would honour right now.',
+      'both sides windowed',
+    ]) {
+      expect(html, rule).toContain(rule);
+      // Inside a disclosure body, not out on the tile.
+      const before = html.slice(0, html.indexOf(rule));
+      expect(before.lastIndexOf('<details'), rule).toBeGreaterThan(before.lastIndexOf('</details>'));
+    }
+  });
+
+  test('the five checks are a list; a clear one has no link, and its rule is one click away', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+    const checks = html.slice(html.indexOf('<ul class="admin-checks">'), html.indexOf('</ul>', html.indexOf('<ul class="admin-checks">')));
+
+    expect(count(checks, '<li class="admin-check"')).toBe(5);
+    const raised = count(checks, 'data-raised="on"');
+    expect(raised + count(checks, 'data-raised="off"')).toBe(5);
+    // A link only where there is something to go and look at.
+    expect(count(checks, 'class="admin-link"')).toBeLessThanOrEqual(raised);
+    expect(html).toContain(String(raised) + ' of 5 checks need attention.');
+    // The exact counting rule of each check, under the list.
+    expect(html).toContain('How each check is counted');
+    expect(html).toContain('Entitlement status, which is what the device actually honours.');
+    expect(html).toContain('A webhook the server refused. Each one is a payment signal that was not applied.');
+  });
+
+  test('the two trends and the status split each keep a table twin in the HTML', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+
+    for (const id of [
+      'chart-registrations-last-30-days',
+      'chart-pharmacies-active-last-30-days',
+      'chart-subscriptions-by-status',
+    ]) {
+      const start = html.indexOf('aria-labelledby="' + id + '"');
+      expect(start, id).toBeGreaterThan(-1);
+      const panel = html.slice(start, html.indexOf('</section>', start));
+      expect(panel, id).toMatch(/<details[\s\S]*<table>[\s\S]*<\/table>[\s\S]*<\/details>/);
+    }
+    // Thirty days each, labelled as days a person reads ("8 Dec").
+    const registrations = html.slice(html.indexOf('aria-labelledby="chart-registrations-last-30-days"'));
+    const table = registrations.slice(0, registrations.indexOf('</table>'));
+    expect(count(table, '<th scope="row"')).toBe(30);
+    expect(table).toMatch(/<th scope="row" class="admin-chart-period">\d{1,2} [A-Z][a-z]{2}<\/th>/);
+    // The status split is drawn on the server, with human status names.
+    expect(html).toMatch(/role="img" aria-label="Subscriptions by status: [^"]*Active \d+/);
+    expect(html).not.toMatch(/aria-label="Subscriptions by status: [^"]*(past_due|trialing)/);
+  });
+
+  test('the selling-days sentence is ONE fixed sentence while any day is hidden', async () => {
+    // A day on which fewer than five pharmacies sold is that pharmacy's day.
+    // Its count is withheld, so nothing in the panel may move with it: not the
+    // table, not the chart's data, and not the plain sentence above the chart.
+    // (A day nobody sold on is hidden too, or it could be told from the rest.)
+    const sellersToday = (howMany: number) => salesOn(dhakaDay(0), howMany);
+    await signInAs('founder', 'super_admin');
+
+    clientBox.rowsByTable.sales = [];
+    const nobody = activityPanel(await render('./page'));
+    clientBox.rowsByTable.sales = sellersToday(1);
+    const oneSeller = activityPanel(await render('./page'));
+    clientBox.rowsByTable.sales = sellersToday(4);
+    const fourSellers = activityPanel(await render('./page'));
+    clientBox.rowsByTable.sales = sellersToday(5);
+    const fiveSellers = activityPanel(await render('./page'));
+
+    const RULE = '<p class="admin-chart-takeaway">Days when fewer than 5 pharmacies sold are hidden for privacy.</p>';
+    expect(oneSeller).toContain(RULE);
+    expect(oneSeller).toContain('<p class="admin-chart-note">30 days are hidden.</p>');
+    expect(oneSeller).not.toContain('Busiest day');
+    // Nobody, one seller or four: the panel is the same, byte for byte.
+    expect(oneSeller).toBe(nobody);
+    expect(fourSellers).toBe(nobody);
+
+    // Five clear the floor: that day is published, the other 29 are not, and
+    // the sentence above the chart has not moved.
+    expect(fiveSellers).toContain(RULE);
+    expect(fiveSellers).toContain('<p class="admin-chart-note">29 days are hidden.</p>');
+    expect(fiveSellers).toContain('>5</td>');
+    expect(fiveSellers).not.toContain('Busiest day');
+  });
+
+  test('with every day published, the selling-days sentence names the busiest one', async () => {
+    // Thirty days, five pharmacies on each and six on one of them.
+    clientBox.rowsByTable.sales = Array.from({ length: 30 }, (_unused, daysAgo) =>
+      salesOn(dhakaDay(daysAgo), daysAgo === 3 ? 6 : 5),
+    ).flat();
+    await signInAs('founder', 'super_admin');
+
+    const panel = activityPanel(await render('./page'));
+
+    expect(panel).toMatch(
+      /<p class="admin-chart-takeaway">Busiest day: 6 pharmacies sold on \d{1,2} [A-Z][a-z]{2}\.<\/p>/,
+    );
+    // No day is hidden, so the rule and the count of hidden days are absent:
+    // a reason that is not the active one is not in the HTML.
+    expect(panel).not.toContain('hidden for privacy');
+    expect(panel).not.toMatch(/days? (is|are) hidden/);
+    expect(panel).not.toContain('admin-chart-note');
+    expect(panel).not.toContain('—');
+  });
+
+  test('the newest pharmacies: name, plan, whether billing exists, and a date a person reads', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+    const start = html.indexOf('aria-labelledby="recent"');
+    const card = html.slice(start, html.indexOf('</section>', start));
+
+    expect(start).toBeGreaterThan(-1);
+    expect(card).toContain('Newest pharmacies');
+    expect(card).toContain('Banani Pharmacy');
+    expect(card).toContain('href="/shops/' + SHOP_ID + '"');
+    expect(card).toContain('href="/pharmacies"');
+    // Whether a billing account exists, never which one.
+    expect(card).toMatch(/>(Ready|Not set up)</);
+    expect(card).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}<\/td>/);
+    expect(card).toMatch(/<td class="admin-nowrap">\d{1,2} [A-Z][a-z]{2} \d{4}<\/td>/);
+    expect(card).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  test('a platform with no pharmacy says so plainly and shows real zeros', async () => {
+    clientBox.rowsByTable = {};
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+
+    expect(html).toContain('No pharmacy has joined yet');
+    expect(html).toContain('No pharmacy has registered yet, so there is nothing recent to show.');
+    expect(html).toContain('0 of 5 checks need attention.');
+    expect(html).toContain('All clear');
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toMatch(/undefined|NaN/);
+  });
+
+  test('a refused reader still gets the page heading over the fixed sentence', async () => {
+    const html = await render('./page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Dashboard</h1>');
+    expect(html).toMatch(/session has ended|does not have access/);
+    expect(html).not.toContain('admin-metric');
+    expect(businessCalls()).toEqual([]);
+  });
+
+  test('in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./page');
+
+    // The same page: same regions, same number of tiles and disclosures.
+    expect(html).toContain('aria-labelledby="chart-registrations-last-30-days"');
+    expect(html).toContain('aria-labelledby="chart-subscriptions-by-status"');
+    expect(count(html, 'class="admin-metric"')).toBe(8);
+    expect(count(html, '<details')).toBe(13);
+
+    const leftover = readableText(html)
+      // Names, not sentences: the brand, the fixture's pharmacy, and the ONE
+      // caption NetSalesCard owns and prints in English (it takes no words
+      // from the page by design; translating it is a gated change).
+      .replace(/Pharmacy sales today, net of refunds/g, ' ')
+      .replace(/Banani Pharmacy|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+
+    // Bengali words, Latin digits (CLAUDE.md rule 6), and never "profit".
+    expect(html).toContain('ড্যাশবোর্ড');
+    expect(html).not.toMatch(/[০-৯]/);
+    expect(html).not.toMatch(/লাভ|মুনাফা/);
+    // The fine print is still there, marked as English for a screen reader.
+    expect(html).toContain('<span lang="en">Excluding deleted shops.</span>');
+  });
+
+  test('the language changes the words and nothing else: every figure is the same', async () => {
+    await signInAs('founder', 'super_admin');
+    const english = await render('./page');
+
+    cookieStore.locale = 'bn';
+    const bengali = await render('./page');
+
+    // "Updated HH:MM" is the page's own clock, read once per render.
+    const figures = (html: string): string[] =>
+      [...html.matchAll(/class="admin-metric-value[^"]*"[^>]*>([^<]*)</g)].map((match) => match[1] ?? '');
+    expect(figures(english)).toHaveLength(8);
+    expect(figures(bengali)).toEqual(figures(english));
+    const cells = (html: string): string[] =>
+      [...html.matchAll(/<td class="admin-num [^"]*">([^<]*)</g)].map((match) => match[1] ?? '');
+    expect(cells(bengali)).toEqual(cells(english));
+    expect(cells(english).length).toBeGreaterThanOrEqual(60);
+  });
+
+  test('anything but exactly `bn` in the cookie is the English page', async () => {
+    await signInAs('founder', 'super_admin');
+    const english = await render('./page');
+
+    cookieStore.locale = 'BN';
+    const shouted = await render('./page');
+
+    const withoutClock = (html: string): string => html.replace(/Updated \d{2}:\d{2}/, 'Updated');
+    expect(withoutClock(shouted)).toBe(withoutClock(english));
   });
 });
 
@@ -1814,4 +2153,1243 @@ describe('§8.6 the map filters by SUBSCRIPTION status, not commercial status', 
 
     expect(html).toContain('No pharmacy has a coordinate on record');
   });
+});
+
+// 2026-12-14 redesign of /subscriptions and /payments. The figures, the gate,
+// the query and the permission-dependent column are untouched; these tests pin
+// where the reader now meets them, and that both pages read in Bengali.
+describe('2026-12-14 subscriptions and payment orders, redesigned', () => {
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin', viewer: 'read_only' });
+    seedPlatform();
+  });
+
+  /** Latin words a reader would still meet on a Bengali page, names aside. */
+  function englishLeftovers(html: string): string[] {
+    return readableText(html)
+      .replace(/Banani Pharmacy|Muthoy/g, ' ')
+      // The clock's am/pm stays Latin in Bengali, the way a phone shows it
+      // (lib/adminPresentation.ts formatHumanDateTime).
+      .replace(/\d+:\d{2} (am|pm)\b/g, ' ')
+      .match(/[A-Za-z]{2,}/g) ?? [];
+  }
+
+  test('subscriptions: hero, lifted summary, share bar and the humanised table', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./subscriptions/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Subscriptions</h1>');
+    expect(count(html, 'class="admin-metric"')).toBe(4);
+    expect(html).toContain('aria-labelledby="chart-access-status-on-this-page"');
+    // A status keeps its word and an icon: never a raw key in the table.
+    expect(html).not.toMatch(/>past_due<|>monthly<|>pro</);
+    expect(html).toContain('Past due');
+    expect(html).toContain('Needs attention');
+    // The fine print moved into a disclosure; it was not deleted.
+    expect(html).toContain('not a figure to read as income');
+    expect(html).not.toMatch(/undefined|NaN/);
+  });
+
+  test('subscriptions: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./subscriptions/page');
+
+    expect(html).toContain('aria-labelledby="chart-access-status-on-this-page"');
+    expect(englishLeftovers(html)).toEqual([]);
+    expect(html).toContain('সাবস্ক্রিপশন');
+    expect(html).not.toMatch(/[০-৯]/);
+    // The gate E10 statement is still on the page, as English fine print.
+    expect(html).toContain('E10');
+  });
+
+  test('payments: hero with a way back, plain states, money font, and the provider notice', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./payments/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Payment orders</h1>');
+    expect(html).toContain('href="/subscriptions"');
+    expect(html).toContain('Online payment is switched off');
+    expect(html).toContain('W4-10');
+    expect(html).toContain('Paid. The payment company confirmed the money.');
+    expect(html).toContain('aria-labelledby="chart-payment-orders-by-state"');
+    expect(html).toMatch(/admin-num font-mono[^>]*>[^<]*500/);
+    expect(html).not.toMatch(/undefined|NaN/);
+  });
+
+  test('payments: the stale-order column still follows support.write', async () => {
+    await signInAs('founder', 'super_admin');
+    expect(await render('./payments/page')).toContain('Stale order');
+
+    await signInAs('viewer', 'read_only');
+    const html = await render('./payments/page');
+    expect(html).toContain('Payment orders');
+    expect(html).not.toContain('Stale order');
+  });
+
+  test('payments: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./payments/page');
+
+    expect(englishLeftovers(html)).toEqual([]);
+    expect(html).toContain('পেমেন্ট অর্ডার');
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+
+  test('payments: the expire outcome is announced, in Bengali too', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./payments/page', { done: 'expire' });
+
+    expect(html).toContain('role="status"');
+    expect(html).toContain('পেমেন্ট অর্ডারটি মেয়াদ শেষ হিসেবে চিহ্নিত হয়েছে।');
+  });
+});
+
+// 2026-12-14 admin redesign — the pharmacy list and one pharmacy, in both
+// languages. Appended as one block; the older §8.2 tests above still pin the
+// behaviour (gate, scoping, location withholding, audit link).
+describe('the pharmacy pages read plainly, in English and in Bengali', () => {
+  /** Latin words left once names, data and English fine print are removed. */
+  const leftovers = (html: string, names: readonly string[]): string[] => {
+    let text = readableText(html);
+    for (const name of names) text = text.split(name).join(' ');
+    // The kit's 12-hour clock keeps a Latin am/pm, the way a phone shows it.
+    return text.replace(/\b[ap]m\b/g, ' ').match(/[A-Za-z]{2,}/g) ?? [];
+  };
+
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin', biller: 'billing' });
+    seedPlatform();
+    clientBox.rowsByTable.admin_support_cases = [
+      {
+        id: 'sc000000-0000-4000-8000-000000000001',
+        shop_id: SHOP_ID,
+        summary: 'Sync stalled after reinstall',
+        status: 'open',
+        priority: 'high',
+        category: 'sync',
+        assignee: 'founder',
+        opened_by: 'founder',
+        opened_at: '2026-10-20T00:00:00.000Z',
+        updated_at: '2026-10-21T00:00:00.000Z',
+      },
+    ];
+    clientBox.rowsByTable.admin_support_notes = [
+      {
+        id: 'sn000000-0000-4000-8000-000000000001',
+        case_id: 'sc000000-0000-4000-8000-000000000001',
+        body: 'Owner confirmed the reinstall cleared it.',
+        author: 'founder',
+        created_at: '2026-10-21T06:00:00.000Z',
+      },
+    ];
+  });
+
+  test('pharmacies: plan and access are words, dates are human, the row opens the pharmacy', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./pharmacies/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Pharmacies</h1>');
+    expect(html).toContain('href="/shops/' + SHOP_ID + '"');
+    expect(html).toContain('data-plan="pro"');
+    expect(html).toContain('Working normally');
+    expect(html).toContain('2 Jan 2026');
+    expect(html).toContain('Banani, Dhaka');
+    expect(html).not.toMatch(/>(pro|active|read_only)</);
+    expect(html).toContain('href="/accounts"');
+  });
+
+  test('pharmacies: a date range alone is a filter, so an empty list says "no match"', async () => {
+    clientBox.rowsByTable.shops = [];
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./pharmacies/page', { from: '2026-12-01' });
+
+    expect(html).toContain('No pharmacy matches your search.');
+    expect(html).not.toContain('No pharmacy has joined yet.');
+    expect(html).toContain('name="from"');
+  });
+
+  test('pharmacies: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./pharmacies/page');
+
+    expect(leftovers(html, ['Banani Pharmacy', 'Banani', 'Dhaka', 'Muthoy'])).toEqual([]);
+    expect(html).toContain('ফার্মেসি খুঁজুন');
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+
+  test('pharmacies: a bad link keeps its alert and form in Bengali, and reads nothing', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./pharmacies/page', { pageSize: '5000' });
+
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('<form');
+    expect(html).toContain('এই লিংকের একটি ফিল্টার ব্যবহার করা যাচ্ছে না।');
+    expect(businessCalls()).toEqual([]);
+  });
+
+  test('one pharmacy: a profile with figures, cards and the ids tucked away', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+
+    expect(html).toContain('<h1 class="admin-hero-title">Banani Pharmacy</h1>');
+    expect(html).toContain('href="/pharmacies"');
+    expect(count(html, 'class="admin-metric"')).toBe(4);
+    for (const heading of ['About this pharmacy', 'Plan and billing', 'People with access', 'Support notes', 'Location']) {
+      expect(html).toContain(heading);
+    }
+    // The id is only inside the closed technical details.
+    const technical = html.indexOf('<span>Technical details</span></summary>');
+    expect(technical).toBeGreaterThan(0);
+    expect(html.indexOf(SHOP_ID + '</span>')).toBeGreaterThan(technical);
+    // A count of sales, never an amount (Founder Decision 1).
+    expect(html).toContain('How many sales, not the taka amount.');
+    expect(html).not.toContain('৳');
+  });
+
+  test('one pharmacy: case links only for a reader who may open Support', async () => {
+    await signInAs('founder', 'super_admin');
+    const founder = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+    expect(founder).toContain('href="/support?case=sc000000-0000-4000-8000-000000000001"');
+
+    await signInAs('biller', 'billing');
+    const biller = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+    expect(biller).toContain('Sync stalled after reinstall');
+    expect(biller).not.toContain('href="/support?case=');
+    expect(biller).not.toContain('href="/support"');
+  });
+
+  test('one pharmacy: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+
+    const names = ['Banani Pharmacy', 'Sync stalled after reinstall', 'Owner confirmed the reinstall cleared it.', 'founder', 'Muthoy'];
+    expect(leftovers(html, names)).toEqual([]);
+    expect(html).toContain('এই ফার্মেসি সম্পর্কে');
+    expect(html).not.toMatch(/[০-৯]/);
+    // The pinned English stays in the markup, marked as English.
+    expect(html).toContain('E13');
+  });
+});
+
+// 2026-12-14 (admin redesign): the two owner-account pages. They are not in
+// ROUTES (not in the navigation, on purpose), so until now only source scans
+// covered them, although /accounts/[id] holds the only plan-granting form.
+describe('the owner-account pages: list, one account, the grant form and its preview', () => {
+  const OWNER_ACCOUNT = 'ba000000-0000-4000-8000-0000000000a1';
+  const OWNER_SHOP = '7b000000-0000-4000-8000-0000000000a1';
+  const ACCOUNT_DAY = 24 * 60 * 60 * 1000;
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Fixed relative to the test's own clock, so the paid days are still running.
+  const paidThroughMs = Math.floor(Date.now() / ACCOUNT_DAY) * ACCOUNT_DAY + 10 * ACCOUNT_DAY;
+
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin', viewer: 'read_only' });
+    clientBox.rowsByTable.billing_accounts = [{
+      id: OWNER_ACCOUNT,
+      principal_owner_user_id: 'b0000000-0000-4000-8000-0000000000a1',
+      primary_shop_id: OWNER_SHOP,
+      launch_trial_granted_at: null,
+      created_at: '2026-10-01T00:00:00.000Z',
+    }];
+    clientBox.rowsByTable.shops = [{
+      id: OWNER_SHOP,
+      name: 'Banani Pharmacy',
+      phone: '+8801700000001',
+      created_at: '2026-10-01T00:00:00.000Z',
+      plan: 'ultra',
+      commercial_status: 'active',
+      commercial_reason: null,
+      archived_at: null,
+      billing_account_id: OWNER_ACCOUNT,
+    }];
+    clientBox.rowsByTable.shop_memberships = [{
+      id: '5e000000-0000-4000-8000-0000000000a1',
+      billing_account_id: OWNER_ACCOUNT,
+      shop_id: OWNER_SHOP,
+      principal_user_id: 'b0000000-0000-4000-8000-0000000000a1',
+      role: 'owner',
+      is_active: true,
+      created_at: '2026-10-01T00:00:00.000Z',
+    }];
+    clientBox.rowsByTable.entitlement_snapshots = [{
+      billing_account_id: OWNER_ACCOUNT,
+      tier: 'ultra',
+      status: 'active',
+      trial_ends_at: null,
+      paid_through: new Date(paidThroughMs).toISOString(),
+      grace_ends_at: new Date(paidThroughMs + 7 * ACCOUNT_DAY).toISOString(),
+      verified_at: '2026-12-01T00:00:00.000Z',
+    }];
+    clientBox.rowsByTable.billing_subscriptions = [{
+      id: 'bs000000-0000-4000-8000-0000000000a1',
+      billing_account_id: OWNER_ACCOUNT,
+      tier: 'ultra',
+      billing_cycle: 'grant',
+      status: 'active',
+      starts_at: '2026-11-01T00:00:00.000Z',
+      paid_through: new Date(paidThroughMs).toISOString(),
+      grace_ends_at: new Date(paidThroughMs + 7 * ACCOUNT_DAY).toISOString(),
+      canceled_at: null,
+      provider: 'admin_grant',
+      created_at: '2026-11-01T00:00:00.000Z',
+    }];
+  });
+
+  const renderAccount = (searchParams: Record<string, string> = {}) =>
+    renderWithParams('./accounts/[id]/page', { id: OWNER_ACCOUNT }, searchParams);
+
+  test('both pages refuse a stranger before any business read', async () => {
+    await signInAs(STRANGER, 'super_admin');
+
+    expect(await render('./accounts/page')).toMatch(/session has ended|does not have access/);
+    expect(await renderAccount()).toMatch(/session has ended|does not have access/);
+    expect(businessCalls()).toEqual([]);
+  });
+
+  test('the list: hero with a way back, four counts, the plan split with its table, one row per owner', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./accounts/page');
+
+    expect(count(html, '<h1')).toBe(1);
+    expect(html).toContain('Owner accounts and plans');
+    expect(html).toContain('href="/pharmacies"');
+    expect(html).toContain('href="/subscriptions"');
+    expect(count(html, 'class="admin-metric"')).toBe(4);
+    expect(html).toContain('aria-labelledby="chart-owner-accounts-by-plan"');
+    expect(html).toContain('1 of 1 owners are on a paid plan.');
+    expect(html).toContain('href="/accounts/' + OWNER_ACCOUNT + '"');
+    expect(html).toContain('href="/accounts/' + OWNER_ACCOUNT + '#give-plan"');
+    // "Works until" is the last day of the extra time: paid days + 7.
+    expect(html).toContain('17 days left.');
+    // No ISO date and no raw status key reaches the reader.
+    expect(html).not.toMatch(/20[0-9]{2}-[0-9]{2}-[0-9]{2}/);
+    expect(html).not.toContain('>active<');
+  });
+
+  test('the list: a view nobody is in says so, and a read-only role gets no plan links', async () => {
+    await signInAs('viewer', 'read_only');
+
+    const html = await render('./accounts/page', { view: 'free' });
+
+    expect(html).toContain('No account matches this view.');
+    expect(html).not.toContain('#give-plan');
+  });
+
+  test('one account answers now, until when, and what to do, in that order', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await renderAccount();
+
+    const now = html.indexOf('What can this pharmacy use right now?');
+    const until = html.indexOf('Until when?');
+    const act = html.indexOf('What can I do?');
+    expect(now).toBeGreaterThan(0);
+    expect(until).toBeGreaterThan(now);
+    expect(act).toBeGreaterThan(until);
+    expect(html).toContain('href="/accounts"');
+    expect(html).toContain('href="/shops/' + OWNER_SHOP + '"');
+    expect(html).toContain('role="img"');
+    // No outcome in the URL: no banner, and nothing that reads as an alert.
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain('admin-outcome');
+  });
+
+  test('the grant form keeps its action, fields and limits, starts on the current plan, and asks to confirm', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await renderAccount();
+
+    const form = html.slice(html.indexOf('action="/api/admin/actions/grant-plan"') - 200);
+    expect(form).toContain('method="post"');
+    expect(form).toContain('name="accountId"');
+    expect(form).toContain('value="' + OWNER_ACCOUNT + '"');
+    expect(form).toContain('name="tier"');
+    expect(form).toMatch(/<option value="ultra" selected="">/);
+    expect(form).toContain('name="days"');
+    expect(form).toContain('min="1"');
+    expect(form).toContain('max="366"');
+    expect(form).toContain('name="reason"');
+    expect(form).toContain('minLength="5"');
+    expect(form).toContain('maxLength="500"');
+    // The submit button sits behind the two-step confirmation.
+    expect(form.indexOf('class="admin-confirm"')).toBeLessThan(form.indexOf('type="submit"'));
+    expect(html).toContain('action="/api/admin/actions/reconcile-limits"');
+  });
+
+  test('the preview adds the 30 starting days after the days already paid, plus 7 days of extra time', async () => {
+    const { formatDhakaDay } = await import('../lib/adminAccountsPresentation');
+    await signInAs('founder', 'super_admin');
+
+    const html = await renderAccount();
+
+    expect(html).toContain('This is a preview. The server sets the final dates when you confirm.');
+    expect(html).toContain('The new days start after the days already paid.');
+    expect(html).toContain(formatDhakaDay(paidThroughMs + 30 * ACCOUNT_DAY, MONTH_NAMES));
+    expect(html).toContain(formatDhakaDay(paidThroughMs + 37 * ACCOUNT_DAY, MONTH_NAMES));
+  });
+
+  test('a role without subscriptions.write sees the facts and no form at all', async () => {
+    await signInAs('viewer', 'read_only');
+
+    const html = await renderAccount();
+
+    expect(html).toContain('What can this pharmacy use right now?');
+    expect(html).toContain('Your role can view this page but cannot change plans.');
+    expect(html).not.toContain('grant-plan');
+    expect(html).not.toContain('reconcile-limits');
+  });
+
+  test('each outcome keeps its fixed sentence; only the unrecorded one is an alert', async () => {
+    const { OUTCOME_SENTENCES } = await import('../lib/adminOutcomes');
+    await signInAs('founder', 'super_admin');
+
+    const failed = await renderAccount({ failed: 'grant' });
+    expect(failed).toContain(OUTCOME_SENTENCES.failed);
+    expect(failed).toContain('We are not sure it worked.');
+    expect(failed).not.toContain('role="alert"');
+
+    const unrecorded = await renderAccount({ applied_unrecorded: 'grant' });
+    expect(unrecorded).toContain(OUTCOME_SENTENCES.applied_unrecorded);
+    expect(unrecorded).toContain('role="alert"');
+
+    const done = await renderAccount({ done: 'grant' });
+    expect(done).toContain('Done. The plan was given.');
+    expect(done).not.toContain('role="alert"');
+  });
+
+  test('a malformed account id reaches no query', async () => {
+    await signInAs('founder', 'super_admin');
+
+    await expect(renderWithParams('./accounts/[id]/page', { id: 'not-a-uuid' })).rejects.toThrow();
+    expect(businessCalls()).toEqual([]);
+  });
+
+  test.each([
+    ['the list', () => render('./accounts/page')],
+    ['one account', () => renderAccount()],
+  ])('%s in Bengali leaves no primary sentence in English', async (_name, draw) => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await draw();
+
+    const leftover = readableText(html)
+      .replace(/Banani Pharmacy|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).toContain('মালিকের অ্যাকাউন্ট');
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+});
+
+// 2026-12-14 redesign of /analytics and /maps (the insight pages). The figures,
+// the floors and the location gates are untouched; these tests pin where the
+// reader now meets them, and that both pages read in Bengali.
+
+/** One chart panel of a rendered page, by its English heading's id. */
+function insightPanel(html: string, id: string): string {
+  const start = html.indexOf('aria-labelledby="' + id + '"');
+  expect(start, 'no panel ' + id).toBeGreaterThan(-1);
+  return html.slice(start, html.indexOf('</section>', start));
+}
+
+/**
+ * The page without the pharmacy-sales chart. NetSalesTrend owns its heading,
+ * description and series name and prints them in English by design (it takes
+ * no words from the page; translating it is a gated money change).
+ */
+function withoutSalesChart(html: string): string {
+  const start = html.indexOf('aria-labelledby="chart-pharmacy-sales-net-of-refunds-by-month"');
+  expect(start, 'the pharmacy-sales chart is missing').toBeGreaterThan(-1);
+  return html.slice(0, start) + html.slice(html.indexOf('</section>', start));
+}
+
+describe('the insight pages (analytics, maps) in the redesign', () => {
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin' });
+    seedPlatform();
+  });
+
+  test('analytics: a hero, the conversion tile first, and every chart keeps its id', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./analytics/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Analytics</h1>');
+    expect(html.indexOf('Trial to paid conversion')).toBeLessThan(html.indexOf('aria-labelledby="chart-'));
+    for (const id of [
+      'chart-pharmacies-active-today-by-day',
+      'chart-registered-pharmacies-by-day',
+      'chart-pharmacy-sales-net-of-refunds-by-month',
+      'chart-pharmacy-sales-volume-by-month',
+      'chart-subscription-growth-by-month',
+      'chart-recorded-cancellations-by-month',
+      'chart-plan-distribution',
+    ]) {
+      expect(html, id).toContain('aria-labelledby="' + id + '"');
+    }
+    // The old fine print is still in the page, behind a disclosure.
+    expect(html).toContain('Platform aggregates only.');
+    expect(html).toContain('gate E12');
+    // A day is read by a person, not as an ISO date, in the chart tables.
+    expect(insightPanel(html, 'chart-registered-pharmacies-by-day')).toMatch(
+      /<th scope="row" class="admin-chart-period">\d{1,2} [A-Z][a-z]{2} \d{4}<\/th>/,
+    );
+    expect(html).not.toMatch(/undefined|NaN/);
+  });
+
+  test('analytics: no total is shown while any bucket it would sum is hidden', async () => {
+    // The fixture's one pharmacy registered on one day: that day is hidden,
+    // so "New pharmacies" is the dash and the lock, never 1.
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./analytics/page');
+
+    expect(html).toContain('Some days are hidden, so no total is shown.');
+    expect(html).not.toContain('Joined in this period.');
+    const registrations = insightPanel(html, 'chart-registered-pharmacies-by-day');
+    expect(registrations).toContain(
+      '<p class="admin-chart-takeaway">Days when fewer than 5 pharmacies joined are hidden for privacy.</p>',
+    );
+    expect(registrations).toContain('<p class="admin-chart-note">1 day is hidden.</p>');
+    expect(registrations).not.toContain('new pharmacies in this period');
+  });
+
+  test('analytics: the selling-days sentence is ONE fixed sentence while any day is hidden', async () => {
+    const day = '2026-09-10';
+    await signInAs('founder', 'super_admin');
+
+    clientBox.rowsByTable.sales = salesOn(day, 1);
+    const one = insightPanel(await render('./analytics/page'), 'chart-pharmacies-active-today-by-day');
+    clientBox.rowsByTable.sales = salesOn(day, 4);
+    const four = insightPanel(await render('./analytics/page'), 'chart-pharmacies-active-today-by-day');
+    clientBox.rowsByTable.sales = salesOn(day, 5);
+    const five = insightPanel(await render('./analytics/page'), 'chart-pharmacies-active-today-by-day');
+
+    const RULE = '<p class="admin-chart-takeaway">Days when fewer than 5 pharmacies sold are hidden for privacy.</p>';
+    expect(one).toContain(RULE);
+    expect(one).not.toContain('Busiest day');
+    // One seller or four: the panel is the same, byte for byte.
+    expect(four).toBe(one);
+    // Five clear the floor, nothing is hidden, and only then is the day named.
+    expect(five).not.toContain(RULE);
+    expect(five).toContain('<p class="admin-chart-takeaway">Busiest day: 5 pharmacies sold on 10 Sep 2026.</p>');
+  });
+
+  test('analytics: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./analytics/page');
+
+    expect(html).toContain('aria-labelledby="chart-pharmacy-sales-volume-by-month"');
+    const leftover = readableText(withoutSalesChart(html))
+      .replace(/Banani Pharmacy|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).toContain('বিশ্লেষণ');
+    expect(html).not.toMatch(/[০-৯]/);
+    expect(html).not.toMatch(/লাভ|মুনাফা/);
+  });
+
+  test('maps: the shipped state explains itself, keeps the gate in fine print, and plots nothing', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./maps/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Maps</h1>');
+    expect(html).toContain('The map is not switched on yet');
+    expect(html).toContain('No pharmacy has a coordinate on record');
+    expect(html).toContain('E14');
+    expect(html).not.toContain('data-map');
+    // The status filter still sends the stored keys, and shows words.
+    expect(html).toContain('value="past_due"');
+    expect(html).toMatch(/<option value="past_due">Past due<\/option>/);
+  });
+
+  test('maps: the district ranking links each district to its pharmacy list', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./maps/page');
+    const card = html.slice(html.indexOf('aria-labelledby="districts"'));
+
+    expect(card).toContain('Pharmacies by district');
+    expect(card).toContain('href="/pharmacies?district=Dhaka"');
+    expect(card).toContain('Dhaka has the most pharmacies: 1.');
+    // Counts only: no pharmacy name and no coordinate in the ranking.
+    expect(card).not.toContain('Banani Pharmacy');
+    expect(card).not.toContain('23.79');
+  });
+
+  test('maps: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./maps/page');
+
+    const leftover = readableText(html)
+      .replace(/Banani Pharmacy|Dhaka|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).toContain('মানচিত্র');
+    // The gate's reason is still there, marked as English for a screen reader.
+    expect(html).toContain('E14');
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+});
+
+describe('2026-12-14 support and the activity log, redesigned', () => {
+  const CASE_ID = 'ac000000-0000-4000-8000-000000000001';
+  const CASE_ROW = {
+    id: CASE_ID,
+    shop_id: SHOP_ID,
+    summary: 'Sync stalled after reinstall',
+    status: 'open',
+    priority: 'urgent',
+    category: 'sync',
+    assignee: null,
+    opened_by: 'founder',
+    opened_at: '2026-10-20T00:00:00.000Z',
+    updated_at: '2026-10-21T00:00:00.000Z',
+  };
+  const AUDIT_ROWS = [
+    {
+      at: '2026-10-21T06:00:00.000Z', actor: 'founder', actor_verified: true, role: 'super_admin',
+      action: 'support.case_open', target: CASE_ID, outcome: 'success', meta: { caseId: CASE_ID },
+    },
+    {
+      at: '2026-10-21T05:00:00.000Z', actor: 'stranger', actor_verified: false, role: null,
+      action: 'login', target: null, outcome: 'failure', meta: {},
+    },
+    {
+      at: '2026-10-21T04:00:00.000Z', actor: 'founder', actor_verified: true, role: 'super_admin',
+      action: 'brand.new_thing', target: null, outcome: 'denied', meta: {},
+    },
+  ];
+
+  /** Latin words left once the names this fixture supplies are removed. */
+  function latinLeftover(html: string): string[] {
+    return (
+      readableText(html)
+        .replace(/Banani Pharmacy|Sync stalled after reinstall|Owner confirmed|founder|stranger|Muthoy|CSV/g, ' ')
+        // The clock mark stays Latin, the way a phone shows it.
+        .replace(/\b[ap]m\b/g, ' ')
+        .match(/[A-Za-z]{2,}/g) ?? []
+    );
+  }
+
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin' });
+    seedPlatform();
+    clientBox.rowsByTable.admin_support_cases = [CASE_ROW];
+    clientBox.rowsByTable.admin_support_notes = [
+      {
+        id: 'ad000000-0000-4000-8000-000000000001',
+        case_id: CASE_ID,
+        body: 'Owner confirmed',
+        author: 'founder',
+        created_at: '2026-10-21T06:00:00.000Z',
+      },
+    ];
+    clientBox.rowsByTable.admin_audit_log = AUDIT_ROWS;
+  });
+
+  test('support in Bengali: every word a reader needs is Bengali, digits stay Latin', async () => {
+    await signInAs('founder', 'super_admin');
+    cookieStore.locale = 'bn';
+
+    const html = await render('./support/page', { case: CASE_ID });
+
+    expect(latinLeftover(html)).toEqual([]);
+    expect(html).toContain('সাপোর্ট');
+    expect(html).toContain('খুব জরুরি');
+    expect(html).not.toMatch(/[০-৯]/);
+    // The three forms keep their actions and field names.
+    for (const action of ['open-support-case', 'update-support-case', 'add-support-note']) {
+      expect(html).toContain('action="/api/admin/actions/' + action + '"');
+    }
+    for (const field of ['name="caseId"', 'name="body"', 'name="shopId"', 'name="summary"', 'name="requestId"']) {
+      expect(html).toContain(field);
+    }
+  });
+
+  test('support: a case shows its status in words, never the stored key, and its history', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./support/page', { case: CASE_ID });
+
+    expect(html).toContain('Sync stalled after reinstall');
+    expect(html).toContain('Urgent');
+    expect(html).toContain('Support case opened');
+    expect(html).toContain('Owner confirmed');
+    // The select values are still the stored keys.
+    expect(html).toContain('value="urgent"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  test('support: the result of a form is shown, a failure as an alert', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const done = await render('./support/page', { done: 'case_open' });
+    expect(done).toContain('The case is open.');
+    expect(done).toContain('role="status"');
+    expect(done).not.toContain('role="alert"');
+
+    const failed = await render('./support/page', { failed: 'note_add', case: CASE_ID });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain('Check its current state before retrying.');
+  });
+
+  test('support: ?shop= fills the pharmacy of the new case only when it is a valid id', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const filled = await render('./support/page', { shop: SHOP_ID });
+    expect(filled).toContain('value="' + SHOP_ID + '"');
+
+    const refused = await render('./support/page', { shop: 'not-a-uuid' });
+    expect(refused).not.toContain('value="not-a-uuid"');
+  });
+
+  test('support: a read-only role sees no form at all', async () => {
+    setEnvironment({ viewer: 'read_only' });
+    await signInAs('viewer', 'read_only');
+
+    const html = await render('./support/page', { case: CASE_ID });
+
+    expect(html).not.toContain('<form method="post"');
+    expect(html).not.toMatch(/action="\/api\/admin\/actions\//);
+  });
+
+  test('audit in Bengali: every word a reader needs is Bengali, the raw names stay in the fine print', async () => {
+    await signInAs('founder', 'super_admin');
+    cookieStore.locale = 'bn';
+
+    const html = await render('./audit/page');
+
+    // `brand.` is this fixture's deliberately UNKNOWN action family: a key no
+    // label list knows is humanised ("Brand") and left in English by design.
+    expect(latinLeftover(html).filter((word) => word !== 'Brand')).toEqual([]);
+    expect(html).toContain('কার্যক্রমের লগ');
+    expect(html).not.toMatch(/[০-৯]/);
+    expect(html).toContain('support.case_open');
+  });
+
+  test('audit: actions read as plain words, an unknown one as "Other action"', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./audit/page');
+
+    expect(html).toContain('Support case opened');
+    expect(html).toContain('Sign-in');
+    expect(html).toContain('Other action');
+    expect(html).toContain('brand.new_thing');
+    expect(html).toContain('claimed, unverified');
+    // The outcome chart and its table twin.
+    expect(html).toContain('aria-labelledby="chart-how-the-recorded-actions-ended"');
+    expect(html).not.toContain('role="alert"');
+  });
+});
+
+describe('the money pages (revenue, reports) in the redesign', () => {
+  beforeEach(() => {
+    setEnvironment({ founder: 'super_admin' });
+    seedPlatform();
+  });
+
+  test('revenue: a hero, four manifest tiles, the what-if, the charts and all five checks', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./revenue/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Revenue &amp; billing</h1>');
+    // Four manifest tiles, plus the pharmacies' card drawn by NetSalesCard.
+    expect(count(html, 'class="admin-metric"')).toBe(5);
+    expect(html).toContain('id="income-what-if"');
+    for (const id of [
+      'chart-collected-subscription-payments-by-month',
+      'chart-run-rate-by-tier',
+      'chart-payment-orders-by-status',
+    ]) {
+      expect(html, id).toContain('aria-labelledby="' + id + '"');
+    }
+    expect(count(html, 'class="admin-check"')).toBe(5);
+    // The pharmacies' money keeps its own section and its own card.
+    expect(html).toContain('aria-labelledby="pharmacy-sales"');
+    expect(html).toContain('Pharmacy sales, net of refunds');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  test('revenue: with no priced subscription the what-if says there is nothing to project', async () => {
+    clientBox.rowsByTable = {};
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./revenue/page');
+
+    const card = html.slice(html.indexOf('id="income-what-if"'));
+    expect(card).toContain('Nothing to project yet');
+    expect(card).not.toContain('type="range"');
+  });
+
+  test('revenue: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./revenue/page');
+
+    const leftover = readableText(html)
+      // The ONE caption NetSalesCard owns and prints in English, and names.
+      .replace(/Pharmacy sales, net of refunds/g, ' ')
+      .replace(/Banani Pharmacy|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).toContain('আয় ও বিলিং');
+    expect(html).not.toMatch(/[০-৯]/);
+    expect(html).not.toMatch(/লাভ|মুনাফা/);
+  });
+
+  test('reports: with no report chosen, six report cards and no alert', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./reports/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Reports</h1>');
+    expect(count(html, 'href="/reports?reportId=')).toBe(6);
+    expect(html).not.toContain('aria-label="Chosen"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  test('reports: a snapshot report offers no dates, and the chosen card is marked', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./reports/page', { reportId: 'plan_distribution' });
+
+    // The test's next/link stub drops attributes, so the mark is read from
+    // the tick's accessible name.
+    expect(count(html, 'aria-label="Chosen"')).toBe(1);
+    expect(html).not.toContain('name="from"');
+    expect(html).toContain('name="status"');
+    expect(html).toContain('aria-labelledby="chart-report-pharmacies-by-plan"');
+    expect(html).toContain('aria-labelledby="report-table"');
+  });
+
+  test('reports: the pharmacies’ money report is a table only, never a chart drawn from text', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./reports/page', {
+      reportId: 'refund_net_pharmacy_sales',
+      from: '2026-09-01',
+      to: '2026-09-30',
+    });
+
+    expect(html).not.toContain('aria-labelledby="chart-');
+    expect(html).not.toContain('name="status"');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  test('reports: a day hidden for privacy gives the ONE fixed activity sentence', async () => {
+    clientBox.rowsByTable.sales = [
+      {
+        id: 's1',
+        shop_id: SHOP_ID,
+        business_date: '2026-09-20',
+        total: 8_000,
+        created_at: '2026-09-20T00:00:00.000Z',
+      },
+    ];
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./reports/page', {
+      reportId: 'activity_summary',
+      from: '2026-09-01',
+      to: '2026-09-30',
+    });
+
+    const panel = html.slice(html.indexOf('aria-labelledby="chart-report-pharmacies-selling-per-day"'));
+    expect(panel).toContain('Days when fewer than 5 pharmacies sold are hidden for privacy.');
+    expect(panel).not.toContain('Busiest day');
+  });
+
+  test('reports: dates that do not parse, and a refused filter, are explained, not alerts', async () => {
+    await signInAs('founder', 'super_admin');
+
+    const badDates = await render('./reports/page', {
+      reportId: 'activity_summary',
+      from: '2026-10-31',
+      to: '2026-10-01',
+    });
+    expect(badDates).toContain('These dates could not be used');
+    expect(badDates).not.toContain('role="alert"');
+
+    const refused = await render('./reports/page', {
+      reportId: 'refund_net_pharmacy_sales',
+      status: 'active',
+    });
+    expect(refused).toContain('This report cannot use these filters');
+    expect(refused).toContain('href="/reports?reportId=refund_net_pharmacy_sales"');
+  });
+
+  test('reports: in Bengali no primary sentence is left in English', async () => {
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./reports/page', { reportId: 'plan_distribution' });
+
+    const leftover = readableText(html)
+      // Names of file formats, and the brand.
+      .replace(/CSV|PDF|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).toContain('রিপোর্ট');
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+});
+
+// 2026-12-14 redesign of /admins and /settings (the control pages). The gates,
+// the forms' actions and fields, the matrix and the presence-only environment
+// list are unchanged; these tests pin where the reader now meets them, and that
+// both pages read in Bengali.
+
+describe('the control pages (admins, settings) in the redesign', () => {
+  /** The form element that posts to `action`, from its opening tag to its end. */
+  function formFor(html: string, action: string): string {
+    const start = html.indexOf('action="' + action + '"');
+    expect(start, 'no form posts to ' + action).toBeGreaterThan(-1);
+    return html.slice(html.lastIndexOf('<form', start), html.indexOf('</form>', start));
+  }
+
+  test('admins: people as cards, both forms field for field behind a confirm', async () => {
+    const { ADMIN_FORM_PATHS } = await import('../lib/adminFormPaths');
+    setEnvironment({ founder: 'super_admin', ops: 'billing' });
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./admins/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Admins</h1>');
+    expect(count(html, 'class="admin-avatar"')).toBeGreaterThanOrEqual(2);
+    expect(html).toContain('>founder</h3>');
+    expect(html).toContain('>ops</h3>');
+    expect(html).toContain('Super admin');
+
+    const assign = formFor(html, ADMIN_FORM_PATHS.assignAdminRole);
+    expect(assign).toContain('method="post"');
+    for (const field of ['name="username"', 'name="role"', 'name="isActive"']) expect(assign).toContain(field);
+    for (const value of ['value="super_admin"', 'value="billing"', 'value="support"', 'value="read_only"',
+      'value="true"', 'value="false"', 'value="ops"']) expect(assign).toContain(value);
+    // The actor's own name is never offered.
+    expect(assign).not.toContain('value="founder"');
+    const revoke = formFor(html, ADMIN_FORM_PATHS.revokeAdminSessions);
+    expect(revoke).toContain('method="post"');
+    expect(revoke).toContain('name="username"');
+    expect(revoke).not.toContain('value="founder"');
+    // Each form sits inside a two-step confirm.
+    expect(count(html, 'class="admin-confirm"')).toBe(2);
+  });
+
+  test('admins: the only admin is told so, and offered no dead form', async () => {
+    const { ADMIN_FORM_PATHS } = await import('../lib/adminFormPaths');
+    setEnvironment({ founder: 'super_admin' });
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./admins/page');
+
+    expect(html).toContain('You are the only admin.');
+    expect(html).not.toContain(ADMIN_FORM_PATHS.assignAdminRole);
+    expect(html).not.toContain(ADMIN_FORM_PATHS.revokeAdminSessions);
+  });
+
+  test('admins: the simulator offers all four roles and answers from the matrix', async () => {
+    setEnvironment({ founder: 'super_admin' });
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./admins/page');
+
+    expect(count(html, 'name="access-simulator-role"')).toBe(4);
+    expect(count(html, 'checked=""')).toBe(1);
+    for (const id of ['access-role-super', 'access-role-billing', 'access-role-support', 'access-role-readonly']) {
+      expect(html).toContain('id="' + id + '"');
+      expect(html).toContain('group-has-[#' + id + ':checked]:block');
+    }
+    // Super admin opens all eleven; read only opens eight.
+    expect(html).toContain('Opens 11 of 11 pages in the menu.');
+    expect(html).toContain('Opens 8 of 11 pages in the menu.');
+    // The permission codes stay, as fine print inside a closed disclosure.
+    const simulator = html.slice(html.indexOf('id="access-simulator"'), html.indexOf('id="security-history"'));
+    expect(simulator).toContain('<details');
+    expect(simulator).toContain('publications.write');
+    expect(simulator).toContain('Rendered from ROLE_PERMISSIONS itself');
+  });
+
+  test('admins: "Add a new admin" explains, offers no form, and keeps the setting names in fine print', async () => {
+    setEnvironment({ founder: 'super_admin' });
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./admins/page');
+
+    const card = html.slice(html.indexOf('id="add-admin"'));
+    expect(card).toContain('This panel cannot create accounts yet.');
+    expect(card).toContain('The panel gives a one-time password.');
+    expect(card).not.toContain('<form');
+    expect(card).not.toContain('<input');
+    expect(card).not.toContain('<button');
+    const technical = card.slice(card.indexOf('<details'));
+    expect(technical).toContain('ADMIN_ACCOUNTS and ADMIN_ROLES');
+    // Before the disclosure, the card names no setting.
+    expect(card.slice(0, card.indexOf('<details'))).not.toMatch(/ADMIN_[A-Z]+/);
+  });
+
+  test('admins: a form result is a banner; only the unrecorded write is an alert', async () => {
+    const { OUTCOME_SENTENCES } = await import('../lib/adminOutcomes');
+    setEnvironment({ founder: 'super_admin', ops: 'billing' });
+    await signInAs('founder', 'super_admin');
+
+    const done = await render('./admins/page', { done: 'revoke_sessions' });
+    expect(done).toContain('Done. That person is signed out everywhere.');
+    expect(done).not.toContain('role="alert"');
+
+    const failed = await render('./admins/page', { failed: 'assign_role' });
+    expect(failed).toContain(OUTCOME_SENTENCES.failed);
+    expect(failed).not.toContain('role="alert"');
+
+    const unrecorded = await render('./admins/page', { applied_unrecorded: 'assign_role' });
+    expect(unrecorded).toContain(OUTCOME_SENTENCES.applied_unrecorded);
+    expect(unrecorded).toContain('role="alert"');
+  });
+
+  test('settings: switches with plain names, the same save form, behind a confirm', async () => {
+    const { ADMIN_FORM_PATHS } = await import('../lib/adminFormPaths');
+    setEnvironment({ founder: 'super_admin' });
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./settings/page');
+
+    expect(html).toContain('<h1 class="admin-hero-title">Settings</h1>');
+    for (const name of ['Analytics page', 'Maps page', 'Report downloads as PDF']) expect(html).toContain(name);
+    // No stored row means on, so each switch offers "Turn off" and posts false.
+    expect(count(html, 'action="' + ADMIN_FORM_PATHS.setFeatureFlag + '"')).toBe(3);
+    const form = formFor(html, ADMIN_FORM_PATHS.setFeatureFlag);
+    expect(form).toContain('method="post"');
+    expect(form).toContain('name="key"');
+    expect(form).toContain('value="flag.analytics_enabled"');
+    expect(form).toContain('name="value"');
+    expect(form).toContain('value="false"');
+    expect(count(html, 'class="admin-confirm"')).toBe(3);
+  });
+
+  test('settings: a role without settings.write sees the state and no form', async () => {
+    const { ADMIN_FORM_PATHS } = await import('../lib/adminFormPaths');
+    setEnvironment({ viewer: 'read_only' });
+    await signInAs('viewer', 'read_only');
+
+    const html = await render('./settings/page');
+
+    expect(html).toContain('Your role can look at these, but not change them.');
+    expect(html).not.toContain(ADMIN_FORM_PATHS.setFeatureFlag);
+    expect(html).toContain('Read-only: this role does not hold settings.write.');
+  });
+
+  test('settings: each message on a phone, examples marked; the check shows presence, never a value', async () => {
+    setEnvironment({ founder: 'super_admin' });
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./settings/page');
+
+    expect(count(html, '<figure')).toBe(3);
+    expect(html).toContain('15 Jan 2027</mark>');
+    expect(html).toContain('Highlighted words are made-up examples.');
+    // The reason the templates are not editable is kept word for word.
+    expect(html).toContain('no admin notification dispatch exists anywhere in the product');
+    // The session secret is set in this test: its NAME is fine print, its value is nowhere.
+    expect(html).not.toContain(SECRET);
+    const check = html.slice(html.indexOf('id="environment"'));
+    expect(check).toContain('System check');
+    expect(check.slice(0, check.indexOf('<details'))).not.toMatch(/ADMIN_[A-Z_]+|SUPABASE_[A-Z_]+/);
+    expect(check.slice(check.indexOf('<details'))).toContain('ADMIN_SESSION_SECRET');
+  });
+
+  test.each([
+    ['admins', './admins/page', 'অ্যাডমিন'],
+    ['settings', './settings/page', 'সেটিংস'],
+  ])('%s: in Bengali no primary sentence is left in English', async (_name, path, word) => {
+    setEnvironment({ founder: 'super_admin', ops: 'billing' });
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render(path);
+
+    const leftover = readableText(html)
+      // Names, not sentences: the two usernames and the brand.
+      .replace(/founder|ops|Muthoy/g, ' ')
+      .match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).toContain(word);
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+});
+
+// 2026-12-14 integration: EVERY route, in Bengali, in the states a reader can
+// meet. The render helpers above fail on any sentence the dictionary lacks
+// (the missing-key recorder of i18n/translate.ts); this block makes sure every
+// page passes through them, also the ones the per-page blocks do not render in
+// Bengali, and for each role.
+
+const EVERY_PAGE = [
+  ...ROUTES.map((route) => ({ name: route.name, draw: () => render(route.path) })),
+  { name: 'payments', draw: () => render('./payments/page') },
+  { name: 'accounts', draw: () => render('./accounts/page') },
+  { name: 'one account', draw: () => renderWithParams('./accounts/[id]/page', { id: ACCOUNT_ID }) },
+  { name: 'one pharmacy', draw: () => renderWithParams('./shops/[id]/page', { id: SHOP_ID }) },
+  { name: 'sign-in', draw: () => render('./login/page', { error: 'invalid', signedOut: '1' }) },
+  { name: 'not found', draw: () => drawPage(async () => (await import('./not-found')).default()) },
+] as const;
+
+describe('every route in Bengali asks the dictionary only for sentences it has', () => {
+  test('the recorder the render helpers use is the one the pages translate with', async () => {
+    cookieStore.locale = 'bn';
+    const { getTranslator } = await import('../lib/adminLocale');
+    const { createTranslator } = await import('../i18n/translate');
+    expect((await getTranslator()).t).toBe(createTranslator('bn'));
+  });
+
+  test.each(EVERY_PAGE.map((page) => [page.name, page] as const))(
+    '%s: empty, with data, and failing, for every role',
+    async (_name, page) => {
+      setEnvironment({ founder: 'super_admin', ops: 'billing', helper: 'support', viewer: 'read_only' });
+      cookieStore.locale = 'bn';
+      for (const role of ['super_admin', 'billing', 'support', 'read_only'] as const) {
+        const user = { super_admin: 'founder', billing: 'ops', support: 'helper', read_only: 'viewer' }[role];
+        await signInAs(user, role);
+
+        clientBox.rowsByTable = {};
+        clientBox.error = undefined;
+        // On an empty platform the two drill-downs have no record to show and
+        // answer 404 (Next's notFound); the not-found page is drawn below.
+        if (page.name === 'one account' || page.name === 'one pharmacy') {
+          await expect(page.draw()).rejects.toThrow(/404/);
+        } else {
+          await page.draw();
+        }
+
+        seedPlatform();
+        const html = await page.draw();
+        // Text that is not a sentence of ours, or that a gated component
+        // prints in English by design: names from the fixture, the brand, the
+        // file formats, the clock's am/pm, and the pharmacy-sales caption of
+        // NetSalesCard / NetSalesTrend (translating those is a money change).
+        const leftover = readableText(page.name === 'analytics' ? withoutSalesChart(html) : html)
+          .replace(/Pharmacy sales(?: today)?, net of refunds/g, ' ')
+          .replace(/Banani Pharmacy|Banani|Dhaka|Muthoy|founder|ops|helper|viewer|CSV|PDF|\d\s?[ap]m\b/g, ' ')
+          .match(/[A-Za-z]{2,}/g);
+        expect(leftover ?? [], page.name + ' as ' + role).toEqual([]);
+        expect(html, page.name + ' as ' + role).not.toMatch(/[০-৯]/);
+
+        clientBox.error = 'connection failed';
+        await page.draw();
+      }
+    },
+  );
+});
+
+describe('the dashboard draws new pharmacies per day as columns', () => {
+  test('small whole daily counts are bars, the activity line stays a line', async () => {
+    setEnvironment({ founder: 'super_admin' });
+    await signInAs('founder', 'super_admin');
+    seedPlatform();
+    clientBox.rowsByTable.shops = (clientBox.rowsByTable.shops ?? []).map((shop) => ({
+      ...shop,
+      created_at: dhakaDay(2) + 'T06:00:00.000Z',
+    }));
+
+    const html = await render('./page');
+
+    const registrations = html.slice(html.indexOf('aria-labelledby="chart-registrations-last-30-days"'));
+    expect(registrations.slice(0, registrations.indexOf('</section>'))).toContain(
+      '<div data-chart="New pharmacies" data-kind="distribution"></div>',
+    );
+    // Its table twin, takeaway and English id are unchanged.
+    expect(registrations).toContain('1 new pharmacy in the last 30 days.');
+    expect(registrations).toContain('Show numbers');
+  });
+});
+
+// 2026-12-14 integration: no dead ends. Every link a page draws, for every
+// role, leads to a route that exists and that the SAME role may open.
+// The permissions are the ones each page's own gate demands.
+
+const ROUTE_PERMISSION: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/^\/$/, ['shops.read']],
+  [/^\/pharmacies$/, ['shops.read']],
+  [/^\/shops\/[0-9a-f-]{36}$/, ['shops.read']],
+  [/^\/accounts$/, ['accounts.read']],
+  [/^\/accounts\/[0-9a-f-]{36}$/, ['accounts.read']],
+  [/^\/subscriptions$/, ['subscriptions.read']],
+  [/^\/payments$/, ['payments.read']],
+  [/^\/revenue$/, ['revenue.read']],
+  [/^\/analytics$/, ['analytics.read']],
+  [/^\/maps$/, ['maps.read']],
+  [/^\/support$/, ['support.read']],
+  [/^\/admins$/, ['admins.read']],
+  // The platform log needs audit.read; one pharmacy's own log also opens
+  // with shop_audit.read.
+  [/^\/audit$/, ['audit.read']],
+  [/^\/reports$/, ['reports.read']],
+  [/^\/settings$/, ['settings.read']],
+  [/^\/login$/, []],
+  [/^\/api\/reports\/export$/, ['reports.export']],
+  [/^\/api\/audit\/export$/, ['audit.export']],
+];
+
+describe('every link on every page leads somewhere the reader may go', () => {
+  test.each(EVERY_PAGE.filter((page) => page.name !== 'sign-in').map((page) => [page.name, page] as const))(
+    '%s, for every role',
+    async (_name, page) => {
+      const { hasPermission } = await import('../lib/adminRoles');
+      setEnvironment({ founder: 'super_admin', ops: 'billing', helper: 'support', viewer: 'read_only' });
+      let checked = 0;
+      for (const role of ['super_admin', 'billing', 'support', 'read_only'] as const) {
+        const user = { super_admin: 'founder', billing: 'ops', support: 'helper', read_only: 'viewer' }[role];
+        await signInAs(user, role);
+        seedPlatform();
+        const html = await page.draw();
+
+        for (const match of html.matchAll(/\bhref="(\/[^"#?]*)(\?[^"#]*)?[^"]*"/g)) {
+          const path = match[1] ?? '';
+          const query = (match[2] ?? '').replace(/&amp;/g, '&');
+          checked += 1;
+          const rule = ROUTE_PERMISSION.find(([pattern]) => pattern.test(path));
+          expect(rule, page.name + ' as ' + role + ' links to unknown ' + path).toBeDefined();
+          const needed = rule?.[1] ?? [];
+          const shopLog = path === '/audit' && /[?&]shop=/.test(query) && hasPermission(role, 'shop_audit.read');
+          for (const permission of needed) {
+            expect(
+              hasPermission(role, permission) || shopLog,
+              page.name + ' as ' + role + ' links to ' + path + query + ' without ' + permission,
+            ).toBe(true);
+          }
+        }
+      }
+      // Analytics and Settings have no link of their own; every other page
+      // must have been measured, not skipped.
+      if (page.name !== 'analytics' && page.name !== 'settings') {
+        expect(checked, page.name + ' drew no link at all').toBeGreaterThan(0);
+      }
+    },
+  );
 });

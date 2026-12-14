@@ -19,6 +19,7 @@
 // type is the enforcement, and §8.6's "no third-party request" claim rests on
 // it.
 
+import { createContext, useContext } from 'react';
 import dynamic from 'next/dynamic';
 import type { MapMarker } from '../../lib/adminGeo';
 
@@ -26,6 +27,19 @@ interface MapLoaderProps {
   tileUrl: string;
   tileAttribution: string;
   markers: readonly MapMarker[];
+  /** The page's words, already translated: a client file never sees `t`. */
+  words: MapWords;
+}
+
+/** Every sentence the map prints, as finished strings. */
+export interface MapWords {
+  loading: string;
+  /** The map region's accessible name. */
+  label: string;
+  /** The popup link to a pharmacy's own page. */
+  open: string;
+  /** Shown in place of the map when Leaflet or the tiles fail. */
+  failed: string;
 }
 
 /**
@@ -35,14 +49,21 @@ interface MapLoaderProps {
  * region is and that it is loading. A bare grey rectangle is indistinguishable
  * from a map with nothing on it.
  */
+/**
+ * `next/dynamic` gives its `loading` component no props, so the translated
+ * words reach the placeholder through a context the loader provides.
+ */
+const LoadingText = createContext('Loading the pharmacy map…');
+
 function MapPlaceholder() {
+  const text = useContext(LoadingText);
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex h-[28rem] w-full items-center justify-center rounded border border-black/10 bg-offWhite text-sm text-midGray"
+      className="flex h-[30rem] w-full items-center justify-center rounded-xl bg-offWhite text-sm text-midGray"
     >
-      Loading the pharmacy map…
+      {text}
     </div>
   );
 }
@@ -52,6 +73,17 @@ const MapCanvas = dynamic(() => import('./MapCanvas'), {
   loading: () => <MapPlaceholder />,
 });
 
-export default function MapLoader({ tileUrl, tileAttribution, markers }: MapLoaderProps) {
-  return <MapCanvas tileUrl={tileUrl} tileAttribution={tileAttribution} markers={markers} />;
+export default function MapLoader({ tileUrl, tileAttribution, markers, words }: MapLoaderProps) {
+  return (
+    <LoadingText.Provider value={words.loading}>
+      <MapCanvas
+        tileUrl={tileUrl}
+        tileAttribution={tileAttribution}
+        markers={markers}
+        label={words.label}
+        openText={words.open}
+        failedText={words.failed}
+      />
+    </LoadingText.Provider>
+  );
 }

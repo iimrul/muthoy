@@ -40,6 +40,8 @@
 
 import { formatMoney, isNetSales, netSalesAmount, type NetSales } from '@muthoy/utils';
 import { requirePharmacySalesMetric, type NetSalesMetricId } from '../lib/adminMetrics';
+import Disclosure from './ui/Disclosure';
+import Icon, { type IconName } from './ui/Icon';
 
 interface NetSalesCardProps {
   /**
@@ -84,6 +86,27 @@ interface NetSalesCardProps {
   composition?: string;
   /** Rendered instead of the amount when k-anonymity withheld it. */
   withheld?: boolean;
+  // ── 2026-12-08 redesign: LOOK ONLY. The four props below add furniture
+  //    around the figure so this card matches the metric tiles beside it.
+  //    None of them can become the caption or the figure: the caption still
+  //    comes from the manifest and the amount is still verified and formatted
+  //    below. A page that passes none of them gets the card exactly as it was.
+  /** A small picture in a tinted square before the caption. */
+  icon?: IconName;
+  /**
+   * One short plain sentence under the figure, already translated. A page
+   * must choose it by the SAME boolean it passes as `withheld` and by nothing
+   * else, so the sentence cannot move with the protected data.
+   */
+  lead?: string;
+  /** Shown with a lock under the dash while withheld. Already translated. */
+  hiddenText?: string;
+  /**
+   * When given, the composition line is folded behind a closed disclosure
+   * with this summary instead of sitting under the figure. It stays in the
+   * page's HTML either way.
+   */
+  detailsSummary?: string;
 }
 
 /**
@@ -95,7 +118,7 @@ interface NetSalesCardProps {
  */
 function ProvenanceFailure({ label }: { label: string }) {
   return (
-    <section className="rounded-xl border border-red-300 bg-red-50 p-5">
+    <section className="rounded-card border border-error/40 bg-errorBg p-5">
       <h2 className="text-sm font-medium text-richBlack">{label}</h2>
       <p role="alert" className="mt-2 text-sm text-richBlack">
         This figure is unavailable: the value reaching this card was not produced by the
@@ -111,6 +134,10 @@ export default function NetSalesCard({
   amount,
   composition,
   withheld = false,
+  icon,
+  lead,
+  hiddenText,
+  detailsSummary,
 }: NetSalesCardProps) {
   // Resolved HERE, from the manifest, so the caption cannot be supplied or
   // edited by a caller. `requirePharmacySalesMetric` throws if the id is not
@@ -131,24 +158,48 @@ export default function NetSalesCard({
   // metric's own unit, not from a caller's flag.
   const isMoney = metric.unit === 'paisa';
 
+  // 2026-12-08 redesign: the LOOK of a metric tile (app/globals.css), and
+  // nothing else. The caption, the figure and the composition line are the
+  // same three elements, in the same order, holding the same text.
+  //
+  // The optional furniture (icon, lock phrase, plain sentence, disclosure) is
+  // placed AROUND those three, never between the caption and the figure.
+  const isFolded = detailsSummary !== undefined && composition !== undefined;
+
   return (
-    <section className="rounded-xl border border-black/10 p-5">
-      <h2 className="text-sm font-medium text-midGray">{metric.label}</h2>
-      <p
-        className={
-          'mt-2 text-3xl text-richBlack '
-          + (isMoney ? 'font-mono' : 'font-sans font-semibold')
-        }
-      >
-        {/* `amount === null` cannot reach here unwithheld: the guard above
-            returns the provenance alert for it. The check is written out
-            anyway, because a cast here would be the one place a null could
-            become a number. */}
-        {withheld || amount === null ? '—' : formatMoney(netSalesAmount(amount))}
-      </p>
-      {composition === undefined ? null : (
-        <p className="mt-1 text-xs text-midGray">{composition}</p>
-      )}
+    <section className="admin-metric">
+      <div className="admin-metric-main" data-icon={icon === undefined ? undefined : 'on'}>
+        {icon === undefined ? null : (
+          <span className="admin-icon-square" data-tone={withheld ? 'neutral' : undefined}>
+            <Icon name={icon} />
+          </span>
+        )}
+        <h2 className="admin-metric-caption text-sm text-midGray">{metric.label}</h2>
+        <p className={'admin-metric-value ' + (isMoney ? 'font-mono' : 'font-sans')}>
+          {/* `amount === null` cannot reach here unwithheld: the guard above
+              returns the provenance alert for it. The check is written out
+              anyway, because a cast here would be the one place a null could
+              become a number. */}
+          {withheld || amount === null ? '—' : formatMoney(netSalesAmount(amount))}
+        </p>
+        {withheld && hiddenText !== undefined ? (
+          <p className="admin-metric-hidden">
+            <Icon name="lock" size={16} />
+            {hiddenText}
+          </p>
+        ) : null}
+        {lead === undefined ? null : <p className="admin-metric-note">{lead}</p>}
+        {composition === undefined || isFolded ? null : (
+          <p className="admin-metric-note">{composition}</p>
+        )}
+      </div>
+      {isFolded ? (
+        <Disclosure summary={detailsSummary} variant="plain">
+          <p className="admin-metric-note" lang="en">
+            {composition}
+          </p>
+        </Disclosure>
+      ) : null}
     </section>
   );
 }

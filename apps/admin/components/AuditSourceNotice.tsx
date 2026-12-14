@@ -14,28 +14,49 @@
 //
 // `role="status"` on the warning: an operator using a screen reader has the
 // same right to know the view is partial.
+//
+// 2026-12-08 redesign. The quiet case is now a small green "Complete history"
+// badge, with the exact source (table name, the stderr record) one click away
+// under "Technical details" — still in the page's HTML, just not in the
+// reader's way. The loud case is an amber note with the same words as before.
+
+import { ENGLISH, translatorLocale, type Translate } from '../i18n/translate';
+import Callout from './ui/Callout';
+import Disclosure from './ui/Disclosure';
+import StatusBadge from './ui/StatusBadge';
 
 interface AuditSourceNoticeProps {
   /** `AuditHistory.unavailable` — null when the durable read succeeded. */
   unavailable: string | null;
+  t?: Translate;
 }
 
-export default function AuditSourceNotice({ unavailable }: AuditSourceNoticeProps) {
+export default function AuditSourceNotice({ unavailable, t = ENGLISH }: AuditSourceNoticeProps) {
   if (unavailable === null) {
     return (
-      <p className="mt-1 text-xs text-midGray">
-        Read from the durable <code>admin_audit_log</code> table, newest first. The structured
-        stderr line remains the record of account.
-      </p>
+      <div className="admin-source">
+        <StatusBadge tone="good" label={t('Complete history')} />
+        <Disclosure summary={t('Technical details')} variant="plain">
+          {/* Fine print for an engineer: it stays English in both languages. */}
+          <p lang="en">
+            Read from the durable <code>admin_audit_log</code> table, newest first. The structured
+            stderr line remains the record of account.
+          </p>
+        </Disclosure>
+      </div>
     );
   }
 
+  const sentence = t(unavailable);
+  // A sentence the Bengali dictionary does not have comes back in English: it
+  // is then marked as English, so a screen reader pronounces it as such.
+  const isUntranslated = translatorLocale(t) === 'bn' && sentence === unavailable;
+
   return (
-    <p
-      role="status"
-      className="mt-2 rounded-xl border border-warning/30 bg-warningBg p-3 text-sm text-warning"
-    >
-      <strong>Not the full history.</strong> {unavailable}
-    </p>
+    <div className="admin-source">
+      <Callout tone="attention" role="status" title={t('Not the full history.')}>
+        <span lang={isUntranslated ? 'en' : undefined}>{sentence}</span>
+      </Callout>
+    </div>
   );
 }

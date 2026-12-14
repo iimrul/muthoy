@@ -2,68 +2,681 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+  Muthoy Admin — "Hero ledger".
+
+  A green hero band, white cards lifted over its bottom edge, a light
+  green-tinted canvas. Near-black is for TEXT ONLY, never a surface.
+
+  RULES FOR THIS FILE
+  - Tokens only: every colour is `rgb(var(--admin-…))` or a Tailwind name that
+    maps to one (theme/palette.json, tailwind.config.ts). No raw hex.
+  - No font names: `font-sans` / `font-mono` and the CSS variables only.
+  - A component class is kept in the build only when it appears, written out
+    in full, in a file under app/ or components/. Variants are `data-*`
+    attributes on that class, never a second class built from a string.
+  - The old class names (admin-panel, admin-metric, admin-table-scroll,
+    admin-filter, admin-pager …) keep working: pages that have not been
+    redesigned yet still use them and must look like part of the same panel.
+*/
+
+/* ───────────────────────────────────────────────────────────────── base */
+
 @layer base {
+  :root {
+    --admin-gutter: 1rem;
+    --admin-lift: 2.5rem;
+    --admin-leading: 1.55;
+    --admin-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  @media (min-width: 640px) {
+    :root { --admin-gutter: 2rem; --admin-lift: 3rem; }
+  }
+
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* Hind Siliguri runs small and tall next to Plus Jakarta Sans. */
+  html[lang='bn'] { --admin-leading: 1.7; font-size: 106.25%; }
+  /* Tracking is a Latin habit; it pulls Bengali letters apart. Important on
+     purpose: it has to beat every component rule and utility at once. */
+  html[lang='bn'] * { letter-spacing: 0 !important; }
+
   * { @apply box-border; }
-  body { @apply m-0; }
-  :focus-visible { @apply outline outline-2 outline-offset-4 outline-brand-deepGreen; }
+  body { @apply m-0 text-body; }
+  h1, h2, h3, h4 { text-wrap: balance; }
+  ::selection { background-color: rgb(var(--admin-green) / 0.22); }
+
+  :focus-visible { outline: 2px solid rgb(var(--admin-accent)); outline-offset: 2px; }
+
   input:not([type='hidden']):not([type='checkbox']):not([type='radio']), select, textarea {
-    @apply min-h-11 max-w-full rounded-lg border-black/15 bg-white px-3 py-2 text-base text-richBlack shadow-sm;
+    @apply min-h-11 max-w-full rounded-control border border-black/15 bg-white px-3 py-2 text-base text-richBlack;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):hover, select:hover, textarea:hover {
+    border-color: rgb(var(--admin-line) / 0.32);
+  }
+  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):focus-visible, select:focus-visible, textarea:focus-visible {
+    border-color: rgb(var(--admin-green));
+    box-shadow: 0 0 0 4px rgb(var(--admin-green) / 0.16);
+    outline-offset: 0;
   }
   input::placeholder, textarea::placeholder { @apply text-midGray; }
+  input[type='checkbox'], input[type='radio'] { accent-color: rgb(var(--admin-green)); }
   button, select, summary { @apply touch-manipulation; }
   button { @apply min-h-11; }
   button:disabled { @apply cursor-not-allowed opacity-50; }
+  summary { @apply cursor-pointer; }
   th, td { @apply break-words; }
 }
 
+/* ─────────────────────────────────────────────────────────── components */
+
 @layer components {
-  .admin-shell { @apply min-h-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]; }
-  .admin-sidebar { @apply min-w-0 border-b border-black/10 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r; }
-  .admin-brand { @apply flex min-w-0 items-center gap-3 px-5 py-5 text-base font-bold text-brand-deepGreen; }
-  .admin-brand-symbol { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-deepGreen text-2xl text-white; }
-  .admin-brand-caption { @apply mt-0.5 block text-xs font-normal text-midGray; }
-  .admin-nav-caption { @apply hidden px-6 pb-3 pt-5 text-xs font-semibold uppercase tracking-widest text-midGray lg:block; }
-  .admin-navigation { @apply flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-y-auto lg:px-3; }
-  .admin-nav-link { @apply flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-midGray transition-colors hover:bg-brand-softGreen/60 hover:text-brand-deepGreen; }
-  .admin-nav-mark { @apply flex h-6 w-6 shrink-0 items-center justify-center rounded border border-black/10 bg-brand-softGreen/50 text-xs text-brand-deepGreen; }
-  .admin-sidebar-footer { @apply mt-auto hidden border-t border-black/5 px-6 py-5 text-xs text-midGray lg:block; }
-  .admin-topbar { @apply flex flex-wrap items-center justify-between gap-3 border-b border-black/10 bg-white/90 px-4 py-3 sm:px-8; }
-  .admin-account { @apply ml-auto flex min-w-0 max-w-full items-center gap-3; }
-  .admin-appearance { @apply inline-flex max-w-full gap-1 rounded-xl border border-black/15 bg-offWhite p-1; }
-  .admin-appearance button { @apply min-w-[3.5rem] rounded-lg px-3 text-xs font-semibold text-midGray hover:bg-brand-softGreen hover:text-brand-deepGreen; }
-  [data-appearance='system'] [data-appearance-choice='system'],
-  [data-appearance='day'] [data-appearance-choice='day'],
-  [data-appearance='night'] [data-appearance-choice='night'] { @apply bg-white text-brand-deepGreen shadow-sm; }
-  .admin-public-appearance { @apply flex justify-center border-x border-black/10 bg-white px-4 pb-4; }
-  .admin-sign-out { @apply shrink-0 whitespace-nowrap rounded-lg border border-black/15 bg-white px-3 py-2 text-xs font-semibold text-richBlack hover:bg-brand-softGreen; }
-  .admin-content { @apply mx-auto min-w-0 max-w-[100rem] px-4 py-6 sm:px-8 sm:py-8; }
-  .admin-content h1 { @apply text-2xl font-bold tracking-tight text-brand-deepGreen sm:text-3xl; }
+  /* ── shell ── */
+  .admin-skip-link { @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-brand-deepGreen focus:shadow-lift; }
+
+  .admin-shell { @apply min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]; }
+  .admin-sidebar { @apply hidden min-w-0 border-r border-black/10 bg-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col; }
+  .admin-main { @apply flex min-h-dvh min-w-0 flex-col; }
+
+  .admin-brand { @apply flex min-w-0 items-center gap-3 rounded-control text-base font-bold leading-tight text-richBlack no-underline; }
+  .admin-brand-mark { @apply h-10 w-10 shrink-0; }
+  .admin-brand-tile { fill: rgb(var(--admin-primary)); }
+  .admin-brand-glyph { fill: none; stroke: rgb(var(--admin-onHero)); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .admin-brand-plus { stroke-width: 2.25; }
+  .admin-brand-text { @apply min-w-0; }
+  .admin-brand-caption { @apply mt-0.5 block text-xs font-medium text-midGray; }
+  .admin-sidebar > .admin-brand { @apply mx-2 mt-3 px-3 py-2; }
+
+  .admin-navigation { @apply flex flex-col gap-4; }
+  /* On a short screen the eleven links scroll between the brand and the
+     account block, which both stay put. The two soft edge shadows appear only
+     while there is more to scroll to (the covers travel with the content, the
+     shadows stay with the box), so a hidden link is never a surprise. */
+  .admin-sidebar .admin-navigation {
+    @apply min-h-0 flex-1 gap-3 overflow-y-auto px-3 py-3;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--admin-line) / 0.22) transparent;
+    background-image:
+      linear-gradient(rgb(var(--admin-surface)) 30%, rgb(var(--admin-surface) / 0)),
+      linear-gradient(rgb(var(--admin-surface) / 0), rgb(var(--admin-surface)) 70%),
+      radial-gradient(farthest-side at 50% 0, rgb(var(--admin-line) / 0.16), rgb(var(--admin-line) / 0)),
+      radial-gradient(farthest-side at 50% 100%, rgb(var(--admin-line) / 0.16), rgb(var(--admin-line) / 0));
+    background-position: center top, center bottom, center top, center bottom;
+    background-repeat: no-repeat;
+    background-size: 100% 2.5rem, 100% 2.5rem, 100% 0.875rem, 100% 0.875rem;
+    background-attachment: local, local, scroll, scroll;
+  }
+  .admin-nav-group { @apply flex min-w-0 flex-col gap-0.5; }
+  .admin-nav-caption { @apply px-3 pb-1 text-midGray; }
+  .admin-nav-link { @apply flex min-h-11 min-w-0 items-center gap-3 rounded-control px-3 py-2 text-sm font-medium text-midGray no-underline; transition: background-color 150ms ease, color 150ms ease; }
+  .admin-nav-link:hover { @apply bg-brand-softGreen/60 text-brand-deepGreen; }
+  .admin-nav-link[aria-current='page'] { @apply bg-brand-softGreen font-semibold text-brand-deepGreen; }
+  .admin-nav-link .admin-icon { @apply h-5 w-5; }
+
+  .admin-sidebar-foot { @apply flex flex-col gap-3 border-t border-black/10 p-4; }
+  .admin-account { @apply flex min-w-0 items-center gap-3; }
+  .admin-avatar { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-softGreen text-sm font-bold uppercase text-brand-deepGreen; }
+  .admin-account-text { @apply min-w-0; }
+  .admin-account-name { @apply block text-sm font-semibold leading-snug text-richBlack; overflow-wrap: anywhere; }
+  .admin-account-role { @apply block text-xs text-midGray; }
+  .admin-sign-out { @apply inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-black/15 bg-white px-3 text-sm font-semibold text-richBlack; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  .admin-sign-out:hover { @apply border-error/40 bg-errorBg text-error; }
+  .admin-sign-out .admin-icon { @apply h-[1.125rem] w-[1.125rem]; }
+
+  /* The green strip. It holds the language and appearance chips and, below
+     lg, the brand and the menu. Its colour is the hero's top colour, so the
+     page's own hero continues it without a seam. */
+  .admin-topstrip {
+    @apply relative z-30 flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5;
+    padding-inline: max(var(--admin-gutter), calc((100% - 90rem) / 2));
+    background-color: rgb(var(--admin-hero));
+    color: rgb(var(--admin-onHero));
+  }
+  /* A page that has not been given a hero yet: close the strip off softly. */
+  .admin-main:not(:has(.admin-hero)) > .admin-topstrip { @apply rounded-b-hero; }
+  .admin-topstrip :focus-visible, .admin-hero :focus-visible, .admin-public-bar :focus-visible { outline-color: rgb(var(--admin-onHero)); }
+  .admin-topstrip > .admin-brand { @apply mr-auto lg:hidden; color: rgb(var(--admin-onHero)); }
+  .admin-topstrip .admin-brand-mark { @apply h-9 w-9; }
+  .admin-topstrip .admin-brand-tile { fill: rgb(var(--admin-onHero)); }
+  .admin-topstrip .admin-brand-glyph { stroke: rgb(var(--admin-heroDeep)); }
+  .admin-strip-controls { @apply order-last flex w-full flex-wrap items-center justify-between gap-2 md:order-none md:w-auto md:justify-end lg:ml-auto; }
+
+  /* Segmented chips on green: a darker translucent track, the chosen option a
+     light pill with deep-green text. The button is 44px tall; the pill inside
+     it is drawn 3px smaller so the track still reads as one control. */
+  .admin-segment { @apply inline-flex max-w-full items-stretch rounded-full; isolation: isolate; background-color: rgb(var(--admin-heroDeep) / 0.6); box-shadow: inset 0 0 0 1px rgb(var(--admin-onHero) / 0.16); }
+  .admin-segment button { @apply relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3.5 text-small font-semibold; color: rgb(var(--admin-onHero)); }
+  .admin-segment button::before { content: ''; @apply absolute inset-[3px] -z-10 rounded-full; transition: background-color 150ms ease; }
+  .admin-segment button:hover::before { background-color: rgb(var(--admin-onHero) / 0.14); }
+  .admin-segment button[aria-pressed='true'] { color: rgb(var(--admin-heroDeep)); }
+  .admin-segment button[aria-pressed='true']::before { background-color: rgb(var(--admin-onHero)); }
+  .admin-segment .admin-icon { @apply h-4 w-4; }
+  .admin-segment[aria-busy='true'] { @apply opacity-70; }
+  /* Day / night / device: the icons alone below lg, where the strip also has
+     to hold the brand and the menu; icon and word from lg up. The word is
+     always there for a screen reader. */
+  .admin-appearance .admin-segment-label { @apply sr-only lg:not-sr-only; }
+
+  /* The menu below lg: <details>, no JavaScript needed to open it. */
+  .admin-menu { @apply lg:hidden md:order-last; }
+  .admin-menu > summary { @apply inline-flex min-h-11 list-none items-center gap-2 rounded-full px-4 text-small font-semibold; background-color: rgb(var(--admin-heroDeep) / 0.6); box-shadow: inset 0 0 0 1px rgb(var(--admin-onHero) / 0.16); color: rgb(var(--admin-onHero)); }
+  .admin-menu > summary::-webkit-details-marker { display: none; }
+  .admin-menu > summary .admin-icon { @apply h-[1.125rem] w-[1.125rem]; }
+  .admin-menu[open] > summary { background-color: rgb(var(--admin-onHero)); color: rgb(var(--admin-heroDeep)); }
+  .admin-menu:not([open]) .admin-menu-close, .admin-menu[open] .admin-menu-open { display: none; }
+  .admin-menu-panel { @apply absolute inset-x-3 top-full z-40 mt-1 flex flex-col gap-3 overflow-y-auto rounded-card border border-black/10 bg-white p-3 text-richBlack shadow-lift sm:inset-x-6; max-height: calc(100dvh - 8.5rem); scrollbar-width: thin; scrollbar-color: rgb(var(--admin-line) / 0.22) transparent; }
+  .admin-menu-panel :focus-visible { outline-color: rgb(var(--admin-accent)); }
+  .admin-menu-panel .admin-navigation { @apply sm:grid sm:grid-cols-2 sm:gap-x-4; }
+  .admin-menu-foot { @apply flex flex-wrap items-center justify-between gap-3 border-t border-black/10 px-1 pt-3; }
+  .admin-menu-foot .admin-sign-out { @apply w-auto px-4; }
+
+  /* ── page frame ── */
+  /* Three columns: gutter | content (max 90rem) | gutter. Everything sits in
+     the middle column; the hero alone spans all three, edge to edge. */
+  .admin-content {
+    @apply grid min-w-0 flex-1 content-start pb-16 pt-6;
+    grid-template-columns: minmax(var(--admin-gutter), 1fr) minmax(0, 90rem) minmax(var(--admin-gutter), 1fr);
+  }
+  .admin-content:focus { outline: none; }
+  .admin-content > * { grid-column: 2; min-width: 0; }
+  .admin-content > :where(a, button, span, strong, em, code, label) { justify-self: start; }
+  .admin-content > h1 { @apply text-2xl font-bold tracking-tight text-brand-deepGreen sm:text-[1.75rem]; }
   .admin-content h2 { @apply tracking-tight; }
-  .admin-content input:not([type='hidden']):not([type='checkbox']):not([type='radio']), .admin-content select, .admin-content textarea { @apply text-base; }
-  .admin-public-shell { @apply mx-auto max-w-lg px-4 py-8 sm:py-16; }
-  /* The signed-in sidebar is a full-height sticky column from lg up. On the
-     sign-in card that made the brand header 100vh tall and sticky, covering the
-     form at every scroll position, so desktop browsers could not sign in. */
-  .admin-public-shell .admin-sidebar { @apply rounded-t-2xl border border-b-0 border-black/10 lg:static lg:h-auto; }
-  .admin-public-shell .admin-content { @apply rounded-b-2xl border border-t-0 border-black/10 bg-white px-6 pb-8 pt-3 shadow-sm sm:px-8; }
-  .admin-skip-link { @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3 focus:text-brand-deepGreen focus:shadow-lg; }
-  .admin-filter { @apply mt-5 grid min-w-0 grid-cols-2 items-end gap-3 rounded-xl border border-black/10 bg-white p-4 shadow-sm sm:flex sm:flex-wrap; }
-  .admin-filter label { @apply min-w-0 max-w-full; }
-  .admin-filter label:has(input[type='search']) { @apply col-span-2 sm:w-64; }
-  .admin-filter label:has(select) { @apply sm:min-w-[8rem]; }
-  .admin-filter input, .admin-filter select { @apply w-full; }
-  .admin-filter > a, .admin-pager a { @apply inline-flex min-h-11 items-center justify-center; }
-  .admin-metric { @apply relative min-w-0 rounded-xl border border-black/10 bg-white p-5 shadow-sm; }
-  .admin-metric-value { @apply mt-3 break-words text-2xl font-semibold tracking-tight tabular-nums; }
-  .admin-table-scroll { @apply max-w-full overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm; }
-  .admin-table-scroll tbody tr { @apply transition-colors hover:bg-brand-softGreen/30; }
-  .admin-table-scroll th { @apply whitespace-nowrap; }
+
+  .admin-hero {
+    @apply relative -mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-b-hero pt-3;
+    grid-column: 1 / -1;
+    padding-inline: max(var(--admin-gutter), calc((100% - 90rem) / 2));
+    padding-bottom: 1.75rem;
+    color: rgb(var(--admin-onHero));
+    background-color: rgb(var(--admin-heroDeep));
+    background-image:
+      radial-gradient(70% 90% at 100% 100%, rgb(var(--admin-onHero) / 0.09), transparent),
+      linear-gradient(180deg, rgb(var(--admin-hero)), rgb(var(--admin-heroDeep)));
+  }
+  .admin-content > .admin-hero { grid-column: 1 / -1; }
+  .admin-hero[data-lift='on'] { padding-bottom: calc(var(--admin-lift) + 1.75rem); }
+  .admin-hero[data-lift='on'] + * { @apply relative z-[1]; margin-top: calc(-1 * var(--admin-lift)); }
+  .admin-hero[data-lift='off'] + * { @apply mt-6; }
+  .admin-hero-text { @apply min-w-0 max-w-3xl; flex: 1 1 22rem; }
+  .admin-hero-back { @apply mb-1 inline-flex min-h-11 items-center gap-1 rounded-full text-small font-semibold no-underline hover:underline; color: rgb(var(--admin-onHero)); }
+  .admin-hero-title { @apply mt-1 text-2xl font-bold leading-tight sm:text-[1.75rem]; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+  .admin-hero-title:lang(bn) { line-height: 1.4; }
+  .admin-hero-lead { @apply mt-2 max-w-2xl text-body; }
+  .admin-hero-meta { @apply mt-3 flex flex-wrap items-center gap-2 text-small; }
+  .admin-hero-chip { @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-small font-medium; background-color: rgb(var(--admin-heroDeep) / 0.6); box-shadow: inset 0 0 0 1px rgb(var(--admin-onHero) / 0.16); }
+  .admin-hero-chip .admin-icon { @apply h-3.5 w-3.5; }
+  .admin-hero-actions { @apply flex flex-wrap items-center gap-2; }
+
+  .admin-eyebrow { @apply text-xs font-semibold uppercase; letter-spacing: 0.08em; }
+  .admin-eyebrow:lang(bn) { line-height: 1.7; text-transform: none; }
+
+  /* Vertical rhythm for a page body, and the two grids pages need. */
+  .admin-stack { @apply grid gap-6; grid-template-columns: minmax(0, 1fr); }
+  .admin-tiles { @apply grid gap-4; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); }
+  .admin-tiles > * { @apply min-w-0; }
+  .admin-columns { @apply grid gap-6; grid-template-columns: minmax(0, 1fr); }
+  .admin-columns > * { @apply min-w-0; }
+
+  /* ── surfaces ── */
+  .admin-card, .admin-panel, .admin-metric, .admin-table-scroll, .admin-filter, .admin-pager, .admin-notice, .admin-empty {
+    @apply rounded-card border border-black/10 bg-white shadow-card;
+  }
+  .admin-card { @apply min-w-0 p-5 sm:p-6; }
+  .admin-panel { @apply p-5; }
+  .admin-card-head { @apply mb-4 flex min-w-0 flex-wrap items-start gap-3; }
+  .admin-card-heading { @apply min-w-0; flex: 1 1 12rem; }
+  .admin-card-title { @apply text-base font-semibold leading-snug text-richBlack; }
+  .admin-card-sub { @apply mt-1 text-small text-midGray; }
+  .admin-card-action { @apply shrink-0; }
+  /* A link in a card head is a 44px target without pushing the head taller. */
+  .admin-card-action > .admin-link { @apply -my-2.5 min-h-11; }
+  .admin-card-body { @apply min-w-0; }
+  .admin-card[data-flush='on'] { @apply overflow-hidden p-0; }
+  .admin-card[data-flush='on'] > .admin-card-head { @apply mb-0 px-5 pb-4 pt-5 sm:px-6; }
+  .admin-card[data-flush='on'] .admin-table-scroll { @apply rounded-none border-x-0 border-b-0; }
+  /* No card inside a card: a framed thing nested in one loses its own frame. */
+  .admin-card .admin-table-scroll, .admin-panel .admin-table-scroll, .admin-panel .admin-pager { @apply shadow-none; }
+  .admin-card .admin-empty, .admin-panel .admin-empty, .admin-card .admin-filter, .admin-card .admin-pager, .admin-card .admin-card.admin-kv, .admin-panel .admin-card.admin-kv { @apply border-0 bg-transparent shadow-none; }
+  .admin-card .admin-filter, .admin-card .admin-card.admin-kv, .admin-panel .admin-card.admin-kv { @apply mt-0 p-0; }
+  .admin-card .admin-pager { @apply px-0 pb-0; }
+  /* Under a table that fills its card, the pager is the card's footer strip. */
+  /* A filter row inside a flush (table) card keeps the card's side padding,
+     so its labels and selects do not touch or cross the card's edge. */
+  .admin-card[data-flush='on'] .admin-filter { @apply px-5 pb-4 sm:px-6; }
+  .admin-card[data-flush='on'] .admin-pager { @apply mt-0 rounded-none border-t border-black/10 px-5 py-3 sm:px-6; }
+
+  .admin-icon { @apply shrink-0; }
+  .admin-icon-square { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-softGreen text-brand-deepGreen; }
+  .admin-icon-square[data-tone='info'] { @apply bg-infoBg text-info; }
+  .admin-icon-square[data-tone='attention'] { @apply bg-warningBg text-warning; }
+  .admin-icon-square[data-tone='problem'] { @apply bg-errorBg text-error; }
+  .admin-icon-square[data-tone='neutral'] { @apply bg-offWhite text-midGray; }
+
+  /* ── metric tile ── */
+  .admin-metric { @apply relative flex min-w-0 flex-col gap-3 p-5; transition: transform 180ms var(--admin-ease), box-shadow 180ms var(--admin-ease), border-color 180ms ease; }
+  .admin-metric-main { @apply grid min-w-0 flex-1 content-start gap-x-3 gap-y-1 text-richBlack no-underline; grid-template-columns: minmax(0, 1fr); }
+  .admin-metric-main[data-icon='on'] { grid-template-columns: auto minmax(0, 1fr); }
+  .admin-metric-main > * { grid-column: 1 / -1; }
+  .admin-metric-main > .admin-icon-square { grid-column: 1; }
+  .admin-metric-main > .admin-icon-square + .admin-metric-caption { grid-column: 2; align-self: center; }
+  .admin-metric-main[data-linked='on'] > .admin-metric-caption { @apply pr-6; }
+  .admin-metric-caption { @apply font-medium leading-snug; }
+  .admin-metric-value { @apply mt-1 break-words text-[1.75rem] font-semibold leading-tight text-richBlack tabular-nums; letter-spacing: -0.02em; }
+  .admin-metric-value.font-mono { @apply font-medium; letter-spacing: -0.01em; }
+  .admin-metric[data-featured='on'] .admin-metric-value { @apply text-4xl sm:text-5xl; }
+  .admin-metric-note { @apply text-small text-midGray; }
+  .admin-metric-hidden { @apply inline-flex items-center gap-1.5 text-small font-medium text-midGray; }
+  .admin-metric-hidden .admin-icon { @apply h-4 w-4; }
+  .admin-metric-after { @apply mt-2 min-w-0; }
+  .admin-metric-arrow { @apply absolute right-4 top-4 h-4 w-4 text-midGray; transition: transform 180ms var(--admin-ease), color 180ms ease; }
+  a.admin-metric-main::after { content: ''; @apply absolute inset-0 rounded-card; }
+  a.admin-metric-main:focus-visible { outline: none; }
+  a.admin-metric-main:focus-visible::after { outline: 2px solid rgb(var(--admin-accent)); outline-offset: 2px; }
+  .admin-metric:has(> a.admin-metric-main):hover { border-color: rgb(var(--admin-accent) / 0.3); box-shadow: var(--admin-shadow-lift); transform: translateY(-2px); }
+  .admin-metric:has(> a.admin-metric-main):hover .admin-metric-arrow { color: rgb(var(--admin-accent)); transform: translateX(2px); }
+  .admin-metric > .admin-disclosure { @apply relative z-[1]; }
+  @media (min-width: 640px) {
+    .admin-tiles > .admin-metric[data-featured='on'] { grid-column: span 2; }
+  }
+  /* A tile row LED by one double-width tile (the Dashboard). The column count
+     is fixed per width and the LAST tile stretches over what would be left
+     empty, so no row ends ragged whether the reader is shown 7 tiles or 8.
+     The lead fills two cells, so the last of n tiles lands in cell n + 1. */
+  @media (min-width: 640px) {
+    .admin-tiles[data-layout='lead'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .admin-tiles[data-layout='lead'] > :last-child:nth-child(even) { grid-column: span 2; }
+  }
+  @media (min-width: 1280px) {
+    .admin-tiles[data-layout='lead'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .admin-tiles[data-layout='lead'] > :last-child:nth-child(even) { grid-column: auto; }
+    .admin-tiles[data-layout='lead'] > :last-child:nth-child(3n + 1) { grid-column: span 2; }
+    .admin-tiles[data-layout='lead'] > :last-child:nth-child(3n) { grid-column: 1 / -1; }
+  }
+
+  /* ── badges and notes ── */
+  .admin-badge { @apply inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-offWhite px-2.5 py-0.5 text-xs font-semibold leading-5 text-midGray; }
+  .admin-badge .admin-icon { @apply h-3.5 w-3.5; }
+  .admin-badge[data-tone='good'] { @apply bg-brand-softGreen text-success; }
+  .admin-badge[data-tone='attention'] { @apply bg-warningBg text-warning; }
+  .admin-badge[data-tone='problem'] { @apply bg-errorBg text-error; }
+  .admin-badge[data-tone='info'] { @apply bg-infoBg text-info; }
+
+  .admin-plan { @apply inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-black/15 bg-white px-2.5 py-0.5 text-xs font-semibold leading-5 text-richBlack; }
+  .admin-plan .admin-icon { @apply h-3.5 w-3.5; }
+  .admin-plan[data-plan='pro'] { @apply border-brand-deepGreen/30 bg-brand-softGreen text-brand-deepGreen; }
+  .admin-plan[data-plan='ultra'] { @apply border-transparent bg-brand-deepGreen text-white; }
+
+  .admin-callout, .admin-outcome { @apply flex min-w-0 gap-3 rounded-control bg-infoBg p-4 text-body text-richBlack; }
+  .admin-callout > .admin-icon, .admin-outcome > .admin-icon { @apply mt-0.5 h-5 w-5 text-info; }
+  .admin-callout-body, .admin-outcome-body { @apply min-w-0 flex-1; }
+  .admin-callout-title, .admin-outcome-title { @apply font-semibold; }
+  .admin-callout-title + .admin-callout-text, .admin-outcome-title + .admin-outcome-text { @apply mt-1; }
+  .admin-callout[data-tone='good'], .admin-outcome[data-tone='good'] { @apply bg-brand-softGreen; }
+  .admin-callout[data-tone='good'] > .admin-icon, .admin-outcome[data-tone='good'] > .admin-icon { @apply text-success; }
+  .admin-callout[data-tone='attention'], .admin-outcome[data-tone='attention'] { @apply bg-warningBg; }
+  .admin-callout[data-tone='attention'] > .admin-icon, .admin-outcome[data-tone='attention'] > .admin-icon { @apply text-warning; }
+  .admin-callout[data-tone='problem'], .admin-outcome[data-tone='problem'] { @apply bg-errorBg; }
+  .admin-callout[data-tone='problem'] > .admin-icon, .admin-outcome[data-tone='problem'] > .admin-icon { @apply text-error; }
+  .admin-callout[data-tone='neutral'] { @apply bg-offWhite; }
+  .admin-callout[data-tone='neutral'] > .admin-icon { @apply text-midGray; }
+  .admin-outcome { @apply rounded-card border border-black/10; }
+
+  .admin-disclosure > summary { @apply inline-flex min-h-11 list-none items-center gap-1.5 rounded-control text-small font-semibold text-brand-deepGreen; }
+  .admin-disclosure > summary::-webkit-details-marker { display: none; }
+  .admin-disclosure > summary:hover { @apply underline; }
+  .admin-disclosure > summary .admin-icon { @apply h-4 w-4; transition: transform 150ms ease; }
+  .admin-disclosure[open] > summary .admin-icon { transform: rotate(90deg); }
+  .admin-disclosure-body { @apply min-w-0 rounded-control bg-offWhite p-4 text-small text-richBlack; }
+  .admin-disclosure[data-variant='plain'] > .admin-disclosure-body { @apply bg-transparent p-0 pt-2; }
+
+  .admin-kv { @apply grid gap-x-6 gap-y-4; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+  .admin-kv[data-columns='1'] { grid-template-columns: minmax(0, 1fr); }
+  .admin-kv > div { @apply min-w-0; }
+  .admin-kv > div[data-wide='on'] { grid-column: 1 / -1; }
+  .admin-kv dt { @apply text-xs font-semibold text-midGray; }
+  .admin-kv dd { @apply mt-1 text-body text-richBlack; overflow-wrap: anywhere; }
+
+  .admin-empty { @apply flex min-w-0 flex-col items-center gap-2 px-6 py-10 text-center; }
+  .admin-empty[data-art='off'] { @apply items-start px-5 py-5 text-left; }
+  .admin-empty-art { @apply mb-1 h-[5.5rem] w-[7.5rem]; }
+  .admin-art-soft { fill: rgb(var(--admin-soft)); }
+  .admin-art-fill { fill: rgb(var(--admin-surface)); stroke: rgb(var(--admin-green)); stroke-width: 2; stroke-linejoin: round; }
+  .admin-art-line { fill: none; stroke: rgb(var(--admin-green)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .admin-art-faint { fill: none; stroke: rgb(var(--admin-axis)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .admin-empty-title { @apply max-w-md text-base font-semibold text-richBlack; }
+  .admin-empty-lead { @apply max-w-md text-body font-medium text-richBlack; }
+  .admin-empty-text { @apply max-w-md text-body text-midGray; }
+  .admin-empty-action { @apply mt-2; }
+
+  .admin-notice { @apply flex max-w-3xl flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6; }
+  .admin-notice-body { @apply min-w-0 flex-1; }
+  .admin-notice-title { @apply text-base font-semibold text-richBlack; }
+  .admin-notice-text { @apply text-body text-richBlack; }
+  .admin-notice-title + .admin-notice-text { @apply mt-1; }
+  .admin-notice-actions { @apply mt-4 flex flex-wrap gap-2; }
+
+  /* The note above the activity history: a small "complete" badge with the
+     technical sentence folded away, or a full-width caution when the history
+     could not be read in full. */
+  .admin-source { @apply flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1; }
+  .admin-source > .admin-badge { @apply mt-2.5; }
+  .admin-source > .admin-disclosure { @apply min-w-0; flex: 1 1 14rem; }
+  .admin-source > .admin-callout { @apply w-full; }
+
+  /* A framed block that follows something else on the page keeps its
+     distance. Inside a stack or a column grid the grid's own gap does that
+     job, and right after a hero the hero's own rule wins (it is more
+     specific). */
+  * + .admin-empty, * + .admin-notice { @apply mt-6; }
+  * + .admin-source { @apply mt-2; }
+  /* Two notes one under the other inside a card keep a breath between them. */
+  .admin-disclosure + .admin-callout, .admin-callout + .admin-callout, .admin-callout + .admin-disclosure, .admin-kv + .admin-callout { @apply mt-4; }
+  .admin-source > .admin-callout, .admin-stack > .admin-callout, .admin-stack > .admin-disclosure { @apply mt-0; }
+  .admin-stack > .admin-empty, .admin-stack > .admin-notice, .admin-stack > .admin-source, .admin-columns > .admin-empty, .admin-columns > .admin-notice { @apply mt-0; }
+
+  .admin-timeline { @apply grid gap-5; }
+  .admin-timeline-item { @apply relative grid min-w-0 gap-0.5 pl-9; }
+  .admin-timeline-item::before { content: ''; @apply absolute left-[0.6875rem] top-7 w-px bg-black/10; bottom: -1.125rem; }
+  .admin-timeline-item:last-child::before { display: none; }
+  .admin-timeline-dot { @apply absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-full bg-offWhite text-midGray; }
+  .admin-timeline-dot[data-tone='good'] { @apply bg-brand-softGreen text-success; }
+  .admin-timeline-dot[data-tone='attention'] { @apply bg-warningBg text-warning; }
+  .admin-timeline-dot[data-tone='problem'] { @apply bg-errorBg text-error; }
+  .admin-timeline-dot[data-tone='info'] { @apply bg-infoBg text-info; }
+  .admin-timeline-title { @apply text-body font-semibold text-richBlack; }
+  .admin-timeline-time { @apply text-xs text-midGray; }
+  .admin-timeline-body { @apply mt-1 text-small text-midGray; }
+
+  /* ── controls ── */
+  .admin-button { @apply inline-flex min-h-11 max-w-full cursor-pointer select-none items-center justify-center gap-2 rounded-control border border-transparent bg-brand-deepGreen px-4 py-2 text-sm font-semibold text-white no-underline; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, filter 150ms ease, transform 120ms ease; }
+  .admin-button:hover { background-color: rgb(var(--admin-hero)); }
+  .admin-button:active { transform: translateY(1px); }
+  .admin-button .admin-icon { @apply h-[1.125rem] w-[1.125rem]; }
+  .admin-button[data-variant='secondary'] { @apply border-black/15 bg-white text-richBlack; }
+  .admin-button[data-variant='secondary']:hover { @apply border-brand-deepGreen/40 bg-brand-softGreen text-brand-deepGreen; }
+  .admin-button[data-variant='danger'] { @apply bg-danger text-white; }
+  .admin-button[data-variant='danger']:hover { @apply bg-danger; filter: brightness(1.1); }
+  .admin-button[data-variant='ghost'] { @apply bg-transparent text-brand-deepGreen; }
+  .admin-button[data-variant='ghost']:hover { @apply bg-brand-softGreen; }
+  .admin-button[data-block='on'] { @apply w-full; }
+  .admin-button[aria-disabled='true'] { @apply cursor-not-allowed opacity-50; }
+  summary.admin-button { @apply list-none; }
+  summary.admin-button::-webkit-details-marker { display: none; }
+  /* On the hero a solid green button would vanish: it becomes a light one. */
+  .admin-hero .admin-button:not([data-variant]), .admin-hero .admin-button[data-variant='primary'] { background-color: rgb(var(--admin-onHero)); color: rgb(var(--admin-heroDeep)); }
+  .admin-hero .admin-button:not([data-variant]):hover, .admin-hero .admin-button[data-variant='primary']:hover { background-color: rgb(var(--admin-onHero) / 0.88); }
+  .admin-hero .admin-button[data-variant='ghost'] { color: rgb(var(--admin-onHero)); }
+  .admin-hero .admin-button[data-variant='ghost']:hover { background-color: rgb(var(--admin-heroDeep) / 0.6); }
+
+  .admin-link { @apply inline-flex items-center gap-1 font-semibold text-brand-deepGreen underline decoration-brand-deepGreen/30 underline-offset-4; }
+  .admin-link:hover { @apply decoration-brand-deepGreen; }
+  .admin-link .admin-icon { @apply h-4 w-4; }
+
+  .admin-form { @apply grid gap-4; }
+  .admin-field { @apply flex min-w-0 max-w-full flex-col gap-1.5 text-small font-semibold text-richBlack; }
+  .admin-field input, .admin-field select, .admin-field textarea { @apply w-full font-normal; }
+  .admin-field-hint { @apply text-xs font-normal text-midGray; }
+
+  .admin-confirm { @apply min-w-0; }
+  .admin-confirm:not([open]) .admin-confirm-cancel, .admin-confirm[open] .admin-confirm-ask { display: none; }
+  .admin-confirm[open] > summary.admin-button { @apply border-black/15 bg-white text-richBlack; filter: none; }
+  .admin-confirm-panel { @apply mt-3 grid gap-3 rounded-control border border-warning/30 bg-warningBg p-4; }
+  .admin-confirm[data-tone='danger'] > .admin-confirm-panel { @apply border-error/30 bg-errorBg; }
+  .admin-confirm-text { @apply flex gap-2 text-body text-richBlack; }
+  .admin-confirm-text .admin-icon { @apply mt-0.5 h-5 w-5 text-warning; }
+  .admin-confirm[data-tone='danger'] .admin-confirm-text .admin-icon { @apply text-error; }
+
+  /* ── filter row and pager ── */
+  .admin-filter { @apply mt-5 grid min-w-0 grid-cols-2 items-end gap-3 p-4 sm:flex sm:flex-wrap; }
+  .admin-stack > .admin-filter, .admin-stack > .admin-pager { @apply mt-0; }
+  .admin-filter label { @apply flex min-w-0 max-w-full flex-col gap-1.5 text-small font-semibold text-midGray; }
+  .admin-filter label:has(input[type='search']), .admin-filter .admin-field[data-wide='on'] { @apply col-span-2 sm:w-72; }
+  .admin-filter label:has(select) { @apply sm:min-w-[9rem]; }
+  .admin-filter input, .admin-filter select { @apply w-full min-w-0 font-normal; }
+  .admin-filter > a { @apply inline-flex min-h-11 items-center justify-center px-2 text-small font-semibold text-midGray underline; }
+  .admin-filter-actions { @apply col-span-2 flex flex-wrap items-center gap-2; }
+
+  .admin-tabs { @apply flex min-w-0 flex-wrap gap-2; }
+  .admin-tab { @apply inline-flex min-h-11 items-center gap-2 rounded-full border border-black/15 bg-white px-4 text-small font-semibold text-midGray no-underline; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  .admin-tab:hover { @apply border-brand-deepGreen/40 text-brand-deepGreen; }
+  .admin-tab[aria-current='true'] { @apply border-transparent bg-brand-deepGreen text-white; }
+  .admin-tab-count { @apply rounded-full bg-black/10 px-2 text-xs tabular-nums; }
+  .admin-tab[aria-current='true'] .admin-tab-count { background-color: rgb(var(--admin-onHero) / 0.22); }
+
+  .admin-pager { @apply mt-4 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-small text-midGray; }
+  .admin-pager-steps { @apply ml-auto flex flex-wrap items-center gap-2; }
+  .admin-pager a, .admin-pager [aria-disabled='true'] { @apply inline-flex min-h-11 items-center justify-center gap-1 rounded-control border border-black/15 bg-white px-3.5 font-semibold text-richBlack no-underline; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  .admin-pager a:hover { @apply border-brand-deepGreen/40 bg-brand-softGreen text-brand-deepGreen; }
+  .admin-pager [aria-disabled='true'] { @apply cursor-not-allowed opacity-50; }
+  .admin-pager .admin-icon { @apply h-4 w-4; }
+
+  /* ── tables ── */
+  /* The wrapper scrolls both ways, which is what lets the header row stay in
+     view while a long table scrolls under it. */
+  .admin-table-scroll { @apply max-w-full overflow-auto; max-height: min(78vh, 46rem); }
+  .admin-table-scroll:focus-visible { outline-offset: -2px; }
+  /* `text-left` on the table, not on the cells: a header cell is centred by
+     the browser unless an ancestor says otherwise, and a cell's own
+     `text-right` / `admin-num` must still be able to win. */
+  .admin-table-scroll table { @apply w-full text-left text-sm; border-collapse: separate; border-spacing: 0; }
+  .admin-table { @apply min-w-[36rem]; }
   .admin-table-scroll th, .admin-table-scroll td { @apply px-4 py-3; }
-  .admin-table-scroll thead { @apply bg-brand-softGreen/70 text-brand-deepGreen; }
-  .admin-panel { @apply rounded-xl border border-black/10 bg-white p-5 shadow-sm; }
-  .admin-pager { @apply mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-black/10 bg-white px-4 py-3 text-sm; }
+  .admin-table-scroll thead th { @apply sticky top-0 z-[1] whitespace-nowrap bg-brand-softGreen text-xs font-semibold uppercase text-brand-deepGreen; letter-spacing: 0.04em; box-shadow: inset 0 -1px 0 rgb(var(--admin-line) / 0.08); }
+  .admin-table-scroll tbody > tr > * { border-top: 1px solid rgb(var(--admin-line) / 0.06); }
+  .admin-table-scroll tbody > tr:first-child > * { border-top: 0; }
+  .admin-table-scroll tbody tr { transition: background-color 120ms ease; }
+  .admin-table-scroll tbody tr:hover { background-color: rgb(var(--admin-soft) / 0.55); }
+  .admin-num { @apply whitespace-nowrap text-right tabular-nums; }
+  /* A date, a phone number or a code: one line, never broken in the middle. */
+  .admin-nowrap { @apply whitespace-nowrap tabular-nums; }
+  .admin-cell-primary { @apply block font-semibold text-richBlack; overflow-wrap: anywhere; }
+  a.admin-cell-primary { @apply text-brand-deepGreen no-underline hover:underline; }
+  .admin-cell-sub { @apply mt-0.5 block text-xs font-normal text-midGray; overflow-wrap: anywhere; }
+  /* Inside a table the name column keeps whole words and a readable width:
+     the other columns do not wrap, so on a phone `anywhere` squeezed the name
+     to a letter per line. The table scrolls sideways instead (2026-12-14). */
+  .admin-table-scroll .admin-cell-primary,
+  .admin-table-scroll .admin-cell-sub { min-width: 10rem; overflow-wrap: break-word; }
+
+  /* ── charts ── (components/charts/*) */
+  /* The panel: title, one plain sentence, the figure, then the numbers
+     behind "Show numbers". The table is in the HTML whether open or not. */
+  .admin-chart-takeaway { @apply mb-4 text-body font-semibold text-richBlack; text-wrap: pretty; }
+  .admin-chart-figure { @apply min-w-0; }
+  .admin-chart-placeholder { @apply h-[260px] w-full rounded-control; }
+  .admin-chart-empty { @apply rounded-control bg-offWhite px-4 py-6 text-body text-midGray; }
+  .admin-chart-note { @apply mt-3 text-small text-midGray; }
+  .admin-chart-figure + .admin-disclosure, .admin-share + .admin-disclosure, .admin-ranked + .admin-disclosure, .admin-chart-empty + .admin-disclosure, .admin-chart-note + .admin-disclosure { @apply mt-2; }
+  .admin-chart-table { @apply rounded-control; max-height: 20rem; }
+  .admin-chart-table table { @apply min-w-0; }
+  .admin-chart-table th, .admin-chart-table td { @apply py-2; }
+  .admin-chart-period { @apply whitespace-nowrap font-normal; }
+
+  /* The one tooltip of a client chart: value first, what and when after. */
+  .admin-chart-tip { @apply rounded-control border border-black/10 bg-white px-3 py-2 text-richBlack shadow-lift; }
+  .admin-chart-tip-value { @apply text-base font-semibold leading-tight; }
+  .admin-chart-tip-note { @apply mt-0.5 text-xs font-medium text-midGray; }
+  .admin-chart-tip-label { @apply mt-0.5 text-xs text-midGray; }
+
+  /* A small line after a tile's figure. */
+  .admin-spark { @apply block h-auto max-w-full overflow-visible; }
+  .admin-spark-line { fill: none; stroke: rgb(var(--admin-series1)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .admin-spark-area { fill: rgb(var(--admin-series1) / 0.1); stroke: none; }
+  .admin-spark-mark { fill: rgb(var(--admin-series1)); stroke: rgb(var(--admin-surface)); stroke-width: 2; }
+  /* The line with a few words beside it, in a tile's `after` slot. */
+  .admin-spark-row { @apply flex min-w-0 flex-wrap items-end gap-x-4 gap-y-1; }
+  .admin-spark-caption { @apply min-w-0 text-small text-midGray; }
+
+  /* One whole split in parts: 28px tall, 2px of the card showing between the
+     parts, 4px corners. A thin part keeps 6px so it can still be seen; the
+     real value is printed in the legend. */
+  .admin-share { @apply grid min-w-0 gap-4; grid-template-columns: minmax(0, 1fr); }
+  .admin-share-bar { @apply min-w-0; }
+  .admin-share-track { @apply flex h-7 w-full min-w-0 gap-0.5 overflow-hidden; border-radius: 4px; }
+  .admin-share-track[data-empty='on'] { background-color: rgb(var(--admin-line) / 0.07); }
+  .admin-share-seg { @apply block h-full; flex-basis: 0; flex-shrink: 1; min-width: 6px; border-radius: 4px; background-color: rgb(var(--admin-axis)); }
+  .admin-share-swatch { @apply h-2.5 w-2.5 shrink-0 self-center; border-radius: 3px; background-color: rgb(var(--admin-axis)); }
+  .admin-share-seg[data-series='1'], .admin-share-swatch[data-series='1'] { background-color: rgb(var(--admin-series1)); }
+  .admin-share-seg[data-series='2'], .admin-share-swatch[data-series='2'] { background-color: rgb(var(--admin-series2)); }
+  .admin-share-seg[data-series='3'], .admin-share-swatch[data-series='3'] { background-color: rgb(var(--admin-series3)); }
+  .admin-share-seg[data-series='4'], .admin-share-swatch[data-series='4'] { background-color: rgb(var(--admin-series4)); }
+  .admin-share-seg[data-series='5'], .admin-share-swatch[data-series='5'] { background-color: rgb(var(--admin-series5)); }
+  .admin-share-seg[data-series='6'], .admin-share-swatch[data-series='6'] { background-color: rgb(var(--admin-series6)); }
+  .admin-share-legend { @apply m-0 grid list-none gap-x-8 gap-y-2 p-0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .admin-share-item { @apply flex min-w-0 items-baseline gap-2 text-small; }
+  .admin-share-name { @apply min-w-0 flex-1 text-midGray; overflow-wrap: anywhere; }
+  .admin-share-value { @apply inline-flex items-center gap-1 font-semibold text-richBlack; }
+  .admin-share-value .admin-icon { @apply h-3.5 w-3.5 text-midGray; }
+  .admin-share-pct { @apply w-9 shrink-0 text-right text-xs text-midGray; }
+
+  /* How far along: one thin track. */
+  .admin-meter { @apply block h-2 w-full overflow-hidden rounded-full; background-color: rgb(var(--admin-line) / 0.08); }
+  .admin-meter-fill { @apply block h-full rounded-full bg-brand-green; }
+  .admin-meter-fill[data-tone='attention'] { @apply bg-warning; }
+  .admin-meter-fill[data-tone='problem'] { @apply bg-error; }
+  .admin-meter-fill[data-tone='info'] { @apply bg-info; }
+  .admin-meter-fill[data-tone='neutral'] { @apply bg-midGray; }
+
+  /* A ranking: name and value on one line, a 12px bar under them, square at
+     the baseline and rounded 4px at the data end. */
+  .admin-ranked { @apply m-0 grid list-none gap-3 p-0; grid-template-columns: minmax(0, 1fr); }
+  .admin-ranked-row { @apply grid min-w-0 items-baseline gap-x-3 gap-y-1.5; grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-ranked-label { @apply min-w-0 text-small font-medium text-richBlack; overflow-wrap: anywhere; }
+  a.admin-ranked-label { @apply text-brand-deepGreen no-underline hover:underline; }
+  .admin-ranked-value { @apply inline-flex items-center gap-1 whitespace-nowrap text-small font-semibold text-richBlack; }
+  .admin-ranked-value .admin-icon { @apply h-3.5 w-3.5 text-midGray; }
+  .admin-ranked-track { @apply col-span-2 block h-3 overflow-hidden; border-radius: 0 4px 4px 0; background-color: rgb(var(--admin-line) / 0.06); }
+  .admin-ranked-fill { @apply block h-full; border-radius: 0 4px 4px 0; background-color: rgb(var(--admin-series1)); }
+
+  /* ── page patterns first used by the Dashboard ── */
+  /* Blocks that belong together sit closer than the stack's own gap. */
+  .admin-group { @apply grid min-w-0 gap-3; grid-template-columns: minmax(0, 1fr); }
+  /* One quiet line of fine print directly on the canvas, under a row of tiles. */
+  .admin-footnote { @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0 px-1 text-small text-midGray; }
+  .admin-footnote > p { @apply flex min-w-0 items-start gap-2 py-1; flex: 1 1 18rem; }
+  .admin-footnote > p > .admin-icon { @apply mt-0.5 h-4 w-4; }
+  .admin-footnote > .admin-disclosure { @apply min-w-0; }
+  .admin-footnote > .admin-disclosure[open] { flex-basis: 100%; }
+
+  /* A checklist: every check is a row, raised or clear. Icon, the check's
+     name with one plain sentence, then its count and (when raised) a link. */
+  .admin-checks { @apply m-0 grid list-none p-0; grid-template-columns: minmax(0, 1fr); }
+  .admin-check { @apply grid min-w-0 items-center gap-x-3 gap-y-1 py-3.5; grid-template-columns: auto minmax(0, 1fr); border-top: 1px solid rgb(var(--admin-line) / 0.07); }
+  .admin-check:first-child { @apply border-t-0 pt-0; }
+  .admin-check:last-child { @apply pb-0; }
+  .admin-check-text { @apply min-w-0; }
+  .admin-check-title { @apply text-body font-semibold text-richBlack; text-wrap: pretty; }
+  .admin-check[data-raised='off'] .admin-check-title { @apply font-medium; }
+  .admin-check-plain { @apply mt-0.5 text-small text-midGray; }
+  .admin-check-side { @apply col-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1; }
+  .admin-check-side .admin-link { @apply min-h-11; }
+  .admin-check-count { @apply tabular-nums; }
+  @media (min-width: 640px) {
+    .admin-check { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .admin-check-side { @apply col-start-3 justify-end; }
+  }
+  .admin-card-body > .admin-checks + .admin-disclosure { @apply mt-3; }
+  .admin-definitions { @apply m-0 grid gap-3; }
+  .admin-definitions dt { @apply font-semibold text-richBlack; }
+  .admin-definitions dd { @apply m-0 mt-0.5 text-midGray; }
+
+  /* ── the sign-in world (no session): a brand card on the green ── */
+  .admin-public-shell {
+    @apply flex min-h-dvh flex-col px-4 pb-8 sm:px-8;
+    background-color: rgb(var(--admin-heroDeep));
+    background-image: linear-gradient(180deg, rgb(var(--admin-hero)), rgb(var(--admin-heroDeep)));
+  }
+  .admin-public-bar { @apply flex flex-wrap items-center justify-end gap-2 py-3; color: rgb(var(--admin-onHero)); }
+  .admin-public-bar .admin-strip-controls { @apply order-none w-auto justify-end; }
+  .admin-public-card { @apply m-auto w-full max-w-md rounded-hero bg-white p-6 shadow-lift sm:p-8; }
+  .admin-public-brand { @apply mb-6; }
+  .admin-public-brand .admin-brand-mark { @apply h-11 w-11; }
+  .admin-public-foot { @apply mt-6 text-center text-xs; color: rgb(var(--admin-onHero)); }
+  .admin-public-shell .admin-content { @apply block p-0; }
+  /* Inside the card a page's hero is just a heading, and a notice needs no frame. */
+  .admin-public-shell .admin-hero { @apply m-0 block rounded-none bg-transparent p-0 text-richBlack; background-image: none; }
+  .admin-public-shell .admin-hero-title { @apply text-brand-deepGreen; }
+  .admin-public-shell .admin-hero-lead { @apply text-midGray; }
+  .admin-public-shell .admin-hero + * { @apply mt-5; }
+  .admin-public-shell .admin-notice, .admin-public-shell .admin-card, .admin-public-shell .admin-empty { @apply border-0 p-0 shadow-none; }
+  .admin-login-lead { @apply mt-1 text-body text-midGray; }
+  .admin-login-notes { @apply mt-5 grid gap-3; }
+  .admin-login-form { @apply mt-6; }
+  .admin-login-foot { @apply mt-5 flex items-center gap-2 text-xs text-midGray; }
+  .admin-login-foot .admin-icon { @apply h-4 w-4; }
+
+  /* ── one language at a time, for a component that cannot read the cookie ── */
+  html[lang='bn'] .admin-only-en { display: none; }
+  html:not([lang='bn']) .admin-only-bn { display: none; }
+
+  /* ── motion ── (the reduced-motion rule at the end switches all of it off) */
+  .admin-rise, .admin-stack > *, .admin-tiles > * {
+    animation: admin-rise 420ms var(--admin-ease) backwards;
+    animation-delay: calc(var(--i, 0) * 40ms);
+  }
+  .admin-stack > :nth-child(2), .admin-tiles > :nth-child(2) { --i: 1; }
+  .admin-stack > :nth-child(3), .admin-tiles > :nth-child(3) { --i: 2; }
+  .admin-stack > :nth-child(4), .admin-tiles > :nth-child(4) { --i: 3; }
+  .admin-stack > :nth-child(5), .admin-tiles > :nth-child(5) { --i: 4; }
+  .admin-stack > :nth-child(6), .admin-tiles > :nth-child(6) { --i: 5; }
+  .admin-stack > :nth-child(7), .admin-tiles > :nth-child(7) { --i: 6; }
+  .admin-stack > :nth-child(8), .admin-tiles > :nth-child(8) { --i: 7; }
+  .admin-stack > :nth-child(n + 9), .admin-tiles > :nth-child(n + 9) { --i: 8; }
+  .admin-grow-x { transform-origin: left center; animation: admin-grow-x 700ms var(--admin-ease) backwards; animation-delay: calc(var(--i, 0) * 40ms + 120ms); }
+  .admin-grow-y { transform-origin: center bottom; animation: admin-grow-y 700ms var(--admin-ease) backwards; animation-delay: calc(var(--i, 0) * 40ms + 120ms); }
+  /* Give the <path> pathLength="1": the line then draws itself once. */
+  .admin-draw { stroke-dasharray: 1; animation: admin-draw 900ms ease-out 150ms backwards; }
+  .admin-fade { animation: admin-fade 400ms ease backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+  .admin-lift { transition: transform 180ms var(--admin-ease), box-shadow 180ms var(--admin-ease); }
+  .admin-lift:hover { box-shadow: var(--admin-shadow-lift); transform: translateY(-2px); }
+  .admin-shimmer { @apply relative overflow-hidden; background-color: rgb(var(--admin-line) / 0.07); }
+  .admin-shimmer::after { content: ''; @apply absolute inset-0; background-image: linear-gradient(90deg, transparent, rgb(var(--admin-surface) / 0.75), transparent); animation: admin-shimmer 1.4s ease-in-out infinite; }
+  .admin-hero .admin-shimmer { background-color: rgb(var(--admin-onHero) / 0.2); }
+  .admin-hero .admin-shimmer::after { background-image: linear-gradient(90deg, transparent, rgb(var(--admin-onHero) / 0.28), transparent); }
+
+  /* ── the loading page: the real page's outline, with bars where the words
+        and figures will be ── */
+  .admin-skeleton-line { @apply h-4 w-2/3 max-w-md rounded-full; }
+  .admin-skeleton-line[data-size='short'] { @apply h-3 w-24; }
+  .admin-skeleton-line[data-size='figure'] { @apply h-8 w-32; }
+  .admin-skeleton-line[data-size='wide'] { @apply w-full max-w-none; }
+  .admin-hero .admin-skeleton-line { @apply mt-3; }
+  .admin-hero .admin-skeleton-line[data-size='short'] { @apply mb-2 mt-1; }
+  .admin-skeleton-tile, .admin-skeleton-block { @apply flex min-w-0 flex-col rounded-card border border-black/10 bg-white p-5 shadow-card; }
+  .admin-skeleton-tile { @apply gap-4; min-height: 7.25rem; }
+  .admin-skeleton-tile[data-size='tall'] { min-height: 9.5rem; }
+  .admin-skeleton-block { @apply gap-5 sm:p-6; min-height: 18rem; }
+  .admin-skeleton-block[data-size='short'] { min-height: 11rem; }
+  .admin-skeleton-block[data-size='chart'] { min-height: 24rem; }
+  .admin-skeleton-fill { @apply min-h-0 w-full flex-1 rounded-control; }
+  .admin-skeleton-field { @apply h-11 w-full rounded-control; }
+  @media (min-width: 640px) {
+    .admin-tiles > .admin-skeleton-tile[data-featured='on'] { grid-column: span 2; }
+  }
+  /* In the sign-in card the page is a short form, not a row of cards. */
+  .admin-public-shell .admin-skeleton-block { @apply min-h-0 border-0 p-0 shadow-none; }
+}
+
+@keyframes admin-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes admin-fade { from { opacity: 0; } }
+@keyframes admin-grow-x { from { transform: scaleX(0); } }
+@keyframes admin-grow-y { from { transform: scaleY(0); } }
+@keyframes admin-draw { from { stroke-dashoffset: 1; } }
+@keyframes admin-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+@media (min-width: 1024px) {
+  .admin-columns[data-split='2-1'] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .admin-columns[data-split='1-1'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-columns[data-split='1-1-1'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    animation-delay: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

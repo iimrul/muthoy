@@ -26,20 +26,66 @@
 
 import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
-import type { MapMarker } from '../../lib/adminGeo';
+import { markerColorForPlan, type MapMarker } from '../../lib/adminGeo';
 
 interface MapCanvasProps {
   tileUrl: string;
   tileAttribution: string;
   markers: readonly MapMarker[];
+  /** The map region's accessible name, already translated. */
+  label: string;
+  /** The popup link's words, already translated. */
+  openText: string;
+  /** Shown instead of the map when it cannot be created, already translated. */
+  failedText: string;
 }
 
 /** Dhaka, for a configured map with nothing on it. */
 const FALLBACK_CENTER: [number, number] = [23.8103, 90.4125];
 const FALLBACK_ZOOM = 7;
-const MARKER_RADIUS = 7;
+const MARKER_RADIUS = 8;
 
-export default function MapCanvas({ tileUrl, tileAttribution, markers }: MapCanvasProps) {
+/**
+ * The brand token each plan colour is drawn in, so a marker matches the
+ * legend on the page and follows the day / night theme. lib/adminGeo.ts still
+ * decides the plan colour; this only says which token stands for it.
+ */
+const TOKEN_FOR_COLOR: ReadonlyMap<string, string> = new Map([
+  [markerColorForPlan('pro'), '--admin-series1'],
+  [markerColorForPlan('ultra'), '--admin-series4'],
+  [markerColorForPlan('free'), '--admin-muted'],
+]);
+
+/**
+ * A CSS colour for a token, read from the live theme. SVG presentation
+ * attributes (which Leaflet writes) cannot hold `var(...)`, so the value is
+ * resolved here; an unknown colour or a missing token keeps the given colour.
+ */
+function themedColor(color: string, styles: CSSStyleDeclaration): string {
+  const token = TOKEN_FOR_COLOR.get(color);
+  const channels = token === undefined ? '' : styles.getPropertyValue(token).trim();
+  return channels.length > 0 ? 'rgb(' + channels + ')' : color;
+}
+
+// Leaflet's own controls and popups, restyled from the brand tokens so they
+// follow the theme: surface cards, ink text, rounded corners, the card shadow.
+const LEAFLET_THEME = [
+  'h-[30rem] w-full overflow-hidden rounded-xl border border-black/10 bg-offWhite',
+  '[&_.leaflet-popup-content-wrapper]:rounded-2xl [&_.leaflet-popup-content-wrapper]:bg-white',
+  '[&_.leaflet-popup-content-wrapper]:text-richBlack [&_.leaflet-popup-content-wrapper]:shadow-card',
+  '[&_.leaflet-popup-tip]:bg-white [&_.leaflet-popup-close-button]:text-midGray',
+  '[&_.leaflet-bar]:overflow-hidden [&_.leaflet-bar]:rounded-xl [&_.leaflet-bar]:border-black/10',
+  '[&_.leaflet-bar_a]:bg-white [&_.leaflet-bar_a]:text-richBlack',
+  '[&_.leaflet-control-attribution]:bg-white/80 [&_.leaflet-control-attribution]:text-midGray',
+].join(' ');
+export default function MapCanvas({
+  tileUrl,
+  tileAttribution,
+  markers,
+  label,
+  openText,
+  failedText,
+}: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // The live map, so Strict Mode's second mount can tell that a map already
   // exists on this container. A second `L.map()` on the same element throws
@@ -77,21 +123,27 @@ export default function MapCanvas({ tileUrl, tileAttribution, markers }: MapCanv
           marker.longitude,
         ]);
 
+        const styles = getComputedStyle(element);
+        // A ring in the surface colour keeps a marker readable on any tile.
+        const surface = styles.getPropertyValue('--admin-surface').trim();
+        const ring = surface.length > 0 ? 'rgb(' + surface + ')' : 'white';
+
         for (const [index, marker] of markers.entries()) {
           const point = points[index];
           if (point === undefined) continue;
+          const fill = themedColor(marker.color, styles);
           leaflet
             .circleMarker(point, {
               radius: MARKER_RADIUS,
-              color: marker.color,
-              fillColor: marker.color,
-              fillOpacity: 0.85,
+              color: ring,
+              fillColor: fill,
+              fillOpacity: 0.9,
               weight: 2,
             })
             // The popup carries the fields the summary panel shows plus a link
             // to the drill-down. Built from Leaflet's own DOM rather than an
             // HTML string, so a pharmacy name cannot become markup.
-            .bindPopup(popupFor(marker))
+            .bindPopup(popupFor(marker, openText))
             .addTo(map);
         }
 
@@ -108,7 +160,7 @@ export default function MapCanvas({ tileUrl, tileAttribution, markers }: MapCanv
         // failed to load. Reported in the page rather than left as a blank
         // rectangle, which would read as "no pharmacies".
         console.error('[admin] the map could not be created:', error);
-        setFailure('The map could not be loaded.');
+        setFailure(failedText);
       }
     }
 
@@ -124,11 +176,11 @@ export default function MapCanvas({ tileUrl, tileAttribution, markers }: MapCanv
         (map as { remove: () => void }).remove();
       }
     };
-  }, [tileUrl, tileAttribution, markers]);
+  }, [tileUrl, tileAttribution, markers, openText, failedText]);
 
   if (failure !== null) {
     return (
-      <div role="alert" className="rounded border border-black/10 bg-white p-4 text-sm text-midGray">
+      <div role="alert" className="rounded-xl border border-black/10 bg-offWhite p-4 text-sm text-richBlack">
         {failure}
       </div>
     );
@@ -139,36 +191,34 @@ export default function MapCanvas({ tileUrl, tileAttribution, markers }: MapCanv
       ref={containerRef}
       // A height is required: Leaflet measures its container, and a container
       // with no height renders a map of no height.
-      className="h-[28rem] w-full rounded border border-black/10"
+      className={LEAFLET_THEME}
       role="application"
-      aria-label={
-        markers.length === 0
-          ? 'Pharmacy map. No pharmacy location is shown.'
-          : 'Pharmacy map showing ' + markers.length + ' locations.'
-      }
+      aria-label={label}
     />
   );
 }
 
 /** A popup built as DOM, so a pharmacy's name is text and never markup. */
-function popupFor(marker: MapMarker): HTMLElement {
+function popupFor(marker: MapMarker, openText: string): HTMLElement {
   const wrapper = document.createElement('div');
+  wrapper.className = 'flex flex-col gap-1 font-sans text-sm';
 
   const name = document.createElement('p');
-  name.className = 'font-semibold';
+  name.className = 'm-0 text-base font-semibold text-richBlack';
   name.textContent = marker.name;
   wrapper.append(name);
 
   if (marker.district !== null) {
     const district = document.createElement('p');
+    district.className = 'm-0 text-midGray';
     district.textContent = marker.district;
     wrapper.append(district);
   }
 
   const link = document.createElement('a');
   link.href = '/shops/' + marker.shopId;
-  link.textContent = 'Open this pharmacy';
-  link.className = 'underline';
+  link.textContent = openText;
+  link.className = 'font-semibold text-brand-deepGreen underline';
   wrapper.append(link);
 
   return wrapper;

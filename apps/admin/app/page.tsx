@@ -1,17 +1,28 @@
 import Link from 'next/link';
 import { formatMoney, formatNumber } from '@muthoy/utils';
 import ChartPanel from '../components/charts/ChartPanel';
+import Sparkline from '../components/charts/Sparkline';
+import DashboardChecks from '../components/DashboardChecks';
 import ErrorNotice from '../components/ErrorNotice';
 import { EmptyState, MetricTile } from '../components/PageParts';
 import NetSalesCard from '../components/NetSalesCard';
+import Callout from '../components/ui/Callout';
+import Card from '../components/ui/Card';
+import Disclosure from '../components/ui/Disclosure';
+import Icon from '../components/ui/Icon';
+import PageHero from '../components/ui/PageHero';
+import PlanBadge from '../components/ui/PlanBadge';
+import StatusBadge from '../components/ui/StatusBadge';
+import { PrimaryCell, TableShell } from '../components/ui/Table';
 import { requireAdminPermission } from '../lib/adminAuthz';
+import { summarizeSeries } from '../lib/adminChartGeometry';
 import {
   dashboardAlerts,
   distinctShopCount,
   subscriptionDistribution,
   TREND_DAYS,
-  type DashboardAlert,
 } from '../lib/adminDashboard';
+import { getTranslator } from '../lib/adminLocale';
 import {
   accountsEverPaid,
   currentSubscriptionPerAccount,
@@ -22,13 +33,20 @@ import {
 } from '../lib/adminMetrics';
 import { dashboardOverview, type DashboardOverview } from '../lib/adminPlatformQueries';
 import {
+  formatClockTime,
+  formatHumanDate,
+  formatShortDay,
+  knownOrHumanized,
+  statusSeries,
+} from '../lib/adminPresentation';
+import {
   PUBLICATION_IS_REVISION_SAFE,
   REVISABLE_WITHHOLDING,
   suppressSeriesBelowK,
   withheldSide,
   type DaySides,
 } from '../lib/adminSuppression';
-import { EMPTY_VALUE, formatCount, formatDhakaDate, isAdminGrantCycle } from '../lib/adminViews';
+import { EMPTY_VALUE, formatCount, isAdminGrantCycle, statusLabel } from '../lib/adminViews';
 import { toDisplayMessage } from '../lib/errors';
 import type { PlatformStats } from '../lib/platformStats';
 import { getPlatformStats } from '../lib/queries';
@@ -80,32 +98,22 @@ async function loadDashboard(): Promise<DashboardResult> {
   }
 }
 
-function AlertRow({ alert }: { alert: DashboardAlert }) {
-  const label = (
-    <>
-      {alert.label}
-      <span className="ml-2 font-semibold tabular-nums">{formatCount(alert.count)}</span>
-    </>
-  );
-  return (
-    <li className="border-b border-black/5 py-2">
-      <p className="text-sm">
-        {/* A zero alert is still LISTED — "0 stale payment orders" is a checked
-            fact, and an absent row would read as an unchecked one. Only a
-            non-zero one is a link, because there is nothing to go and look at
-            otherwise. */}
-        {alert.count > 0 && alert.href !== null ? (
-          <Link href={alert.href} className="underline">
-            {label}
-          </Link>
-        ) : (
-          label
-        )}
-      </p>
-      <p className="mt-0.5 text-xs text-midGray">{alert.detail}</p>
-    </li>
-  );
-}
+// 2026-12-08 REDESIGN — THE REFERENCE PAGE. Every figure, rule and sentence
+// above is unchanged; what changed is where the reader meets them:
+//
+//   - the page opens with the green hero, and the tiles are lifted over it;
+//   - each tile shows ONE short plain sentence, and the exact counting rule
+//     that used to sit under the figure is behind "What counts here?", word
+//     for word, chosen by the same booleans as before;
+//   - the five alerts are a checklist with a plain sentence each, and their
+//     technical sentences are together behind one disclosure
+//     (components/DashboardChecks.tsx draws that card);
+//   - the chart tables are behind "Show numbers" (still in the HTML);
+//   - every visible word goes through `t`, so the page reads in Bengali too.
+//
+// A PLAIN SENTENCE NEVER CARRIES A REASON OF ITS OWN. Where a figure is
+// withheld, the short sentence is a constant picked by the page's existing
+// boolean and by nothing else, so it cannot move with the protected data.
 
 export default async function DashboardPage() {
   // W4-06: authorization FIRST, server-side, before any query runs. A denial
@@ -116,16 +124,36 @@ export default async function DashboardPage() {
     permissions = session.permissions;
   } catch (error: unknown) {
     console.error('[admin] dashboard denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    // The language is read only AFTER the refusal, and only for the words.
+    const { t } = await getTranslator();
+    return (
+      <>
+        <PageHero eyebrow={t('Overview')} title={t('Dashboard')} />
+        <div className="admin-stack">
+          <ErrorNotice message={toDisplayMessage(error)} t={t} />
+        </div>
+      </>
+    );
   }
 
+  const { locale, t } = await getTranslator();
   const result = await loadDashboard();
 
   if (!result.ok) {
-    return <ErrorNotice message={result.message} />;
+    return (
+      <>
+        <PageHero eyebrow={t('Overview')} title={t('Dashboard')} />
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
   }
 
   const { overview, stats, nowMs } = result;
+  // Exact counting rules and other fine print stay English. In a Bengali page
+  // they are marked as English, so a screen reader pronounces them correctly.
+  const fine = locale === 'bn' ? 'en' : undefined;
   const { shops, subscriptions, entitlements, orders, events, offerings } = overview;
 
   // E11 / Decision 5. The counts come from `entitlementVerdicts` — the
@@ -260,7 +288,6 @@ export default async function DashboardPage() {
     'Withheld: fewer than five pharmacies recorded a sale on this business date.';
 
   const alerts = dashboardAlerts({ shops, subscriptions, entitlements, orders, events }, nowMs);
-  const raisedAlerts = alerts.filter((alert) => alert.count > 0).length;
 
   // The run rate is computed only where it will be shown: a figure nobody is
   // allowed to see should not be derived either.
@@ -270,9 +297,12 @@ export default async function DashboardPage() {
     : null;
 
   const registrationPoints = overview.registeredByDay.map((bucket) => ({
-    label: bucket.day,
+    label: formatShortDay(bucket.day, t),
     value: distinctShopCount(bucket),
   }));
+  // Registration metadata, unsuppressed (see the header), so its total may be
+  // said out loud.
+  const registrationSummary = summarizeSeries(registrationPoints.map((point) => point.value));
 
   // The whole series through the shared gate in one call, then read twice.
   // No counter is incremented during render: React's immutability rule
@@ -285,232 +315,407 @@ export default async function DashboardPage() {
     })),
   );
   const activityPoints = gatedActivity.map((gated, index) => ({
-    label: overview.activeByDay[index]?.day ?? '',
+    label: formatShortDay(overview.activeByDay[index]?.day ?? '', t),
     value: gated.suppressed ? null : gated.value,
   }));
   const withheldActivityDays = gatedActivity.filter((gated) => gated.suppressed).length;
+  // THE ACTIVITY TAKEAWAY IS A CONSTANT WHILE ANY DAY IS WITHHELD. A sentence
+  // computed from a partly hidden series would be a second, looser publication
+  // of it, so that case gets one fixed sentence: the rule itself, which is the
+  // same whether one day is hidden or all thirty (a day nobody sold on is
+  // hidden too, so that it cannot be told from a day one pharmacy sold on).
+  // With no day withheld every value is already in the table, so naming the
+  // busiest one adds nothing a reader could not see.
+  const activitySummary = summarizeSeries(activityPoints.map((point) => point.value));
+  const busiestDay =
+    withheldActivityDays === 0 && activitySummary.peakIndex !== null && (activitySummary.peak ?? 0) > 0
+      ? activityPoints[activitySummary.peakIndex]
+      : undefined;
+  const activityTakeaway =
+    withheldActivityDays > 0
+      ? t('Days when fewer than 5 pharmacies sold are hidden for privacy.')
+      : busiestDay === undefined || busiestDay.value === null
+        ? undefined
+        : t('Busiest day: {count} pharmacies sold on {date}.', {
+            count: formatNumber(busiestDay.value),
+            date: busiestDay.label,
+          });
 
+  // A status is shown by its human name and keeps its own colour everywhere.
   const distribution = subscriptionDistribution(subscriptions).map((bucket) => ({
-    label: bucket.key,
+    label: t(knownOrHumanized(bucket.key, statusLabel(bucket.key))),
     value: bucket.count,
+    series: statusSeries(bucket.key),
   }));
+  const subscriptionTotal = summarizeSeries(distribution.map((bucket) => bucket.value)).total;
 
   // Newest first, and only what the registration metadata holds.
   const recent = [...shops]
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
     .slice(0, 10);
 
+  const days = TREND_DAYS;
+  const updatedAt = formatClockTime(nowMs);
+  const todayText = formatHumanDate(overview.businessDate, t);
+
   return (
     <>
-      <h1 className="text-xl font-semibold">Dashboard</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Platform totals across every registered shop, for the Dhaka business date{' '}
-        {overview.businessDate}.
-      </p>
+      <PageHero
+        eyebrow={t('Overview')}
+        title={t('Dashboard')}
+        lead={t('All pharmacies together — today, {date}.', { date: todayText })}
+        meta={
+          <span className="admin-hero-chip">
+            <Icon name="clock" size={14} />
+            {t('Updated {time}', { time: updatedAt })}
+          </span>
+        }
+        actions={
+          // A link to this same page: a page that reads the database on every
+          // request is fetched again when it is followed, so the figures and
+          // the "Updated" time are new. It also works without JavaScript.
+          <Link href="/" prefetch={false} className="admin-button" data-variant="ghost">
+            <Icon name="refresh" size={18} />
+            {t('Refresh')}
+          </Link>
+        }
+      />
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <MetricTile
-          metric={requireMetric('registered_pharmacies')}
-          value={formatNumber(shops.length)}
-          note="Excluding deleted shops."
-          href="/pharmacies"
-        />
-        <MetricTile
-          metric={requireMetric('active_pharmacies_today')}
-          // Round 11 finding 1: withheld under the same verdict as the net
-          // figure. A count of 1 beside a withheld amount names the pharmacy
-          // whose takings were withheld.
-          //
-          // ROUND 3 FINDING 4: on the FLOOR verdict only. A count is not a
-          // financial aggregate, and gating it on the revision policy as well
-          // meant it could never display at all -- while the activity report
-          // beside it published the same ten pharmacies. That is
-          // over-withholding, which this batch has been caught by before.
-          value={countWithheld ? EMPTY_VALUE : formatCount(activeToday)}
-          note={
-            countWithheld
-              ? countWithheldReason
-              : 'Distinct pharmacies that recorded a sale on this business date.'
-          }
-          href="/analytics"
-        />
-        <MetricTile
-          metric={requireMetric('active_subscriptions')}
-          value={formatCount(activeSubscriptions)}
-          note="Active rows whose paid or grace period is still running. Entitlement is counted separately below."
-          href="/subscriptions"
-        />
-        <MetricTile
-          metric={requireMetric('trial_subscriptions')}
-          value={formatCount(trialSubscriptions)}
-          note="The canonical trialing branch, read from the entitlement snapshots — the only record that holds a trial's end date."
-          href="/subscriptions"
-        />
-        <MetricTile
-          metric={requireMetric('accounts_ever_paid')}
-          value={formatCount(accountsEverPaid(orders))}
-          note="At least one verified payment order, ever. A past payment, not current access."
-          href="/payments"
-        />
-        <MetricTile
-          metric={requireMetric('currently_paid_entitlements')}
-          value={formatCount(counts.currentlyPaid)}
-          note={
-            'What a device would honour right now. '
-            + formatCount(counts.trialing)
-            + ' trialing, '
-            + formatCount(counts.entitled)
-            + ' entitled in total.'
-            + (grantedNow > 0 ? ' ' + formatCount(grantedNow) + ' by admin grant, unpaid.' : '')
-          }
-          href="/subscriptions"
-        />
-        {runRate === null ? null : (
-          <MetricTile
-            metric={requireMetric('mrr')}
-            value={formatMoney(runRate.totalPaisa)}
-            note={
-              formatCount(runRate.countedSubscriptions)
-              + ' priced subscriptions. Muthoy’s own money, not a pharmacy’s takings.'
+      <div className="admin-stack">
+        <div className="admin-group">
+          <div className="admin-tiles" data-layout="lead">
+            <MetricTile
+              metric={requireMetric('registered_pharmacies')}
+              value={formatNumber(shops.length)}
+              icon="store"
+              featured
+              note={t('Deleted pharmacies are not counted.')}
+              after={
+                <div className="admin-spark-row">
+                  <Sparkline values={registrationPoints.map((point) => point.value)} width={220} height={48} />
+                  <span className="admin-spark-caption">
+                    {t('{count} new in the last {days} days', {
+                      count: formatNumber(registrationSummary.total),
+                      days,
+                    })}
+                  </span>
+                </div>
+              }
+              details={<span lang={fine}>Excluding deleted shops.</span>}
+              href="/pharmacies"
+              t={t}
+            />
+            <MetricTile
+              metric={requireMetric('active_pharmacies_today')}
+              // Round 11 finding 1: withheld under the same verdict as the net
+              // figure. A count of 1 beside a withheld amount names the pharmacy
+              // whose takings were withheld.
+              //
+              // ROUND 3 FINDING 4: on the FLOOR verdict only. A count is not a
+              // financial aggregate, and gating it on the revision policy as well
+              // meant it could never display at all -- while the activity report
+              // beside it published the same ten pharmacies. That is
+              // over-withholding, which this batch has been caught by before.
+              value={countWithheld ? EMPTY_VALUE : formatCount(activeToday)}
+              icon="trend-up"
+              tone={countWithheld ? 'neutral' : undefined}
+              isHidden={countWithheld}
+              // A CONSTANT either way, chosen by the same boolean as the value.
+              note={
+                countWithheld
+                  ? t('Shown once 5 or more pharmacies have sold today.')
+                  : t('Pharmacies that sold something today.')
+              }
+              details={
+                <span lang={fine}>
+                  {countWithheld
+                    ? countWithheldReason
+                    : 'Distinct pharmacies that recorded a sale on this business date.'}
+                </span>
+              }
+              href="/analytics"
+              t={t}
+            />
+            <MetricTile
+              metric={requireMetric('active_subscriptions')}
+              value={formatCount(activeSubscriptions)}
+              icon="subscriptions"
+              note={t('Subscriptions that are running right now.')}
+              details={
+                <span lang={fine}>
+                  Active rows whose paid or grace period is still running. Entitlement is counted
+                  separately below.
+                </span>
+              }
+              href="/subscriptions"
+              t={t}
+            />
+            <MetricTile
+              metric={requireMetric('trial_subscriptions')}
+              value={formatCount(trialSubscriptions)}
+              icon="clock"
+              tone="info"
+              note={t('Accounts on the free trial right now.')}
+              details={
+                <span lang={fine}>
+                  The canonical trialing branch, read from the entitlement snapshots — the only
+                  record that holds a trial&apos;s end date.
+                </span>
+              }
+              href="/subscriptions"
+              t={t}
+            />
+            <MetricTile
+              metric={requireMetric('accounts_ever_paid')}
+              value={formatCount(accountsEverPaid(orders))}
+              icon="wallet"
+              note={t('Paid at least once. They may not be paying now.')}
+              details={
+                <span lang={fine}>
+                  At least one verified payment order, ever. A past payment, not current access.
+                </span>
+              }
+              href="/payments"
+              t={t}
+            />
+            <MetricTile
+              metric={requireMetric('currently_paid_entitlements')}
+              value={formatCount(counts.currentlyPaid)}
+              icon="shield"
+              note={
+                grantedNow > 0
+                  ? t('Paid-plan features are on. {count} were given free by an admin.', {
+                      count: formatCount(grantedNow),
+                    })
+                  : t('Accounts with paid-plan features switched on now.')
+              }
+              details={
+                <span lang={fine}>
+                  {'What a device would honour right now. '
+                    + formatCount(counts.trialing)
+                    + ' trialing, '
+                    + formatCount(counts.entitled)
+                    + ' entitled in total.'
+                    + (grantedNow > 0 ? ' ' + formatCount(grantedNow) + ' by admin grant, unpaid.' : '')}
+                </span>
+              }
+              href="/subscriptions"
+              t={t}
+            />
+            {runRate === null ? null : (
+              <MetricTile
+                metric={requireMetric('mrr')}
+                value={formatMoney(runRate.totalPaisa)}
+                icon="coins"
+                note={t('What Muthoy expects to earn each month from subscriptions.')}
+                details={
+                  <span lang={fine}>
+                    {formatCount(runRate.countedSubscriptions)
+                      + ' priced subscriptions. Muthoy’s own money, not a pharmacy’s takings.'}
+                  </span>
+                }
+                href="/revenue"
+                t={t}
+              />
+            )}
+            {/* §6i: the net figure goes through NetSalesCard, which owns both the
+                caption and the formatting and verifies the amount's provenance.
+                This used to be a StatCard taking a free-form label and a
+                caller-formatted string, which is how Gate 5 round 9 rendered gross
+                under this very caption — once by laundering the value through an
+                identity-shaped call, and once by assigning over the field with a
+                property name built as `'net' + 'SalesToday'`. Neither is
+                expressible here: there is no caption prop and no value string. */}
+            <NetSalesCard
+              metricId="pharmacy_sales_net_today"
+              amount={stats.netSalesToday}
+              withheld={netTodayWithheld}
+              // Round 11 finding 1: the composition is WITHHELD with the figure.
+              // Gross less refunds IS the net figure, so publishing the two sides
+              // under a withheld headline discloses exactly what the floor exists
+              // to withhold.
+              composition={
+                netTodayWithheld
+                  // ROUND 3 FINDING 7: the same oracle as the note above. The
+                  // composition line blamed too few refunders while the revision
+                  // policy was the actual reason, so it moved with the protected
+                  // data. One reason, shared with the note.
+                  ? `All shops · ${stats.day.businessDate} (Asia/Dhaka) · ${withheldReason}`
+                  : stats.refundsToday === null
+                    // Unreachable: refunds are unread only while the policy
+                    // withholds, and that withholds this line too. Stated rather
+                    // than cast, because the type is the thing keeping it true.
+                    ? `All shops · ${stats.day.businessDate} (Asia/Dhaka) · ${withheldReason}`
+                    : `All shops · ${stats.day.businessDate} (Asia/Dhaka) · gross ${formatMoney(stats.grossSalesToday)} less refunds ${formatMoney(stats.refundsToday)}`
+              }
+              // LOOK ONLY, from here down. Each sentence is a constant picked by
+              // the one boolean the card is already given: it names no side and
+              // no count, so it cannot move with the protected data.
+              icon="receipt"
+              hiddenText={t('Hidden for privacy')}
+              lead={
+                netTodayWithheld
+                  ? t('Not shown yet, to protect the privacy of each pharmacy.')
+                  : t('What the pharmacies sold today, after refunds.')
+              }
+              detailsSummary={t('What counts here?')}
+            />
+          </div>
+
+          <div className="admin-footnote">
+            <p>
+              <Icon name="info" size={16} />
+              <span>
+                {t('Pharmacy sales are what the pharmacies sold, after refunds. They are not the income of Muthoy.')}
+                {mayReadMoney
+                  ? ''
+                  : ' ' + t('Your account is not allowed to see the subscription income of Muthoy.')}
+              </span>
+            </p>
+            <Disclosure summary={t('Technical details')} variant="plain">
+              <span lang={fine}>
+                Pharmacy takings, net of refunds, on the Dhaka business date — both sides windowed
+                the same way. This is what the pharmacies sold, not Muthoy&apos;s own income.
+                {mayReadMoney
+                  ? ''
+                  : ' The subscription run rate is not shown, because this account does not hold the permission for it.'}
+              </span>
+            </Disclosure>
+          </div>
+        </div>
+
+        {shops.length === 0 ? (
+          // A fresh platform: no demo data ships, so every figure above is a
+          // real zero. Say so, and say what will change it.
+          <Callout tone="info" title={t('No pharmacy has joined yet')}>
+            {t('The numbers on this page will fill in when the first pharmacy registers in the app.')}
+          </Callout>
+        ) : null}
+
+        <DashboardChecks alerts={alerts} fineLang={fine} t={t} />
+
+        <div className="admin-columns" data-split="1-1">
+          <ChartPanel
+            heading={'Registrations, last ' + TREND_DAYS + ' days'}
+            displayHeading={t('New pharmacies, last {days} days', { days })}
+            description={t('How many pharmacies joined each day.')}
+            takeaway={
+              registrationSummary.total === 1
+                ? t('1 new pharmacy in the last {days} days.', { days })
+                : registrationSummary.total > 0
+                ? t('{count} new pharmacies in the last {days} days.', {
+                    count: formatNumber(registrationSummary.total),
+                    days,
+                  })
+                : t('No new pharmacy in the last {days} days.', { days })
             }
-            href="/revenue"
+            // Small whole daily counts read as spikes on a smooth curve:
+            // columns say "this many that day" (2026-12-14 review).
+            kind="distribution"
+            points={registrationPoints}
+            valueLabel={t('New pharmacies')}
+            periodLabel={t('Date')}
+            emptyMessage={t('No pharmacy has joined yet. This chart will start to fill when the first one registers.')}
+            icon="store"
+            t={t}
           />
-        )}
-        {/* §6i: the net figure goes through NetSalesCard, which owns both the
-            caption and the formatting and verifies the amount's provenance.
-            This used to be a StatCard taking a free-form label and a
-            caller-formatted string, which is how Gate 5 round 9 rendered gross
-            under this very caption — once by laundering the value through an
-            identity-shaped call, and once by assigning over the field with a
-            property name built as `'net' + 'SalesToday'`. Neither is
-            expressible here: there is no caption prop and no value string. */}
-        <NetSalesCard
-          metricId="pharmacy_sales_net_today"
-          amount={stats.netSalesToday}
-          withheld={netTodayWithheld}
-          // Round 11 finding 1: the composition is WITHHELD with the figure.
-          // Gross less refunds IS the net figure, so publishing the two sides
-          // under a withheld headline discloses exactly what the floor exists
-          // to withhold.
-          composition={
-            netTodayWithheld
-              // ROUND 3 FINDING 7: the same oracle as the note above. The
-              // composition line blamed too few refunders while the revision
-              // policy was the actual reason, so it moved with the protected
-              // data. One reason, shared with the note.
-              ? `All shops · ${stats.day.businessDate} (Asia/Dhaka) · ${withheldReason}`
-              : stats.refundsToday === null
-                // Unreachable: refunds are unread only while the policy
-                // withholds, and that withholds this line too. Stated rather
-                // than cast, because the type is the thing keeping it true.
-                ? `All shops · ${stats.day.businessDate} (Asia/Dhaka) · ${withheldReason}`
-                : `All shops · ${stats.day.businessDate} (Asia/Dhaka) · gross ${formatMoney(stats.grossSalesToday)} less refunds ${formatMoney(stats.refundsToday)}`
-          }
-        />
-      </div>
+          <ChartPanel
+            heading={'Pharmacies active, last ' + TREND_DAYS + ' days'}
+            displayHeading={t('Pharmacies selling each day, last {days} days', { days })}
+            description={t('How many pharmacies sold something each day.')}
+            takeaway={activityTakeaway}
+            kind="trend"
+            points={activityPoints}
+            valueLabel={t('Pharmacies selling')}
+            periodLabel={t('Date')}
+            withheld={withheldActivityDays}
+            withheldNote={
+              // How many, and nothing else: the reason is the fixed sentence
+              // above the chart.
+              withheldActivityDays === 1
+                ? t('1 day is hidden.')
+                : t('{count} days are hidden.', { count: formatCount(withheldActivityDays) })
+            }
+            emptyMessage={t('No pharmacy has recorded a sale yet.')}
+            icon="trend-up"
+            t={t}
+          />
+        </div>
 
-      <p className="mt-4 text-xs text-midGray">
-        Pharmacy takings, net of refunds, on the Dhaka business date — both sides windowed the
-        same way. This is what the pharmacies sold, not Muthoy&apos;s own income.
-        {mayReadMoney
-          ? ''
-          : ' The subscription run rate is not shown, because this account does not hold the permission for it.'}
-      </p>
-
-      <section aria-labelledby="alerts" className="admin-panel mt-8">
-        <h2 id="alerts" className="text-base font-semibold">
-          Operational alerts
-        </h2>
-        <p className="mt-1 text-sm text-midGray">
-          All five classes are checked and all five are listed, so a zero is a checked fact rather
-          than a missing row. {formatCount(raisedAlerts)} of {formatCount(alerts.length)}{' '}
-          {raisedAlerts === 1 ? 'is' : 'are'} currently raised.
-        </p>
-        <ul className="mt-3">
-          {alerts.map((alert) => (
-            <AlertRow key={alert.id} alert={alert} />
-          ))}
-        </ul>
-      </section>
-
-      <div className="mt-8 grid gap-4 lg:grid-cols-2">
-        <ChartPanel
-          heading={'Registrations, last ' + TREND_DAYS + ' days'}
-          description="Pharmacies that registered, by Dhaka business date. Registration metadata, which is reported unsuppressed."
-          kind="trend"
-          points={registrationPoints}
-          valueLabel="Pharmacies registered"
-          emptyMessage="No pharmacy has registered yet. No demo data ships, so a fresh platform is empty."
-        />
-        <ChartPanel
-          heading={'Pharmacies active, last ' + TREND_DAYS + ' days'}
-          description="Distinct pharmacies that recorded a sale, by Dhaka business date. Every point passes the k=5 floor."
-          kind="trend"
-          points={activityPoints}
-          valueLabel="Pharmacies active"
-          withheld={withheldActivityDays}
-          emptyMessage="No sale has been recorded, so there is no activity series yet."
-        />
-      </div>
-
-      <div className="mt-4">
         <ChartPanel
           heading="Subscriptions by status"
-          description="Every status is listed, so a zero is stated rather than inferred from an absent bar."
-          kind="distribution"
+          displayHeading={t('Subscriptions by status')}
+          description={t('How many subscriptions are in each state.')}
+          takeaway={
+            subscriptionTotal === 1
+              ? t('1 subscription in total.')
+              : subscriptionTotal > 0
+              ? t('{count} subscriptions in total.', { count: formatNumber(subscriptionTotal) })
+              : t('No subscription has been created yet.')
+          }
+          kind="share"
           points={distribution}
-          valueLabel="Subscriptions"
-          emptyMessage="No subscription has been created yet."
+          valueLabel={t('Subscriptions')}
+          periodLabel={t('Status')}
+          emptyMessage={t('No subscription has been created yet.')}
+          icon="subscriptions"
+          t={t}
         />
-      </div>
 
-      <section aria-labelledby="recent" className="admin-panel mt-8">
-        <h2 id="recent" className="text-base font-semibold">
-          Recent registrations
-        </h2>
-        {recent.length === 0 ? (
-          <EmptyState message="No pharmacy has registered yet, so there is nothing recent to show." />
-        ) : (
-          <div className="admin-table-scroll mt-3" role="region" aria-label="Recent registrations" tabIndex={0}>
-          <table className="w-full min-w-[32rem] text-sm">
-            <caption className="sr-only">The ten most recently registered pharmacies.</caption>
-            <thead>
-              <tr className="border-b border-black/10 text-left">
-                <th scope="col" className="py-1 font-medium">
-                  Pharmacy
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Plan
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Billing account
-                </th>
-                <th scope="col" className="py-1 font-medium">
-                  Registered
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((shop) => (
-                <tr key={shop.id} className="border-b border-black/5">
-                  <th scope="row" className="py-1 text-left font-normal">
-                    <Link href={'/shops/' + shop.id} className="underline">
-                      {shop.name}
-                    </Link>
-                  </th>
-                  <td className="py-1">{shop.plan}</td>
-                  {/* Whether one EXISTS, not which one: the id is the
-                      drill-down's business, and the alert above is about
-                      absence. */}
-                  <td className="py-1">{shop.billingAccountId === null ? 'none' : 'linked'}</td>
-                  <td className="py-1">{formatDhakaDate(shop.createdAt)}</td>
+        <Card
+          id="recent"
+          title={t('Newest pharmacies')}
+          description={t('The most recently registered pharmacies.')}
+          icon="pharmacies"
+          flush={recent.length > 0}
+          action={
+            <Link href="/pharmacies" className="admin-link">
+              {t('All pharmacies')}
+              <Icon name="arrow-right" size={16} />
+            </Link>
+          }
+        >
+          {recent.length === 0 ? (
+            <EmptyState
+              message={t('No pharmacy has registered yet, so there is nothing recent to show.')}
+            />
+          ) : (
+            <TableShell label={t('Newest pharmacies')}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('Pharmacy')}</th>
+                  <th scope="col">{t('Plan')}</th>
+                  <th scope="col">{t('Billing')}</th>
+                  <th scope="col">{t('Registered')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          </div>
-        )}
-      </section>
+              </thead>
+              <tbody>
+                {recent.map((shop) => (
+                  <tr key={shop.id}>
+                    <th scope="row">
+                      <PrimaryCell title={shop.name} href={'/shops/' + shop.id} />
+                    </th>
+                    <td>
+                      <PlanBadge tier={shop.plan} t={t} />
+                    </td>
+                    {/* Whether one EXISTS, not which one: the id is the
+                        drill-down's business, and the alert above is about
+                        absence. */}
+                    <td>
+                      {shop.billingAccountId === null ? (
+                        <StatusBadge label={t('Not set up')} tone="attention" />
+                      ) : (
+                        <StatusBadge label={t('Ready')} tone="good" />
+                      )}
+                    </td>
+                    <td className="admin-nowrap">{formatHumanDate(shop.createdAt, t)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </TableShell>
+          )}
+        </Card>
+      </div>
     </>
   );
 }
