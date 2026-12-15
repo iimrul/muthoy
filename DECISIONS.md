@@ -7328,3 +7328,55 @@ The founder asked (2026-12-07): "সকল কিছু কি ঠিকমত�
   entry of its own. It had happened by 2026-11-25, when the first PROD shop
   was registered. When it was done, and what was checked, is not recorded
   here.
+
+## 2026-12-15 — App look and feel (staff and owner): plan proposed, waiting for the founder
+
+The founder asked (2026-12-15): "এপের মধ্যে তোমার UI Improvement এর কোন স্কোপ
+আছে? স্টাফ এবং Owner এর? UI/UX আরো কতো বেশি স্মুথ এবং ইউজার ফ্রেন্ডলি করা
+যায় + AI ভাইভ যাতে কম আসে এমন। তুমি আগে আমাকে পরিকল্পনা দাও। আমার করা
+ব্রান্ড গাইডলাইন সেইম থাকবে।"
+
+- **Scope.** Not P0: the Volume 0 scope lock does not list UI polish. The
+  15-day sprint is over and the pilot is live, so building it is the
+  founder's call, as with the admin redesign. This was a read-only review of
+  `apps/mobile` (identical on main `d7d4397`): no code, database, DEV or PROD
+  changed.
+- **Found.**
+  - Bengali is the default language, but only the sign-in screens, Settings
+    and the shared header set the Bengali font (Hind Siliguri). Home, Sale,
+    Cart, Inventory and Reports show Bengali in the phone's fallback font.
+  - The Bengali copy reads as translated ("আবার স্বাগতম", "দ্রুত অ্যাক্সেস",
+    "দেখতে ট্যাপ করুন", "দিন শেষ করতে প্রস্তুত?") and names one thing several
+    ways: বিক্রয় 69 times and বিক্রি 7; সরবরাহকারী, সাপ্লায়ার and সাপ্লাইয়ার;
+    বাকি and ক্রেডিট.
+  - 20 places can put a raw system error on screen, some with an English
+    fallback ("The day could not be closed", `app/end-of-day.tsx:65`).
+  - The staff home shows the payment type as its stored code "cash" or
+    "credit" (`app/(tabs)/staff-home.tsx:411`).
+  - 118 text sizes of 8 to 11 in 39 files, among them the expiry date on the
+    Sale list (10).
+  - Corner sizes of 8, 12, 16 and 24 side by side, 441 typed-in colours, two
+    icon families, coloured glow shadows under buttons and 85 small all-caps
+    labels. The prototype itself has the all-caps labels, the glow shadows
+    and the two-line "Welcome back / Good morning" greeting.
+  - No haptic feedback anywhere (`expo-haptics` is not installed). Sheets
+    slide their dim backdrop up with the panel (`BaseModal`,
+    `animationType="slide"`) and cannot be dragged closed.
+- **Proposed order, one PR each, shown on a phone before the next.**
+  1. Words: a glossary for the founder to approve, then everyday shop Bengali,
+     no filler hints, and errors that say what to do next. Wording about money
+     is listed separately for approval.
+  2. The Bengali font on every screen; no text smaller than 12.
+  3. One set of corner sizes, colours only from the brand tokens, one icon
+     family.
+  4. Feel: sheets whose backdrop fades and which drag closed, the same press
+     response everywhere, and haptics (a new library and a new build, both
+     need approval).
+  5. Staff screens. 6. Owner screens.
+
+  Display only: no database, sync or money calculation changes (rule 10).
+  Money stays in DM Mono (rule 6). DEV only (rule 16).
+- **Waiting for the founder:** approval of the plan, and whether the
+  prototype's details (all-caps labels, glow shadows, the two-line greeting)
+  count as brand or may change. Colours, fonts, the green hero, the white
+  cards and the screen layouts stay either way.
