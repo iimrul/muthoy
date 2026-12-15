@@ -115,6 +115,9 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   '20261201010000_staff_price_floor_everywhere.sql',
   // Migration 49: a stock movement keeps its batch's edit time (2026-12-01).
   '20261201020000_movement_keeps_batch_edit_time.sql',
+  // Migration 50: admin sign-in accounts made in the panel (founder
+  // 2026-12-15). One table, service_role only, no DELETE; class A.
+  '20261215000000_admin_accounts.sql',
 ]);
 
 /**

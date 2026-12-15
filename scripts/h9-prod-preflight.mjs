@@ -110,6 +110,8 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261201010000_staff_price_floor_everywhere.sql',
   // Migration 49: a movement keeps the batch's edit time.
   '20261201020000_movement_keeps_batch_edit_time.sql',
+  // Migration 50: admin sign-in accounts made in the panel.
+  '20261215000000_admin_accounts.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //
