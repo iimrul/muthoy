@@ -425,7 +425,7 @@ export default function PurchaseCreateScreen() {
         <ScrollView contentContainerClassName="gap-4 p-4">
           <Pressable
             onPress={() => { setSource('ocr'); setStep('review'); setIsScannerOpen(true); void ensureCatalogLoaded(); }}
-            className="flex-row items-center gap-4 rounded-3xl bg-white p-5"
+            className="flex-row items-center gap-4 rounded-3xl bg-white p-5 active:opacity-70"
           >
             <View className="h-14 w-14 items-center justify-center rounded-2xl bg-brand-softGreen">
               <Text className="text-2xl">📷</Text>
@@ -438,7 +438,7 @@ export default function PurchaseCreateScreen() {
           </Pressable>
           <Pressable
             onPress={() => { setSource('manual'); setStep('review'); }}
-            className="flex-row items-center gap-4 rounded-3xl bg-white p-5"
+            className="flex-row items-center gap-4 rounded-3xl bg-white p-5 active:opacity-70"
           >
             <View className="h-14 w-14 items-center justify-center rounded-2xl bg-brand-softGreen">
               <Text className="text-2xl">✎</Text>
@@ -458,7 +458,7 @@ export default function PurchaseCreateScreen() {
             <View className="gap-3 rounded-lg bg-white p-4">
               <Text className="font-sans-bold text-base text-richBlack">{t('supplierLabel')}</Text>
               {supplierRows.length === 0 ? (
-                <Pressable onPress={() => router.replace('/suppliers/list')}>
+                <Pressable className="active:opacity-70" onPress={() => router.replace('/suppliers/list')}>
                   <Text className="font-sans-medium text-brand-green">{t('createSupplierFirst')}</Text>
                 </Pressable>
               ) : supplierRows.map((supplier) => (
@@ -467,7 +467,7 @@ export default function PurchaseCreateScreen() {
                   onPress={() => setSelectedSupplierId(supplier.id)}
                   className={`rounded-lg border p-3 ${selectedSupplierId === supplier.id ? 'border-brand-green bg-brand-softGreen' : 'border-midGray'}`}
                 >
-                  <Text className="font-sans-medium text-richBlack">{supplier.name}</Text>
+                  <Text className="font-sans-medium text-richBlack active:opacity-70">{supplier.name}</Text>
                 </Pressable>
               ))}
               <Text className="font-sans-medium text-sm text-richBlack">{t('invoiceDateLabel')}</Text>

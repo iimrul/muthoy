@@ -148,7 +148,7 @@ export default function EditBatchScreen() {
                 }),
               )
             }
-            className="h-12 items-center justify-center rounded-xl bg-brand-green disabled:opacity-40"
+            className="h-12 items-center justify-center rounded-xl bg-brand-green disabled:opacity-40 active:opacity-70"
           >
             <Text className="font-sans-bold text-white">
               {t("saveMetadataLabel")}
@@ -217,7 +217,7 @@ export default function EditBatchScreen() {
               </Pressable>
             ))}
           </View>
-          <View className="flex-row gap-2">
+          <View className="flex-row gap-2 active:opacity-70">
             {(
               [
                 "adjustment",

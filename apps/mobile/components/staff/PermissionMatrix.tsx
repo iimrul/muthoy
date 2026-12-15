@@ -62,7 +62,7 @@ export function PermissionMatrix({
                 {t(GROUP_LABELS[group.key])}
               </Text>
               {editable ? (
-                <Pressable
+                <Pressable className="active:opacity-70"
                   onPress={() =>
                     onChange({
                       ...value,
@@ -83,7 +83,7 @@ export function PermissionMatrix({
                 key={key}
                 disabled={!editable}
                 onPress={() => onChange({ ...value, [key]: !value[key] })}
-                className="flex-row items-center justify-between py-1"
+                className="flex-row items-center justify-between py-1 active:opacity-70"
               >
                 <Text className="flex-1 pr-3 font-sans text-sm text-richBlack">
                   {t(LABELS[key])}

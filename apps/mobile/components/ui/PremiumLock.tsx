@@ -69,14 +69,14 @@ export function PremiumLock({ feature, compact = false, overlay = false }: Premi
       {owner ? (
         <View className={`${compact ? 'mt-3' : 'mt-6 w-full max-w-80'} overflow-hidden rounded-2xl`}>
           <GreenGradient>
-            <Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')} className={compact ? 'px-5 py-2.5' : 'items-center py-3.5'}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')} className={`active:opacity-70 ${compact ? 'px-5 py-2.5' : 'items-center py-3.5'}`}>
               <Text className="font-sans-bold text-sm text-white">{bn ? 'প্ল্যান দেখুন' : 'View Plans'}</Text>
             </Pressable>
           </GreenGradient>
         </View>
       ) : null}
       {!compact ? (
-        <Pressable accessibilityRole="button" onPress={() => router.back()} className="mt-3 px-5 py-3">
+        <Pressable accessibilityRole="button" onPress={() => router.back()} className="mt-3 px-5 py-3 active:opacity-70">
           <Text className="font-sans text-sm text-midGray">{bn ? 'ফিরে যান' : 'Go back'}</Text>
         </Pressable>
       ) : null}

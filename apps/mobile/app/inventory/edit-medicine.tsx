@@ -118,11 +118,11 @@ export default function EditMedicineScreen() {
       />
       <ScrollView contentContainerClassName="gap-4 p-4 pb-8">
         {isAllowed ? <Pressable onPress={() => router.push({ pathname: "/inventory/add-batch" as never, params: { medicineId } })}
-          accessibilityRole="button" accessibilityLabel={t("addBatchLabel")} className="rounded-xl bg-brand-green p-4">
+          accessibilityRole="button" accessibilityLabel={t("addBatchLabel")} className="rounded-xl bg-brand-green p-4 active:opacity-70">
           <Text className="font-sans-semibold text-white">{t("addBatchLabel")}</Text>
         </Pressable> : null}
         {canReceive ? <Pressable onPress={() => router.push({ pathname: "/inventory/add-batch" as never, params: { medicineId, mode: "receipt" } })}
-          accessibilityRole="button" accessibilityLabel={t("supplierReceiptLabel")} className="rounded-xl bg-white p-4">
+          accessibilityRole="button" accessibilityLabel={t("supplierReceiptLabel")} className="rounded-xl bg-white p-4 active:opacity-70">
           <Text className="font-sans-semibold text-brand-green">{t("supplierReceiptLabel")}</Text>
         </Pressable> : null}
         <View className="gap-4 rounded-2xl bg-white p-4 shadow-sm">
@@ -168,7 +168,7 @@ export default function EditMedicineScreen() {
               onPress={() => router.back()}
               accessibilityRole="button"
               accessibilityLabel={t("cancelLabel")}
-              className="h-12 flex-1 items-center justify-center rounded-xl border border-brand-green bg-white"
+              className="h-12 flex-1 items-center justify-center rounded-xl border border-brand-green bg-white active:opacity-70"
             >
               <Text className="font-sans-bold text-brand-green">
                 {t("cancelLabel")}
@@ -179,7 +179,7 @@ export default function EditMedicineScreen() {
               disabled={saving}
               accessibilityRole="button"
               accessibilityLabel={t("saveChangesLabel")}
-              className="h-12 flex-1 items-center justify-center rounded-xl bg-brand-green disabled:opacity-40"
+              className="h-12 flex-1 items-center justify-center rounded-xl bg-brand-green disabled:opacity-40 active:opacity-70"
             >
               <Text className="font-sans-bold text-white">
                 {saving ? t("savingChangesLabel") : t("saveChangesLabel")}
@@ -255,7 +255,7 @@ export default function EditMedicineScreen() {
                   }
                   accessibilityRole="button"
                   accessibilityLabel={`${t("editBatchLabel")} ${batch.batchNo}`}
-                  className="h-10 flex-row items-center justify-center gap-2 rounded-lg border border-brand-green bg-brand-softGreen"
+                  className="h-10 flex-row items-center justify-center gap-2 rounded-lg border border-brand-green bg-brand-softGreen active:opacity-70"
                 >
                   <Feather name="edit-2" size={15} color="#059669" />
                   <Text className="font-sans-bold text-sm text-brand-green">

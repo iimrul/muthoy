@@ -68,7 +68,7 @@ export function ManufacturerPicker({
               }}
               accessibilityRole="button"
               accessibilityLabel={name}
-              className="rounded-full bg-white px-3 py-2"
+              className="rounded-full bg-white px-3 py-2 active:opacity-70"
             >
               <Text className="font-sans text-xs text-brand-green">{name}</Text>
             </Pressable>

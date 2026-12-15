@@ -254,7 +254,7 @@ export default function CustomerDetailScreen() {
             </View>
 
             {canManage && detail.totalDue > ZERO_PAISA ? (
-              <Pressable onPress={() => setIsPaying(true)} className="items-center rounded-2xl bg-brand-green py-3.5">
+              <Pressable onPress={() => setIsPaying(true)} className="items-center rounded-2xl bg-brand-green py-3.5 active:opacity-70">
                 <Text className="font-sans-semibold text-white">{t('makePaymentLabel')}</Text>
               </Pressable>
             ) : null}
@@ -274,7 +274,7 @@ export default function CustomerDetailScreen() {
             </View>
 
             {viewMode === 'purchases' ? (
-              <View className="flex-row gap-2">
+              <View className="flex-row gap-2 active:opacity-70">
                 {(['all', 'unpaid', 'partial'] as const).map((filter) => (
                   <Pressable
                     key={filter}

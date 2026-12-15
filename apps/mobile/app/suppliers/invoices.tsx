@@ -72,7 +72,7 @@ export default function SupplierInvoicesScreen() {
         renderItem={({ item }) => (
           <Pressable
             onPress={() => router.push({ pathname: '/suppliers/invoice-detail', params: { purchaseId: item.id } })}
-            className="gap-2 rounded-2xl bg-white p-4"
+            className="gap-2 rounded-2xl bg-white p-4 active:opacity-70"
           >
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-semibold text-base text-richBlack">{item.supplierName}</Text>
@@ -94,7 +94,7 @@ export default function SupplierInvoicesScreen() {
       />
       <Pressable
         onPress={() => router.push('/suppliers/purchase-create')}
-        className="absolute bottom-6 left-6 right-6 items-center rounded-2xl bg-brand-green py-4"
+        className="absolute bottom-6 left-6 right-6 items-center rounded-2xl bg-brand-green py-4 active:opacity-70"
       >
         <Text className="font-sans-bold text-white">{t('newInvoiceLabel')}</Text>
       </Pressable>

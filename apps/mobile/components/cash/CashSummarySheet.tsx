@@ -57,7 +57,7 @@ function RowCard({ label, amount, tone, details, children }: RowCardProps) {
         accessibilityRole={hasDetails ? "button" : undefined}
         accessibilityState={hasDetails ? { expanded: isOpen } : undefined}
         accessibilityLabel={label}
-        className="flex-row items-center justify-between"
+        className="flex-row items-center justify-between active:opacity-70"
       >
         <Text className="font-sans-semibold text-sm text-richBlack">
           {label}
@@ -159,7 +159,7 @@ function CashSalesRow({ cashSales }: CashSalesRowProps) {
               ? { expanded: isStaffOpen }
               : undefined
           }
-          className="flex-row items-center justify-between"
+          className="flex-row items-center justify-between active:opacity-70"
         >
           <Text className="font-sans-semibold text-xs text-richBlack">
             🧑 {t("staff")} ({formatNumber(cashSales.staffBreakdown.length)})

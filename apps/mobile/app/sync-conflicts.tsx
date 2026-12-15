@@ -299,7 +299,7 @@ export default function SyncConflictsScreen() {
                       accessibilityState={{ disabled: busyId === row.id }}
                       accessibilityLabel={t('syncConflictKeepLocal')}
                       hitSlop={6}
-                      className="flex-1 items-center justify-center rounded-xl bg-brand-green py-3 disabled:opacity-60"
+                      className="flex-1 items-center justify-center rounded-xl bg-brand-green py-3 disabled:opacity-60 active:opacity-70"
                     >
                       {busyId === row.id ? (
                         <ActivityIndicator size="small" color={colors.white} />
@@ -317,7 +317,7 @@ export default function SyncConflictsScreen() {
                         accessibilityState={{ disabled: busyId === row.id }}
                         accessibilityLabel={t('syncConflictKeepRemote')}
                         hitSlop={6}
-                        className="flex-1 items-center justify-center rounded-xl border border-brand-green py-3 disabled:opacity-60"
+                        className="flex-1 items-center justify-center rounded-xl border border-brand-green py-3 disabled:opacity-60 active:opacity-70"
                       >
                         <Text className="font-sans-semibold text-xs text-brand-green">
                           {t('syncConflictKeepRemote')}

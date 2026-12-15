@@ -42,7 +42,7 @@ function MedicinePicker({ shopId, initialQuery = "", onSelect }: ExistingMedicin
     {status === "ready" && rows.length === 0 ? <Text className="font-sans">{t("restockNoMatches")}</Text> : null}
     {rows.map((row) => <Pressable key={row.id} onPress={() => onSelect(row.id)}
       accessibilityRole="button" accessibilityLabel={`${t("restockSameLabel")}: ${row.name} / ${row.strength ?? "—"} / ${row.id}`}
-      className="gap-1 rounded-lg border border-midGray p-3">
+      className="gap-1 rounded-lg border border-midGray p-3 active:opacity-70">
       <Text className="font-sans-semibold text-richBlack">{row.name}</Text>
       <Text className="font-sans text-midGray">{[row.generic, row.manufacturer, row.strength, row.type, row.unitOfMeasure, row.barcode].filter(Boolean).join(" / ")}</Text>
       <Text className="font-sans text-sm text-midGray">{row.batchContext || t("restockNoBatches")}</Text>

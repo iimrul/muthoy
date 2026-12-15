@@ -79,8 +79,8 @@ function RecoveryBackupSetupContent({ session }: { session: Session }) {
     <Text className="font-sans text-sm text-richBlack">{t("recoveryUnprotected")}: {status ? formatNumber(status.unprotectedChanges) : t("syncExposureUnavailable")}</Text>
     <Text className="font-sans text-sm text-midGray">{reason}</Text>
     <Text className="font-sans text-sm text-midGray">{t("recoveryLimits")}</Text>
-    {status && !status.enabled ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void generate()} className="rounded-lg bg-brand-green p-3"><Text className="font-sans-semibold text-white">{t("recoverySetup")}</Text></Pressable> : null}
-    {status?.enabled ? <Pressable accessibilityRole="button" onPress={()=>{const guard=captureSessionFor(session);if(guard)void triggerSyncNow(session.shopId);}} className="rounded-lg border border-midGray p-3"><Text className="font-sans-semibold text-richBlack">{t("recoveryCheck")}</Text></Pressable> : null}
+    {status && !status.enabled ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void generate()} className="rounded-lg bg-brand-green p-3 active:opacity-70"><Text className="font-sans-semibold text-white">{t("recoverySetup")}</Text></Pressable> : null}
+    {status?.enabled ? <Pressable accessibilityRole="button" onPress={()=>{const guard=captureSessionFor(session);if(guard)void triggerSyncNow(session.shopId);}} className="rounded-lg border border-midGray p-3 active:opacity-70"><Text className="font-sans-semibold text-richBlack">{t("recoveryCheck")}</Text></Pressable> : null}
     {error ? <Text accessibilityRole="alert" className="font-sans text-sm text-error">{t("recoverySetupError")}</Text> : null}
     <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
       <View className="flex-1 justify-center bg-black/40 p-5"><View className="gap-4 rounded-xl bg-white p-5">
@@ -88,8 +88,8 @@ function RecoveryBackupSetupContent({ session }: { session: Session }) {
         <Text className="font-sans text-sm text-richBlack">{t("recoveryCodeWarning")}</Text>
         <Text testID="recovery-code" className="font-mono text-base text-richBlack">{code}</Text>
         <AppTextInput accessibilityLabel={t("recoveryConfirmCode")} value={confirmation} onChangeText={setConfirmation} autoCapitalize="none" autoCorrect={false} secureTextEntry className="rounded-lg border border-midGray p-3" />
-        <Pressable accessibilityRole="button" disabled={busy || !confirmation.trim()} onPress={()=>void confirm()} className="rounded-lg bg-brand-green p-3"><Text className="font-sans-semibold text-white">{t("recoveryConfirmCode")}</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={close}><Text className="font-sans-semibold text-richBlack">{t("cancel")}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy || !confirmation.trim()} onPress={()=>void confirm()} className="rounded-lg bg-brand-green p-3 active:opacity-70"><Text className="font-sans-semibold text-white">{t("recoveryConfirmCode")}</Text></Pressable>
+        <Pressable className="active:opacity-70" accessibilityRole="button" onPress={close}><Text className="font-sans-semibold text-richBlack">{t("cancel")}</Text></Pressable>
       </View></View>
     </Modal>
   </View>;

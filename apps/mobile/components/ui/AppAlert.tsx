@@ -124,7 +124,7 @@ export function AppAlertHost() {
           accessibilityViewIsModal
           accessibilityRole="alert"
           onPress={() => undefined}
-          className="w-full max-w-sm items-center gap-3 rounded-3xl bg-white p-6"
+          className="w-full max-w-sm items-center gap-3 rounded-3xl bg-white p-6 active:opacity-70"
         >
           <View
             testID={`app-alert-tone-${toneOf(buttons)}`}

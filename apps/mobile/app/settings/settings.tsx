@@ -95,7 +95,7 @@ function Row({
       className={`flex-row items-center gap-3 border-b border-brand-softGreen py-4 ${disabled ? "opacity-40" : ""}`}
     >
       {icon ? (
-        <View className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: iconBg ?? "#ECFDF5" }}>
+        <View className="h-10 w-10 items-center justify-center rounded-full active:opacity-70" style={{ backgroundColor: iconBg ?? "#ECFDF5" }}>
           <Feather name={icon} size={19} color={iconColor ?? "#059669"} />
         </View>
       ) : null}

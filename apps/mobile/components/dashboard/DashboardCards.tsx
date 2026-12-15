@@ -89,7 +89,7 @@ export function KpiCard({
     );
   }
   return (
-    <Pressable
+    <Pressable className="active:opacity-70"
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -196,7 +196,7 @@ export function AlertCard({
       accessibilityLabel={`${title}. ${rows.length ? actionLabel : emptyLabel}`}
       className={`rounded-2xl border p-4 shadow-sm ${palette.container}`}
     >
-      <View className="flex-row items-start gap-3">
+      <View className="flex-row items-start gap-3 active:opacity-70">
         <View
           className={`h-10 w-10 shrink-0 items-center justify-center rounded-full ${palette.iconBg}`}
         >

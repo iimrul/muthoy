@@ -98,7 +98,7 @@ export default function SupplierListScreen() {
           <Pressable
             key={supplier.id}
             onPress={() => router.push({ pathname: '/suppliers/detail', params: { supplierId: supplier.id } })}
-            className="gap-3 rounded-2xl bg-white p-4"
+            className="gap-3 rounded-2xl bg-white p-4 active:opacity-70"
           >
             <View className="flex-row items-center gap-3">
               <View className="h-12 w-12 items-center justify-center rounded-2xl bg-brand-softGreen">
@@ -124,13 +124,13 @@ export default function SupplierListScreen() {
             <View className="flex-row gap-3">
               <Pressable
                 onPress={() => router.push({ pathname: '/suppliers/purchase-create', params: { supplierId: supplier.id } })}
-                className="flex-1 items-center rounded-xl bg-brand-green py-2.5"
+                className="flex-1 items-center rounded-xl bg-brand-green py-2.5 active:opacity-70"
               >
                 <Text className="font-sans-semibold text-white">{t('invoiceLabel')}</Text>
               </Pressable>
               <Pressable
                 onPress={() => router.push({ pathname: '/suppliers/detail', params: { supplierId: supplier.id, edit: '1' } })}
-                className="flex-1 items-center rounded-xl border border-brand-green py-2.5"
+                className="flex-1 items-center rounded-xl border border-brand-green py-2.5 active:opacity-70"
               >
                 <Text className="font-sans-semibold text-brand-green">{t('editLabel')}</Text>
               </Pressable>
@@ -143,7 +143,7 @@ export default function SupplierListScreen() {
         onPress={() => setIsAdding(true)}
         accessibilityRole="button"
         accessibilityLabel="Add supplier"
-        className="absolute bottom-6 right-6 h-14 w-14 items-center justify-center rounded-full bg-brand-green shadow-lg"
+        className="absolute bottom-6 right-6 h-14 w-14 items-center justify-center rounded-full bg-brand-green shadow-lg active:opacity-70"
       >
         <Text className="font-sans-bold text-2xl text-white">+</Text>
       </Pressable>

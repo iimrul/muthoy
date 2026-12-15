@@ -226,7 +226,7 @@ export function QuickLogTab({
         <View className="flex-row items-center justify-between">
           <Text className="font-mono text-3xl font-bold text-richBlack">৳ {amountText || '0'}</Text>
           {amountText ? (
-            <Pressable onPress={handleClearAmount} accessibilityRole="button" accessibilityLabel={t('cancel')}>
+            <Pressable className="active:opacity-70" onPress={handleClearAmount} accessibilityRole="button" accessibilityLabel={t('cancel')}>
               <Feather name="x" size={20} color="#DC2626" />
             </Pressable>
           ) : null}
@@ -261,7 +261,7 @@ export function QuickLogTab({
         style={{ minHeight: 48 }}
         className={`items-center rounded-lg bg-brand-green py-4 shadow-lg ${canSave ? '' : 'opacity-50'}`}
       >
-        <Text className="font-sans-bold text-base text-white">{t('logExpense')}</Text>
+        <Text className="font-sans-bold text-base text-white active:opacity-70">{t('logExpense')}</Text>
       </Pressable>
 
       <DuplicateExpenseModal

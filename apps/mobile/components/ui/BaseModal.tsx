@@ -86,7 +86,7 @@ export function BaseSheet({
                     // 32pt is the smallest the existing sheets used; kept, with the
                     // hitSlop that several of them were missing.
                     hitSlop={8}
-                    className="h-8 w-8 items-center justify-center"
+                    className="h-8 w-8 items-center justify-center active:opacity-70"
                   >
                     <Feather name="x" size={20} color={colors.midGray} />
                   </Pressable>
@@ -146,7 +146,7 @@ export function BaseModal({
                     accessibilityRole="button"
                     accessibilityLabel={t('closeLabel')}
                     hitSlop={8}
-                    className="h-8 w-8 items-center justify-center"
+                    className="h-8 w-8 items-center justify-center active:opacity-70"
                   >
                     <Feather name="x" size={20} color={colors.midGray} />
                   </Pressable>

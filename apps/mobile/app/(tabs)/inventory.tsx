@@ -9,6 +9,7 @@ import { useFocusRefresh } from "../../navigation/useFocusRefresh";
 import Feather from "@expo/vector-icons/Feather";
 import { daysUntilExpiry } from "@muthoy/utils";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { SkeletonList, SkeletonRegion } from "../../components/ui/Skeleton";
 import { StandardHeader } from "../../components/ui/StandardHeader";
 import type { CatalogKey } from "../../i18n/catalog";
 import {
@@ -51,6 +52,8 @@ export default function InventoryScreen() {
   const { isAllowed: isOwner } = useOwnerAccess();
   const [isSyncing, setIsSyncing] = useState(false);
   const [medicines, setMedicines] = useState<MedicineListRow[]>([]);
+  // Until the first read lands the list shows placeholder rows, not "empty".
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "low" | "out" | "expiring">(
     "all",
@@ -82,6 +85,7 @@ export default function InventoryScreen() {
       return;
     }
     setMedicines(rows);
+    setHasLoaded(true);
     // Expanded batch rows are re-read on the next toggle rather than served
     // from a cache that a just-completed edit may have invalidated.
     setBatchesById({});
@@ -216,7 +220,7 @@ export default function InventoryScreen() {
                 onPress={() => router.push("/inventory/expiry")}
                 accessibilityRole="button"
                 accessibilityLabel={t("expiryShortLabel")}
-                className="h-8 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg border border-brand-green bg-white px-3"
+                className="h-8 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg border border-brand-green bg-white px-3 active:opacity-70"
               >
                 <Feather name="clock" size={15} color="#059669" />
                 <Text className="font-sans-medium text-xs text-brand-green">
@@ -229,7 +233,7 @@ export default function InventoryScreen() {
                 onPress={() => router.push("/inventory/import")}
                 accessibilityRole="button"
                 accessibilityLabel={t("importCsvLabel")}
-                className="h-8 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg bg-[#0DB07B] px-3"
+                className="h-8 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg bg-[#0DB07B] px-3 active:opacity-70"
               >
                 <Feather name="upload" size={15} color="#FFFFFF" />
                 <Text className="font-sans-medium text-xs text-white">
@@ -290,12 +294,16 @@ export default function InventoryScreen() {
         testID="inventory-list"
         data={visible}
         keyExtractor={(item) => item.medicineId}
-        className="flex-1"
+        className="flex-1 active:opacity-70"
         contentContainerClassName="flex-grow gap-4 px-4 pb-8 pt-0"
         onRefresh={reloadMedicines}
         refreshing={false}
         ListEmptyComponent={
-          medicines.length === 0 ? (
+          !hasLoaded ? (
+            <SkeletonRegion>
+              <SkeletonList rows={5} />
+            </SkeletonRegion>
+          ) : medicines.length === 0 ? (
             <EmptyState
               icon="package"
               title={t("inventoryEmptyTitle")}

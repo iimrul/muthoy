@@ -88,7 +88,7 @@ export function NewSupplierSheet({ visible, onClose, onSave, loadManufacturerSug
         <View className="gap-3 rounded-t-3xl bg-white p-5 shadow-2xl">
           <View className="mb-1 flex-row items-center justify-between">
             <Text className="font-sans-bold text-lg text-richBlack">{t("newSupplierLabel")}</Text>
-            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel={t("closeLabel")} className="h-10 w-10 items-center justify-center">
+            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel={t("closeLabel")} className="h-10 w-10 items-center justify-center active:opacity-70">
               <Feather name="x" size={20} color={colors.midGray} />
             </Pressable>
           </View>

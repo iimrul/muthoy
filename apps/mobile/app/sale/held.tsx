@@ -144,13 +144,13 @@ export default function HeldSalesScreen() {
               <View className="flex-row gap-2">
                 <Pressable
                   onPress={() => void cancel(item.id)}
-                  className="flex-1 items-center rounded border border-error py-2"
+                  className="flex-1 items-center rounded border border-error py-2 active:opacity-70"
                 >
                   <Text className="text-error">{t("cancel")}</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void resume(item.id)}
-                  className="flex-1 items-center rounded bg-brand-green py-2"
+                  className="flex-1 items-center rounded bg-brand-green py-2 active:opacity-70"
                 >
                   <Text className="text-white">{t("resumeLabel")}</Text>
                 </Pressable>

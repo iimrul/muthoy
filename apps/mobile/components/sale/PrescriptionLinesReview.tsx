@@ -51,7 +51,7 @@ export function PrescriptionLinesReview({
           accessibilityRole="button"
           accessibilityLabel={t("dismissLabel")}
           hitSlop={8}
-          className="h-8 w-8 items-center justify-center"
+          className="h-8 w-8 items-center justify-center active:opacity-70"
         >
           <Feather name="x" size={18} color="#6B7280" />
         </Pressable>

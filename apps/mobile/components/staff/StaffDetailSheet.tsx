@@ -152,7 +152,7 @@ export function StaffDetailSheet({
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View className="flex-1 bg-canvas">
         <View className="flex-row items-center justify-between p-4">
-          <Pressable onPress={onClose}>
+          <Pressable className="active:opacity-70" onPress={onClose}>
             <Text>✕</Text>
           </Pressable>
           <Text className="font-sans-bold">{staff.name}</Text>
@@ -185,7 +185,7 @@ export function StaffDetailSheet({
               </Pressable>
             ))}
           </View>
-          <View className="flex-row gap-2">
+          <View className="flex-row gap-2 active:opacity-70">
             <View className="flex-1 rounded-xl bg-white p-3">
               <Text className="text-xs text-midGray">{t("sales")}</Text>
               <Text className="font-mono">

@@ -51,7 +51,7 @@ export function DuplicateExpenseModal({ visible, match, onCancel, onLogAnyway, i
               onPress={onCancel}
               disabled={isSaving}
               accessibilityRole="button"
-              className="flex-1 items-center rounded-lg border border-midGray/40 py-3"
+              className="flex-1 items-center rounded-lg border border-midGray/40 py-3 active:opacity-70"
             >
               <Text className="font-sans-semibold text-sm text-midGray">{t('cancel')}</Text>
             </Pressable>
@@ -62,7 +62,7 @@ export function DuplicateExpenseModal({ visible, match, onCancel, onLogAnyway, i
               accessibilityState={{ disabled: isSaving }}
               className={`flex-1 items-center rounded-lg bg-brand-green py-3 ${isSaving ? 'opacity-50' : ''}`}
             >
-              <Text className="font-sans-semibold text-sm text-white">
+              <Text className="font-sans-semibold text-sm text-white active:opacity-70">
                 {isSaving ? t('savingExpense') : t('logAnyway')}
               </Text>
             </Pressable>

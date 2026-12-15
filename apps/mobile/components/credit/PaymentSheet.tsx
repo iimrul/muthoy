@@ -92,7 +92,7 @@ export function PaymentSheet({
           <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-bold text-lg text-richBlack">{t("makePaymentLabel")}</Text>
-              <Pressable onPress={handleDismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
+              <Pressable className="active:opacity-70" onPress={handleDismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
                 <Text className="font-sans-semibold text-xl text-midGray">✕</Text>
               </Pressable>
             </View>
@@ -120,13 +120,13 @@ export function PaymentSheet({
                 className="rounded-2xl border border-midGray/40 px-4 py-3 font-mono text-base text-richBlack"
               />
               <View className="flex-row gap-2">
-                <Pressable onPress={handleHalf} className="flex-1 items-center rounded-xl border border-brand-green py-2">
+                <Pressable onPress={handleHalf} className="flex-1 items-center rounded-xl border border-brand-green py-2 active:opacity-70">
                   <Text className="font-sans-semibold text-brand-green">{t("halfLabel")}</Text>
                 </Pressable>
-                <Pressable onPress={handleFull} className="flex-1 items-center rounded-xl border border-brand-green py-2">
+                <Pressable onPress={handleFull} className="flex-1 items-center rounded-xl border border-brand-green py-2 active:opacity-70">
                   <Text className="font-sans-semibold text-brand-green">{t("fullLabel")}</Text>
                 </Pressable>
-                <Pressable onPress={handleClear} className="flex-1 items-center rounded-xl border border-midGray/40 py-2">
+                <Pressable onPress={handleClear} className="flex-1 items-center rounded-xl border border-midGray/40 py-2 active:opacity-70">
                   <Text className="font-sans-semibold text-midGray">{t("clearLabel")}</Text>
                 </Pressable>
               </View>
@@ -152,7 +152,7 @@ export function PaymentSheet({
             </View>
 
             {error ? (
-              <Text accessibilityRole="alert" className="font-sans text-sm text-error">
+              <Text accessibilityRole="alert" className="font-sans text-sm text-error active:opacity-70">
                 {error}
               </Text>
             ) : null}

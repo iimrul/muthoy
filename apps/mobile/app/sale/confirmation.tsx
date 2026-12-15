@@ -107,7 +107,7 @@ export default function SaleConfirmationScreen() {
       <Pressable
         onPress={() => setIsPaused(true)}
         accessible={false}
-        className="flex-1 items-center justify-center gap-5 p-6"
+        className="flex-1 items-center justify-center gap-5 p-6 active:opacity-70"
       >
         <View
           accessible

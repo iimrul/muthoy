@@ -255,7 +255,7 @@ export function ManagerDashboard() {
               </Text>
             </View>
             <View className="flex-row items-center gap-2">
-              <Pressable onPress={() => router.push("/notifications")}>
+              <Pressable className="active:opacity-70" onPress={() => router.push("/notifications")}>
                 <Text className="text-xl text-white">
                   🔔
                   {formatUnreadBadge(unread, formatNumber)}
@@ -276,7 +276,7 @@ export function ManagerDashboard() {
                 ? router.push("/inventory")
                 : undefined
           }
-          className="rounded-xl bg-white p-4"
+          className="rounded-xl bg-white p-4 active:opacity-70"
         >
           <Text className="font-sans text-xs text-midGray">
             {t("storeStatus")}
@@ -323,7 +323,7 @@ export function ManagerDashboard() {
         {can("sale_entry") ? (
           <Pressable
             onPress={() => router.push("/sale")}
-            className="items-center rounded-2xl bg-brand-green py-5"
+            className="items-center rounded-2xl bg-brand-green py-5 active:opacity-70"
           >
             <Text className="font-sans-bold text-lg text-white">
               {t("newSale")}
@@ -337,7 +337,7 @@ export function ManagerDashboard() {
           {can("expiry_manage") ? (
             <Pressable
               onPress={() => router.push("/inventory/expiry")}
-              className="flex-1 rounded-xl bg-white p-4"
+              className="flex-1 rounded-xl bg-white p-4 active:opacity-70"
             >
               <Text className="font-sans-semibold text-error">
                 {formatNumber(data?.expiryCount ?? 0)} {t("expiryAlerts")}
@@ -350,7 +350,7 @@ export function ManagerDashboard() {
           {can("inventory_view") ? (
             <Pressable
               onPress={() => router.push("/inventory")}
-              className="flex-1 rounded-xl bg-white p-4"
+              className="flex-1 rounded-xl bg-white p-4 active:opacity-70"
             >
               <Text className="font-sans-semibold text-warning">
                 {formatNumber(data?.lowStockCount ?? 0)} {t("lowStock")}
@@ -368,7 +368,7 @@ export function ManagerDashboard() {
                 {t("staffSalesToday")}
               </Text>
               {can("staff_manage") ? (
-                <Pressable onPress={() => router.push("/staff/management")}>
+                <Pressable className="active:opacity-70" onPress={() => router.push("/staff/management")}>
                   <Text className="font-sans-semibold text-xs text-brand-green">
                     {t("viewAll")}
                   </Text>
@@ -409,7 +409,7 @@ export function ManagerDashboard() {
             {can("inventory_view") ? (
               <Pressable
                 onPress={() => router.push("/inventory")}
-                className="w-[48%] rounded-xl bg-white p-4"
+                className="w-[48%] rounded-xl bg-white p-4 active:opacity-70"
               >
                 <Text>{t("inventory")}</Text>
               </Pressable>
@@ -417,7 +417,7 @@ export function ManagerDashboard() {
             {can("credit_view") ? (
               <Pressable
                 onPress={() => router.push("/credit/credit-sales")}
-                className="w-[48%] rounded-xl bg-white p-4"
+                className="w-[48%] rounded-xl bg-white p-4 active:opacity-70"
               >
                 <Text>{t("credit")}</Text>
               </Pressable>
@@ -425,7 +425,7 @@ export function ManagerDashboard() {
             {can("sale_history") ? (
               <Pressable
                 onPress={() => router.push("/reports/sales-history")}
-                className="w-[48%] rounded-xl bg-white p-4"
+                className="w-[48%] rounded-xl bg-white p-4 active:opacity-70"
               >
                 <Text>{t("salesHistory")}</Text>
               </Pressable>
@@ -433,7 +433,7 @@ export function ManagerDashboard() {
             {can("cash_drawer") ? (
               <Pressable
                 onPress={() => router.push("/cash-summary")}
-                className="w-[48%] rounded-xl bg-white p-4"
+                className="w-[48%] rounded-xl bg-white p-4 active:opacity-70"
               >
                 <Text>{t("daySummary")}</Text>
               </Pressable>
@@ -447,7 +447,7 @@ export function ManagerDashboard() {
                 {t("recentTransactions")}
               </Text>
               {can("sale_history") ? (
-                <Pressable
+                <Pressable className="active:opacity-70"
                   onPress={() => router.push("/reports/sales-history")}
                 >
                   <Text className="text-brand-green">{t("viewAll")}</Text>
@@ -488,7 +488,7 @@ export function ManagerDashboard() {
         ) : null}
         <Pressable
           onPress={() => setEndShiftOpen(true)}
-          className="items-center rounded-2xl bg-error py-4"
+          className="items-center rounded-2xl bg-error py-4 active:opacity-70"
         >
           <Text className="font-sans-bold text-white">
             {t("endShift")} · {t("onShift")}
@@ -533,13 +533,13 @@ export function ManagerDashboard() {
             <View className="flex-row gap-3">
               <Pressable
                 onPress={() => setEndShiftOpen(false)}
-                className="flex-1 items-center rounded-xl bg-brand-softGreen py-3"
+                className="flex-1 items-center rounded-xl bg-brand-softGreen py-3 active:opacity-70"
               >
                 <Text>{t("cancel")}</Text>
               </Pressable>
               <Pressable
                 onPress={confirmEndShift}
-                className="flex-1 items-center rounded-xl bg-error py-3"
+                className="flex-1 items-center rounded-xl bg-error py-3 active:opacity-70"
               >
                 <Text className="text-white">{t("endShift")}</Text>
               </Pressable>
@@ -576,7 +576,7 @@ export function ManagerDashboard() {
             <View className="flex-row gap-3">
               <Pressable
                 onPress={() => setOpeningOpen(false)}
-                className="flex-1 items-center rounded-xl bg-brand-softGreen py-3"
+                className="flex-1 items-center rounded-xl bg-brand-softGreen py-3 active:opacity-70"
               >
                 <Text>{t("cancel")}</Text>
               </Pressable>
@@ -584,7 +584,7 @@ export function ManagerDashboard() {
                 onPress={() => void handleSaveOpening()}
                 disabled={!openingText.trim()}
                 accessibilityState={{disabled:!openingText.trim()}}
-                className="flex-1 items-center rounded-xl bg-brand-green py-3"
+                className="flex-1 items-center rounded-xl bg-brand-green py-3 active:opacity-70"
               >
                 <Text className="text-white">{t("save")}</Text>
               </Pressable>

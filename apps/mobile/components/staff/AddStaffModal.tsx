@@ -153,7 +153,7 @@ export function AddStaffModal({
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
       <View className="flex-1 bg-canvas">
         <View className="flex-row items-center justify-between p-4">
-          <Pressable onPress={close}>
+          <Pressable className="active:opacity-70" onPress={close}>
             <Text>✕</Text>
           </Pressable>
           <Text className="font-sans-bold">
@@ -208,7 +208,7 @@ export function AddStaffModal({
               </View>
               <Pressable
                 onPress={handleDetails}
-                className="items-center rounded-xl bg-brand-green p-3"
+                className="items-center rounded-xl bg-brand-green p-3 active:opacity-70"
               >
                 <Text className="text-white">{t("next")}</Text>
               </Pressable>

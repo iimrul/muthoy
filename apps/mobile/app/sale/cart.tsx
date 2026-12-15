@@ -110,7 +110,7 @@ export default function CartScreen() {
           </Pressable>
           <Pressable
             onPress={() => router.push("/sale/held")}
-            className="items-center py-2"
+            className="items-center py-2 active:opacity-70"
           >
             <Text className="text-sm text-midGray">
               {t("viewHeldSalesLabel")}

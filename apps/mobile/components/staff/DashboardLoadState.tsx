@@ -28,7 +28,7 @@ export function DashboardLoadState({
         <Pressable
           accessibilityRole="button"
           onPress={onRetry}
-          className="rounded-xl bg-brand-green px-5 py-3"
+          className="rounded-xl bg-brand-green px-5 py-3 active:opacity-70"
         >
           <Text className="font-sans-semibold text-white">{retryLabel}</Text>
         </Pressable>

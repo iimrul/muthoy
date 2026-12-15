@@ -128,7 +128,7 @@ export const OtpInput = forwardRef<TextInput, OtpInputProps>(function OtpInput(
           ref?.current?.focus();
         }
       }}
-      className="relative w-full"
+      className="relative w-full active:opacity-70"
     >
       <View
         className="w-full flex-row justify-center gap-3"

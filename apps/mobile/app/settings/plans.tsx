@@ -25,7 +25,7 @@ function PlanCard({ tier, cycle, current, blockedDowngrade, bn }: { tier: PlanTi
     <View className="my-4 gap-2">{FEATURES[tier].map(([b,e]) => <View key={e} className="flex-row items-center gap-2"><Feather name="check" size={15} color={dark ? '#6EE7B7' : '#059669'} /><Text className={`flex-1 font-sans text-xs ${dark ? 'text-white' : 'text-richBlack'}`}>{bn ? b : e}</Text></View>)}</View>
     <Pressable disabled={current || tier === 'free' || blockedDowngrade} onPress={() => router.push({ pathname: '/settings/plan-payment', params: { tier, billing: cycle } })} className={`items-center rounded-xl py-3 ${(current || blockedDowngrade) ? 'bg-[#9CA3AF]' : dark ? 'bg-white' : tier === 'pro' ? 'bg-brand-green' : 'border-2 border-brand-green'}`}><Text className={`font-sans-bold text-sm ${tier === 'free' && !current ? 'text-brand-green' : dark && !current ? 'text-brand-deepGreen' : 'text-white'}`}>{current ? (bn ? 'বর্তমান প্ল্যান' : 'Current Plan') : blockedDowngrade ? (bn ? 'আল্ট্রা মেয়াদ শেষে পাওয়া যাবে' : 'Available after Ultra expires') : tier === 'free' ? (bn ? 'মেয়াদ শেষে ফ্রি হবে' : 'Free after expiry') : (bn ? `${title} নিন` : `Get ${title}`)}</Text></Pressable>
   </View>;
-  if (tier === 'pro') return <View className="overflow-hidden rounded-3xl shadow-lg"><GreenGradient><View className="p-0.5">{card}</View></GreenGradient></View>;
+  if (tier === 'pro') return <View className="overflow-hidden rounded-3xl shadow-lg active:opacity-70"><GreenGradient><View className="p-0.5">{card}</View></GreenGradient></View>;
   if (tier === 'ultra') return <View className="overflow-hidden rounded-3xl"><GreenGradient dark>{card}</GreenGradient></View>;
   return card;
 }

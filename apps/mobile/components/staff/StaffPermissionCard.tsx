@@ -62,7 +62,7 @@ export function StaffPermissionCard({
     <View className="rounded-xl bg-white p-4">
       <Pressable
         onPress={() => setExpanded((open) => !open)}
-        className="flex-row justify-between"
+        className="flex-row justify-between active:opacity-70"
       >
         <View>
           <Text className="font-sans-bold">{staff.name}</Text>
@@ -79,7 +79,7 @@ export function StaffPermissionCard({
           <Pressable
             disabled={saving}
             onPress={() => void save()}
-            className="items-center rounded-xl bg-brand-green p-3"
+            className="items-center rounded-xl bg-brand-green p-3 active:opacity-70"
           >
             <Text className="text-white">{saving ? "…" : t("save")}</Text>
           </Pressable>

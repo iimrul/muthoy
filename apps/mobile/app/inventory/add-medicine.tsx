@@ -82,7 +82,7 @@ export default function AddMedicineScreen() {
       />
       <View className="border-b border-[#E5E7EB] px-4 py-4">
         <Pressable onPress={() => setTab("existing")} accessibilityRole="button"
-          accessibilityLabel={t("restockLabel")} className="mb-3 rounded-xl bg-brand-green p-3">
+          accessibilityLabel={t("restockLabel")} className="mb-3 rounded-xl bg-brand-green p-3 active:opacity-70">
           <Text className="text-center font-sans-semibold text-white">{t("restockLabel")}</Text>
         </Pressable>
         <View className="flex-row gap-2">
@@ -92,7 +92,7 @@ export default function AddMedicineScreen() {
             accessibilityLabel={t("searchMedicineLabel")}
             className={`flex-1 items-center rounded-xl px-4 py-2 ${
               tab === "search" ? "bg-brand-green" : "bg-[#F3F4F6]"
-            }`}
+            } active:opacity-70`}
           >
             <Text
               className={`font-sans-semibold text-sm ${

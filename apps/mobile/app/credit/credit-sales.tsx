@@ -218,7 +218,7 @@ export default function CreditSalesScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Add customer"
                 hitSlop={8}
-                className="h-10 w-10 items-center justify-center"
+                className="h-10 w-10 items-center justify-center active:opacity-70"
               >
                 <Text className="font-sans-bold text-xl text-brand-green">{isAdding ? '✕' : '+'}</Text>
               </Pressable>
@@ -261,7 +261,7 @@ export default function CreditSalesScreen() {
                 <Pressable
                   onPress={handleSubmit(handleCreate)}
                   disabled={isSubmitting}
-                  className="items-center rounded-lg bg-brand-green py-3 disabled:opacity-50"
+                  className="items-center rounded-lg bg-brand-green py-3 disabled:opacity-50 active:opacity-70"
                 >
                   <Text className="font-sans-semibold text-white">{isSubmitting ? t('savingCustomerLabel') : t('saveCustomerLabel')}</Text>
                 </Pressable>
@@ -316,14 +316,14 @@ export default function CreditSalesScreen() {
               {canManage && customer.balance > ZERO_PAISA ? (
                 <Pressable
                   onPress={() => setPaymentTarget(customer)}
-                  className="flex-1 items-center rounded-xl bg-brand-green py-3"
+                  className="flex-1 items-center rounded-xl bg-brand-green py-3 active:opacity-70"
                 >
                   <Text className="font-sans-semibold text-white">{t('makePaymentLabel')}</Text>
                 </Pressable>
               ) : null}
               <Pressable
                 onPress={() => router.push({ pathname: '/credit/customer-detail', params: { customerId: customer.id } })}
-                className="flex-1 items-center rounded-xl border border-brand-green py-3"
+                className="flex-1 items-center rounded-xl border border-brand-green py-3 active:opacity-70"
               >
                 <Text className="font-sans-semibold text-brand-green">{t('viewDetailsLabel')}</Text>
               </Pressable>

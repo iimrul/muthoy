@@ -184,7 +184,7 @@ export default function NotificationCenterScreen() {
         <Pressable
           disabled={unread === 0}
           onPress={() => void markAll()}
-          className={unread === 0 ? "opacity-40" : ""}
+          className={`active:opacity-70 ${unread === 0 ? "opacity-40" : ""}`}
         >
           <Text className="font-sans-semibold text-brand-green">
             {t("markAllRead")}
@@ -194,7 +194,7 @@ export default function NotificationCenterScreen() {
       {error ? (
         <View className="mx-4 flex-row items-center justify-between rounded-xl bg-errorBg p-3">
           <Text className="flex-1 text-error">{error}</Text>
-          <Pressable onPress={() => void reload()}>
+          <Pressable className="active:opacity-70" onPress={() => void reload()}>
             <Text className="text-error">{t("retry")}</Text>
           </Pressable>
         </View>
@@ -231,7 +231,7 @@ export default function NotificationCenterScreen() {
                     onLongPress={() => dismiss(item)}
                     className={`gap-1 rounded-xl border-l-4 bg-white p-4 ${item.isRead ? "border-l-midGray opacity-60" : "border-l-brand-green"}`}
                   >
-                    <View className="flex-row items-center gap-2">
+                    <View className="flex-row items-center gap-2 active:opacity-70">
                       <Text>{ICONS[item.type] ?? "•"}</Text>
                       <Text className="flex-1 font-sans-bold">
                         {localizeStoredText(item.title, locale)}

@@ -90,7 +90,7 @@ export function ReceiptlessBatchForm({ session, medicineId, onSaved }: {
     <Pressable accessibilityRole="button" accessibilityLabel={t("saveBatchLabel")}
       accessibilityState={{ disabled: saving || !medicine }}
       disabled={saving || !medicine} onPress={() => void submit()}
-      className="min-h-12 items-center justify-center rounded-xl bg-brand-green p-4">
+      className="min-h-12 items-center justify-center rounded-xl bg-brand-green p-4 active:opacity-70">
       <Text className="font-sans-semibold text-white">{saving ? t("savingLabel") : t("saveBatchLabel")}</Text>
     </Pressable>
   </View>;

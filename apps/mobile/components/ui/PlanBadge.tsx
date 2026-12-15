@@ -24,7 +24,7 @@ function BadgeContainer({ children, className, interactive, onPress }: {
   onPress: () => void;
 }) {
   return interactive
-    ? <Pressable onPress={onPress} className={className}>{children}</Pressable>
+    ? <Pressable onPress={onPress} className={`${className} active:opacity-70`}>{children}</Pressable>
     : <View className={className}>{children}</View>;
 }
 

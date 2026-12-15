@@ -339,7 +339,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
                   onPress={() => openMoreRoute(item.href)}
                   accessibilityRole="button"
                   accessibilityLabel={t(item.labelKey)}
-                  className="w-1/3 items-center gap-1 p-2"
+                  className="w-1/3 items-center gap-1 p-2 active:opacity-70"
                 >
                   <View className="h-11 w-11 items-center justify-center rounded-xl bg-brand-softGreen">
                     <Feather name={MORE_ICONS[item.key] ?? "grid"} size={21} color={colors.deepGreen} />

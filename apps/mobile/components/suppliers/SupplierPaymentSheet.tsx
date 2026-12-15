@@ -92,7 +92,7 @@ export function SupplierPaymentSheet({
           <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-bold text-lg text-richBlack">{t('recordPaymentLabel')}</Text>
-              <Pressable onPress={handleDismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
+              <Pressable className="active:opacity-70" onPress={handleDismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
                 <Text className="font-sans-semibold text-xl text-midGray">✕</Text>
               </Pressable>
             </View>
@@ -144,7 +144,7 @@ export function SupplierPaymentSheet({
               </View>
             </View>
 
-            <View className="gap-2">
+            <View className="gap-2 active:opacity-70">
               <Text className="font-sans-medium text-sm text-richBlack">{t('notePlaceholder')}</Text>
               <TextInput
                 value={note}

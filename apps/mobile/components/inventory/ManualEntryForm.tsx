@@ -412,19 +412,19 @@ export function ManualEntryForm({
         <Text className="font-sans">{[existing.generic, existing.manufacturer, existing.strength, existing.type, existing.unitOfMeasure, existing.barcode].filter(Boolean).join(" / ")}</Text>
         <Text className="font-sans text-xs">{existing.id}</Text>
         <Text className="font-sans text-sm">{t("restockBatchHint")}</Text>
-        {!existingMedicineId ? <Pressable disabled={isSubmitting} onPress={() => setShowPicker(!showPicker)} accessibilityRole="button" accessibilityLabel={t("restockChooseLabel")}>
+        {!existingMedicineId ? <Pressable className="active:opacity-70" disabled={isSubmitting} onPress={() => setShowPicker(!showPicker)} accessibilityRole="button" accessibilityLabel={t("restockChooseLabel")}>
           <Text className="font-sans-semibold text-brand-green">{t("restockChooseLabel")}</Text>
         </Pressable> : null}
-      </View> : !chosenMedicineId ? <Pressable onPress={() => setShowPicker(!showPicker)} accessibilityRole="button" accessibilityLabel={t("restockLabel")} className="rounded-xl bg-brand-softGreen p-4">
+      </View> : !chosenMedicineId ? <Pressable onPress={() => setShowPicker(!showPicker)} accessibilityRole="button" accessibilityLabel={t("restockLabel")} className="rounded-xl bg-brand-softGreen p-4 active:opacity-70">
         <Text className="font-sans-semibold text-brand-green">{t("restockLabel")}</Text>
       </Pressable> : <Text className="font-sans">{t("loadingLabel")}</Text>}
       {showPicker || reviewInput ? <ExistingMedicinePicker key={`${session.shopId}:${reviewInput?.name ?? ""}`} shopId={session.shopId} initialQuery={reviewInput?.name} onSelect={(id) => { void selectExisting(id); }} /> : null}
       {reviewInput ? <View className="gap-3 rounded-xl bg-white p-4">
         <Text className="font-sans">{t("restockReviewHint")}</Text>
-        <Pressable disabled={isSubmitting || isSelecting} onPress={() => { void submitValidated(true); }} accessibilityRole="button" accessibilityLabel={t("restockDistinctLabel")} className="rounded-lg border border-brand-green p-3">
+        <Pressable disabled={isSubmitting || isSelecting} onPress={() => { void submitValidated(true); }} accessibilityRole="button" accessibilityLabel={t("restockDistinctLabel")} className="rounded-lg border border-brand-green p-3 active:opacity-70">
           <Text className="font-sans-semibold text-brand-green">{t("restockDistinctLabel")}</Text>
         </Pressable>
-        <Pressable onPress={() => setReviewInput(null)} accessibilityRole="button" accessibilityLabel={t("cancelLabel")}><Text className="font-sans">{t("cancelLabel")}</Text></Pressable>
+        <Pressable className="active:opacity-70" onPress={() => setReviewInput(null)} accessibilityRole="button" accessibilityLabel={t("cancelLabel")}><Text className="font-sans">{t("cancelLabel")}</Text></Pressable>
       </View> : null}
       <View className="flex-row items-center justify-between rounded-lg border border-info bg-[#EFF6FF] p-4">
         <View className="flex-1 pr-3">

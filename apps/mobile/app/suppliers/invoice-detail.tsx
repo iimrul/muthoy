@@ -151,7 +151,7 @@ export default function InvoiceDetailScreen() {
 
             <View className="gap-2 rounded-2xl bg-white p-4">
               <Text className="font-sans text-xs text-midGray">{t('supplierLabel')}</Text>
-              <Pressable onPress={() => router.push({ pathname: '/suppliers/detail', params: { supplierId: detail.supplierId } })}>
+              <Pressable className="active:opacity-70" onPress={() => router.push({ pathname: '/suppliers/detail', params: { supplierId: detail.supplierId } })}>
                 <Text className="font-sans-bold text-lg text-brand-green underline">{detail.supplierName}</Text>
               </Pressable>
               <View className="flex-row flex-wrap gap-x-6 gap-y-2 pt-2">
@@ -189,7 +189,7 @@ export default function InvoiceDetailScreen() {
                 </View>
               ) : null}
               {!detail.voidedAt ? (
-                <Pressable onPress={handleVoid} disabled={isVoiding} className="mt-2 items-center rounded-2xl border border-error py-3 disabled:opacity-50">
+                <Pressable onPress={handleVoid} disabled={isVoiding} className="mt-2 items-center rounded-2xl border border-error py-3 disabled:opacity-50 active:opacity-70">
                   <Text className="font-sans-semibold text-error">{isVoiding ? t('voidingLabel') : t('voidInvoiceLabel')}</Text>
                 </Pressable>
               ) : null}
@@ -239,7 +239,7 @@ export default function InvoiceDetailScreen() {
                     <Pressable
                       onPress={() => void handleMarkReceived(line.id)}
                       disabled={receivingLineId === line.id}
-                      className="mt-1 flex-row items-center justify-center gap-2 rounded-xl bg-brand-green py-2.5"
+                      className="mt-1 flex-row items-center justify-center gap-2 rounded-xl bg-brand-green py-2.5 active:opacity-70"
                     >
                       {receivingLineId === line.id ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
                       <Text className="font-sans-semibold text-white">{receivingLineId === line.id ? t('processingLabel') : t('markReceivedLabel')}</Text>
@@ -248,7 +248,7 @@ export default function InvoiceDetailScreen() {
                   {canReturn ? (
                     <Pressable
                       onPress={() => setReturnTarget(line)}
-                      className="mt-1 items-center rounded-full border border-midGray/40 px-3 py-1.5 self-start"
+                      className="mt-1 items-center rounded-full border border-midGray/40 px-3 py-1.5 self-start active:opacity-70"
                     >
                       <Text className="font-sans-semibold text-xs text-richBlack">{t('returnLabel')}</Text>
                     </Pressable>

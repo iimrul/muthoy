@@ -9,6 +9,7 @@ import { daysUntilExpiry } from "@muthoy/utils";
 import { LiveStripScanner } from "../../components/scanner/LiveStripScanner";
 import { showToast } from "../../components/ui/Toast";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { SkeletonList, SkeletonRegion } from "../../components/ui/Skeleton";
 import { StandardHeader } from "../../components/ui/StandardHeader";
 import {
   listSaleInsights,
@@ -55,6 +56,8 @@ export default function SaleEntryScreen() {
   const [mode, setMode] = useState<SaleInsightMode>("all");
   const [results, setResults] = useState<MedicineSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  // Until the first list lands it shows placeholder rows, not "nothing to sell".
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [scanFeedback, setScanFeedback] = useState<string | null>(null);
   const [isScannerVisible, setIsScannerVisible] = useState(false);
@@ -111,7 +114,10 @@ export default function SaleEntryScreen() {
           if (current) setSearchError(t("medicineInsightsFailedLabel"));
         })
         .finally(() => {
-          if (current) setIsSearching(false);
+          if (current) {
+            setIsSearching(false);
+            setHasLoaded(true);
+          }
         });
     }, 0);
     return () => {
@@ -348,6 +354,11 @@ export default function SaleEntryScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="flex-grow gap-3 p-4"
         ListEmptyComponent={
+          !hasLoaded && !query.trim() ? (
+            <SkeletonRegion>
+              <SkeletonList rows={5} />
+            </SkeletonRegion>
+          ) : (
           <EmptyState
             icon="package"
             title={
@@ -365,6 +376,7 @@ export default function SaleEntryScreen() {
                   : t("noSellableMedicinesMessage")
             }
           />
+          )
         }
         renderItem={({ item, index }) => {
           const stock = item.activeBatch.quantityAvailable;

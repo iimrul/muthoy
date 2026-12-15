@@ -144,7 +144,7 @@ export function PurchaseReturnSheet({
           <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
             <View className="flex-row items-center justify-between">
               <Text className="font-sans-bold text-lg text-richBlack">{t('returnMedicineTitle')}</Text>
-              <Pressable onPress={handleDismiss} accessibilityRole="button" accessibilityLabel={t('close')} hitSlop={8}>
+              <Pressable className="active:opacity-70" onPress={handleDismiss} accessibilityRole="button" accessibilityLabel={t('close')} hitSlop={8}>
                 <Text className="font-sans-semibold text-xl text-midGray">✕</Text>
               </Pressable>
             </View>
@@ -193,7 +193,7 @@ export function PurchaseReturnSheet({
                   accessibilityRole="button"
                   className={`rounded-full border px-3 py-2 ${maxReturnable <= 0 ? 'border-midGray/20 opacity-40' : 'border-midGray/40'}`}
                 >
-                  <Text className="font-sans-medium text-xs text-richBlack">{t('maxChipLabel')}</Text>
+                  <Text className="font-sans-medium text-xs text-richBlack active:opacity-70">{t('maxChipLabel')}</Text>
                 </Pressable>
               </View>
               <Text className="font-sans text-xs text-midGray">{t('maxReturnableLabel')}: {formatNumber(maxReturnable)}</Text>

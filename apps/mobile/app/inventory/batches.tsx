@@ -42,16 +42,16 @@ function BatchDetailContent() {
     <ScrollView contentContainerClassName="gap-4 p-6" keyboardShouldPersistTaps="handled">
       {loadFailed ? <Text className="font-sans text-error">{t("restockLoadFailed")}</Text> : null}
       {canEdit ? <Pressable onPress={() => router.push({ pathname: "/inventory/edit-medicine", params: { medicineId } })}
-        accessibilityRole="button" accessibilityLabel={t("editMedicineTitle")} className="rounded-lg bg-white p-3">
+        accessibilityRole="button" accessibilityLabel={t("editMedicineTitle")} className="rounded-lg bg-white p-3 active:opacity-70">
         <Text className="font-sans-semibold text-brand-green">{t("editMedicineTitle")}</Text>
       </Pressable> : null}
         {canReceive ? <Pressable onPress={() => router.push({ pathname: "/inventory/add-batch" as never, params: { medicineId, mode: "receipt" } })}
-          accessibilityRole="button" accessibilityLabel={t("supplierReceiptLabel")} className="rounded-xl bg-white p-4">
+          accessibilityRole="button" accessibilityLabel={t("supplierReceiptLabel")} className="rounded-xl bg-white p-4 active:opacity-70">
           <Text className="font-sans-semibold text-brand-green">{t("supplierReceiptLabel")}</Text>
         </Pressable> : null}
       {batches.map((batch) => <BatchRow key={batch.id} batch={batch} onEdit={canEdit ? () => router.push({ pathname: "/inventory/edit-batch" as never, params: { medicineId, batchId: batch.id } }) : undefined} />)}
       {canEdit ? <Pressable onPress={() => router.push({ pathname: "/inventory/add-batch" as never, params: { medicineId } })}
-        accessibilityRole="button" accessibilityLabel={t("addBatchLabel")} className="rounded-lg bg-brand-green p-4">
+        accessibilityRole="button" accessibilityLabel={t("addBatchLabel")} className="rounded-lg bg-brand-green p-4 active:opacity-70">
         <Text className="font-sans-semibold text-white">{t("addBatchLabel")}</Text>
       </Pressable> : null}
     </ScrollView>
@@ -78,7 +78,7 @@ function BatchRow({
     <Pressable
       onPress={onEdit}
       disabled={!onEdit}
-      className="flex-row items-center justify-between rounded-lg bg-white p-4"
+      className="flex-row items-center justify-between rounded-lg bg-white p-4 active:opacity-70"
     >
       <View className="gap-1">
         <Text className="font-sans-medium text-base text-richBlack">

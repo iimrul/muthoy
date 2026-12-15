@@ -68,7 +68,7 @@ export function SupplierPickerField({
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={t("selectSupplierLabel")}
-        className="h-12 flex-row items-center justify-between rounded-xl border border-[#D1D5DB] bg-white px-4"
+        className="h-12 flex-row items-center justify-between rounded-xl border border-[#D1D5DB] bg-white px-4 active:opacity-70"
       >
         <Text
           className={`flex-1 font-sans text-base ${selected ? "text-richBlack" : "text-midGray"}`}
@@ -101,7 +101,7 @@ export function SupplierPickerField({
                 onPress={close}
                 accessibilityRole="button"
                 accessibilityLabel={t("closeLabel")}
-                className="h-10 w-10 items-center justify-center"
+                className="h-10 w-10 items-center justify-center active:opacity-70"
               >
                 <Feather name="x" size={18} color={colors.midGray} />
               </Pressable>
@@ -134,7 +134,7 @@ export function SupplierPickerField({
                     selectedId === "" ? "bg-brand-softGreen" : "bg-white"
                   }`}
                 >
-                  <Text className="flex-1 font-sans-medium text-sm text-richBlack">
+                  <Text className="flex-1 font-sans-medium text-sm text-richBlack active:opacity-70">
                     {t("noSupplierOpeningStockLabel")}
                   </Text>
                   {selectedId === "" ? <Feather name="check" size={16} color={colors.brandGreen} /> : null}

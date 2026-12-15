@@ -242,7 +242,7 @@ export default function SupplierDetailScreen() {
         title={detail?.supplier.name ?? t('supplierLabel')}
         onBackPress={() => router.back()}
         rightAccessory={
-          <Pressable onPress={() => setIsEditing(true)} accessibilityRole="button" accessibilityLabel={t('editSupplierLabel')} hitSlop={8} className="h-10 w-10 items-center justify-center">
+          <Pressable onPress={() => setIsEditing(true)} accessibilityRole="button" accessibilityLabel={t('editSupplierLabel')} hitSlop={8} className="h-10 w-10 items-center justify-center active:opacity-70">
             <Text className="font-sans-bold text-lg text-brand-green">✎</Text>
           </Pressable>
         }
@@ -305,12 +305,12 @@ export default function SupplierDetailScreen() {
             <View className="flex-row gap-3">
               <Pressable
                 onPress={() => router.push({ pathname: '/suppliers/purchase-create', params: { supplierId } })}
-                className="flex-1 items-center rounded-2xl bg-brand-green py-3.5"
+                className="flex-1 items-center rounded-2xl bg-brand-green py-3.5 active:opacity-70"
               >
                 <Text className="font-sans-semibold text-white">{t('newInvoiceLabel')}</Text>
               </Pressable>
               {!detail.supplier.archivedAt ? (
-                <Pressable onPress={handleArchive} className="flex-1 items-center rounded-2xl border border-error py-3.5">
+                <Pressable onPress={handleArchive} className="flex-1 items-center rounded-2xl border border-error py-3.5 active:opacity-70">
                   <Text className="font-sans-semibold text-error">{t('archiveLabel')}</Text>
                 </Pressable>
               ) : null}
@@ -329,7 +329,7 @@ export default function SupplierDetailScreen() {
                 <View key={purchase.id} className="gap-2 rounded-2xl bg-white p-4">
                   <View className="flex-row items-center justify-between">
                     <View className="flex-row items-center gap-2">
-                      <Pressable onPress={() => router.push({ pathname: '/suppliers/invoice-detail', params: { purchaseId: purchase.id } })}>
+                      <Pressable className="active:opacity-70" onPress={() => router.push({ pathname: '/suppliers/invoice-detail', params: { purchaseId: purchase.id } })}>
                         <Text className="font-mono text-sm text-brand-green underline">{formatDate(purchase.createdAt)}</Text>
                       </Pressable>
                       {hasPaymentHistory || hasReturnHistory ? (
@@ -338,7 +338,7 @@ export default function SupplierDetailScreen() {
                           accessibilityRole="button"
                           accessibilityLabel={isExpanded ? t('collapseHistoryAccessibilityLabel') : t('expandHistoryAccessibilityLabel')}
                           hitSlop={8}
-                          className="h-6 w-6 items-center justify-center"
+                          className="h-6 w-6 items-center justify-center active:opacity-70"
                         >
                           <Text className="font-sans-bold text-sm text-brand-green">{isExpanded ? '▴' : '▾'}</Text>
                         </Pressable>
@@ -357,7 +357,7 @@ export default function SupplierDetailScreen() {
                   {!purchase.voidedAt && remaining > ZERO_PAISA ? (
                     <View className="flex-row items-center justify-between">
                       <Text className="font-sans text-xs text-amber-700">{t('dueSlashLabel')}: {formatMoney(remaining)}</Text>
-                      <Pressable onPress={() => setPaymentTarget(purchase)} className="rounded-full bg-brand-green px-3 py-1.5">
+                      <Pressable onPress={() => setPaymentTarget(purchase)} className="rounded-full bg-brand-green px-3 py-1.5 active:opacity-70">
                         <Text className="font-sans-semibold text-xs text-white">{t('payLabel')}</Text>
                       </Pressable>
                     </View>
@@ -401,7 +401,7 @@ export default function SupplierDetailScreen() {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
               <View className="flex-row items-center justify-between">
                 <Text className="font-sans-bold text-lg text-richBlack">{t('editSupplierLabel')}</Text>
-                <Pressable onPress={closeEditSheet} accessibilityRole="button" accessibilityLabel={t('close')} hitSlop={8}>
+                <Pressable className="active:opacity-70" onPress={closeEditSheet} accessibilityRole="button" accessibilityLabel={t('close')} hitSlop={8}>
                   <Text className="font-sans-semibold text-xl text-midGray">✕</Text>
                 </Pressable>
               </View>
@@ -412,7 +412,7 @@ export default function SupplierDetailScreen() {
               <FormField control={control} name="contactPerson" label={t('contactPersonLabel')} />
               <FormField control={control} name="manufacturer" label={t('manufacturerCompanyLabel')} />
               <FormField control={control} name="notes" label={t('notesLabel')} />
-              <Pressable onPress={handleSubmit(handleSaveEdit)} disabled={isSaving} className="items-center rounded-2xl bg-brand-green py-4 disabled:opacity-50">
+              <Pressable onPress={handleSubmit(handleSaveEdit)} disabled={isSaving} className="items-center rounded-2xl bg-brand-green py-4 disabled:opacity-50 active:opacity-70">
                 <Text className="font-sans-bold text-white">{isSaving ? t('savingChangesLabel') : t('saveChangesLabel')}</Text>
               </Pressable>
             </ScrollView>

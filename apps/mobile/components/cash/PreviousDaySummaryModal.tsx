@@ -142,7 +142,7 @@ export function PreviousDaySummaryModal({
             <Pressable
               onPress={onClose}
               accessibilityRole="button"
-              className="items-center rounded-2xl bg-brand-softGreen py-4"
+              className="items-center rounded-2xl bg-brand-softGreen py-4 active:opacity-70"
             >
               <Text className="font-sans-bold text-brand-green">
                 {t("close")}

@@ -221,7 +221,7 @@ export default function CashSummaryScreen() {
           <Pressable
             onPress={() => setIsOpeningCashOpen(true)}
             accessibilityRole="button"
-            className="flex-1 items-center rounded-xl border border-brand-green bg-white py-3"
+            className="flex-1 items-center rounded-xl border border-brand-green bg-white py-3 active:opacity-70"
           >
             <Text className="font-sans-semibold text-brand-green">
               {t("editOpening")}
@@ -231,7 +231,7 @@ export default function CashSummaryScreen() {
             <Pressable
               onPress={() => setIsWithdrawOpen(true)}
               accessibilityRole="button"
-              className="flex-1 items-center rounded-xl border border-midGray/40 bg-white py-3"
+              className="flex-1 items-center rounded-xl border border-midGray/40 bg-white py-3 active:opacity-70"
             >
               <Text className="font-sans-semibold text-richBlack">
                 {t("withdraw")}

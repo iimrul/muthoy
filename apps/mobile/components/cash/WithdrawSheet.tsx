@@ -97,7 +97,7 @@ export function WithdrawSheet({ visible, onClose, onSubmit }: WithdrawSheetProps
             accessibilityState={{ disabled: !canSave }}
             className={`items-center rounded-2xl bg-brand-green py-4 ${canSave ? "" : "opacity-40"}`}
           >
-            <Text className="font-sans-bold text-white">{t("save")}</Text>
+            <Text className="font-sans-bold text-white active:opacity-70">{t("save")}</Text>
           </Pressable>
 
           <Pressable

@@ -40,7 +40,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
   }
 
   return (
-    <View className="flex-row rounded-full bg-white/20 p-0.5">
+    <View className="flex-row rounded-full bg-white/20 p-0.5 active:opacity-70">
       <Pressable
         onPress={() => setLocale('bn')}
         accessibilityRole="button"
