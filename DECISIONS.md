@@ -7407,3 +7407,114 @@ The founder asked (2026-12-08): "এডমিন প্যনেল এখনো
   It changes the database and sign-in, so rule 10 applies. A second admin on
   another computer also needs the panel hosted (today it runs only on the
   founder's PC), which is a separate decision.
+
+## 2026-12-15 — Admin panel: new admins made in the panel, an Owners view, Next 16; checked end to end on DEV
+
+The founder asked (2026-12-15): "১, ২, ৩, ৪ ঠিক করো। তাছাড়া আরেকটি কথা,
+প্রোডাকশনের জন্য কি তৈরি আছে এডমিন প্যানেল? এখন থেকে ফ্রি এবং প্রোডাকশন সব
+একই এডমিন প্যানেলে দেখাবে এমন করো। এডমিন ক্রেডেনশিয়াল এবং এক্সেস ঠিক করা
+উচিত। তাছাড়া আরেকটি বিষয় লক্ষ্য করলাম একই Owner এর মাল্টিপল দোকান থাকে এক
+এপস-এ যখন আল্ট্রা ইউজ করবে। কিন্তু এডমিন প্যানেলে প্রত্যেক শপ আলাদা আলাদা
+করে দেখায় যেটা উচিত না"
+
+- **The four approved items** (from the entry above):
+  1. Adding an admin: migration 50 (`admin_accounts`, `1020d00`) and the
+     panel pages (`b4991d5`).
+  2. The income what-if is back on (`4f7d2db`). It now also says how many paid
+     plans have no price and are not counted.
+  3. Bengali and plain captions (`b4991d5`).
+  4. Next 16.5.1 and React 19.3.1 (`a6adc98`). React error #418 went from 12 of
+     96 page loads to 0 of 216. Next 16's router also fixed the same-page link
+     hang, so the old workaround is gone.
+- **Owners view (the founder's grouping ask).**
+  - "Owners" (/accounts) is back in the menu, right after Dashboard: one row
+    per owner with their pharmacies, and each pharmacy links to its owner.
+  - The dashboard says how many owners the pharmacies belong to, and how many
+    pharmacies have no owner account.
+  - This reverses Batch 3 §8.4's eleven-entry menu for /accounts only
+    (CLAUDE.md rule 11). /payments stays out.
+  - One column (`billing_account_id`) was added to the existing shop-list
+    read. No query was added.
+- **How a new admin works.**
+  - Only a super_admin adds one (/admins): a username, an optional name, and
+    the role billing, support or read_only. super_admin stays in the server
+    settings, and the database refuses it.
+  - The server makes a one-time password and shows it once. It has 16
+    characters and is hashed with PBKDF2-SHA256 at 600,000 rounds.
+  - It works for 72 hours. The person must choose their own password (12 to
+    128 characters) before any other page opens.
+  - On each account: change role, turn off or on, sign out everywhere, make a
+    new password. Each step is audited, never with a password. Nothing is
+    deleted.
+  - Every page and action reads the account row: role, on or off, the
+    sign-out point, and which password the session was signed in with. So a
+    password change also ends a sign-in that was still in progress with the
+    old password. A review found that gap; it is fixed and tested.
+  - A new account's sign-out point is the moment it was made. So an account
+    deleted outside the panel and made again under the same name lets no old
+    session in.
+- **Migration 50 on DEV** (approved: DEV first). Applied 2026-12-15 at 14:25
+  UTC: history went from 49 to 50, and the recorded md5 matches. RLS is on
+  with no policies. Only service_role may read, insert, and update the listed
+  columns. Nobody may delete.
+- **End-to-end test on DEV.**
+  - Setup: a local panel against DEV, signed in as a throwaway server-side
+    super_admin (`devtest.super`), never the founder's login.
+  - First run: 28 of 34 steps passed. The other 6 expected a redirect, but the
+    panel shows its "You are signed out" notice with HTTP 200. That was the
+    test's mistake.
+  - Second run: it reads each page, and 27 of 27 steps passed. Each ended
+    session shows the notice and none of the page's content. Each check has a
+    signed-in control.
+  - DEV now holds one test account, `devtest.billing` (turned off), and 59
+    audit rows from these runs. No audit row holds a password-shaped value.
+    PROD was not touched.
+- **Checks.**
+  - Typecheck and lint clean.
+  - Admin tests: 69 files, 2858 tests pass.
+  - Build passes (26 routes).
+  - Local acceptance 84/84 and 80/80, plus 4 skips by design.
+  - English and Bengali browser checks at 1440 and 390 px, with an empty
+    console.
+  - Two independent reviews: no critical, high or medium finding is left.
+  - Full repository suite: 397 of 410 files pass, 9762 tests. The other 13
+    files are all in apps/mobile, which this branch does not change apart from
+    the migration-count test (that test passes):
+    - 11 expect Bengali digits and fail on another session's unsaved app edits
+      in the same folder (a digits change in progress);
+    - 1 is the known line-ending failure of `h9-prod-preflight` on Windows;
+    - 1 timed out under load and passes when run alone.
+- **Incident.** During the Next upgrade, an agent printed a build file into
+  its own log. That file holds the local build's preview and server-action
+  keys. Those keys only protect a local build; they were rotated by deleting
+  the cached key files and rebuilding. No database key or password was
+  involved.
+- **Production is not ready yet.** Each step below needs the founder's
+  approval:
+  - this branch reviewed, CI green, and merged (no PR is open);
+  - migration 50 applied on PROD;
+  - the panel's PROD settings: the PROD address and service key, a new
+    `ADMIN_SESSION_SECRET`, and `ADMIN_ORIGIN`;
+  - where the panel runs, if another admin must use it from another computer
+    (today it runs only on the founder's PC);
+  - the founder changes their own admin password, which was shared in chat on
+    2026-11-16.
+
+  The income what-if stays empty on PROD until real payments exist.
+- **Waiting for the founder.**
+  - What "ফ্রি এবং প্রোডাকশন সব একই এডমিন প্যানেলে" means: DEV (test) and PROD
+    data in one panel, or Free-plan and paid shops together? Nothing is built
+    for it. If it means DEV and PROD, the proposal is one panel with a clear
+    switch, separate sign-ins, and data never mixed (CLAUDE.md rule 16).
+  - Owner names on /accounts, and "N of M owners on a paid plan", need new
+    reads (rule 10).
+  - Is 72 hours right for a one-time password?
+- **Known, left as is.**
+  - A sign-in that read the row just before an account was turned off can work
+    again after the account is turned back on, if its password did not change.
+  - Each refused page writes two identical audit rows, because the layout and
+    the page both check. This is already on main.
+  - Going Back or Forward to an owner page jumps to its pharmacy list again.
+  - /pharmacies is 16 px too wide at 1440 px in English with very long test
+    phone text. This is already on main.
+  - `apps/admin/app/page.tsx` is 798 lines, near the 800-line limit.
