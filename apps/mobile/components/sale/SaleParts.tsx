@@ -206,13 +206,10 @@ export interface CheckoutLineRowProps {
   t: (key: CatalogKey) => string;
   formatNumber: (value: number) => string;
   formatMoney: (value: Paisa) => string;
-  onQuantityChange: (quantity: number) => void;
-  onRemove: () => void;
 }
 
-// One editable line of the payment screen. It calls the cart store's own
-// updateQuantity/removeItem through its caller, never a second quantity or
-// pricing path, so the total above it follows every change.
+// One line of the payment screen's folded list. Read-only: quantities are
+// changed in the cart, one step back (founder-approved canvas, 2026-12-15).
 export function CheckoutLineRow({
   item,
   lineTotal,
@@ -220,32 +217,24 @@ export function CheckoutLineRow({
   t,
   formatNumber,
   formatMoney,
-  onQuantityChange,
-  onRemove,
 }: CheckoutLineRowProps) {
   const maximum = item.availableQuantity ?? Number.MAX_SAFE_INTEGER;
   const overStock = item.quantity > maximum;
+  const pieces = fillTemplate(t(item.quantity === 1 ? "cartPiecesOne" : "cartPiecesMany"), {
+    count: formatNumber(item.quantity),
+  });
 
   return (
     <View className={`gap-[8px] py-[12px] ${isFirst ? "" : "border-t border-auth-neutralFill"}`}>
-      <View className="flex-row gap-[12px]">
+      <View className="flex-row items-start gap-[12px]">
         <View className="min-w-0 flex-1 gap-[2px]">
           <Text className="font-sans-semibold text-[15px] text-richBlack">{item.medicineName}</Text>
-          <View className="flex-row items-baseline">
+          <View className="flex-row flex-wrap items-baseline">
+            <Text className="font-sans text-[13px] text-gray-600">{pieces} × </Text>
             <Text className="font-mono text-[13px] text-gray-600">{formatMoney(item.unitPrice)}</Text>
-            <Text className="font-sans text-[13px] text-gray-600"> {t("eachLabel")}</Text>
           </View>
         </View>
-        <View className="items-end gap-[8px]">
-          <QuantityStepper
-            name={item.medicineName}
-            quantity={item.quantity}
-            maximum={maximum}
-            onChange={onQuantityChange}
-            onRemove={onRemove}
-          />
-          <Text className="font-mono-medium text-[15px] text-richBlack">{formatMoney(lineTotal)}</Text>
-        </View>
+        <Text className="font-mono-medium text-[15px] text-richBlack">{formatMoney(lineTotal)}</Text>
       </View>
       {overStock ? (
         <View className="flex-row items-start gap-[8px] rounded-lg bg-errorBg p-[8px]">

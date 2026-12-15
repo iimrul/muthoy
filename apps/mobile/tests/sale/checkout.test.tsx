@@ -414,9 +414,11 @@ describe('checkout remediation', () => {
     fireEvent.click(screen.getByLabelText('Confirm sale'));
     await screen.findByLabelText('Confirm refreshed total');
 
-    // The lines sit folded under the total (UI polish step 5).
-    fireEvent.click(screen.getByLabelText('Show medicines'));
-    fireEvent.click(screen.getByLabelText('Increase Napa quantity'));
+    // Quantities are changed in the cart, one step back (UI polish step 5);
+    // any edit there moves the cart's revision.
+    act(() => {
+      useCartStore.getState().updateQuantity(MEDICINE_ID, 2);
+    });
     await screen.findByLabelText('Confirm sale');
     fireEvent.click(screen.getByLabelText('Confirm sale'));
     await waitFor(() => expect(deps.createSaleTransaction).toHaveBeenCalledTimes(2));
@@ -503,11 +505,14 @@ describe('the payment screen layout', () => {
     render(createElement(CheckoutScreen));
     await waitFor(() => expect(deps.getActiveBatchForMedicine).toHaveBeenCalled());
 
-    expect(screen.queryByLabelText('Increase Napa quantity')).toBeNull();
+    expect(screen.queryByText('Napa')).toBeNull();
     fireEvent.click(screen.getByLabelText('Show medicines'));
-    expect(screen.getByLabelText('Increase Napa quantity')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Hide medicines'));
+    expect(screen.getByText('Napa')).toBeTruthy();
+    // Read-only: the canvas keeps − / + to the cart.
     expect(screen.queryByLabelText('Increase Napa quantity')).toBeNull();
+    expect(screen.queryByLabelText('Napa quantity')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Hide medicines'));
+    expect(screen.queryByText('Napa')).toBeNull();
   });
 
   it('opens the lines by itself when one is over its stock', async () => {
@@ -523,7 +528,7 @@ describe('the payment screen layout', () => {
 
     // The live quote reports 10 in stock, so the line over it is shown.
     expect(await screen.findByLabelText('Hide medicines')).toBeTruthy();
-    expect(screen.getByLabelText('Napa quantity')).toBeTruthy();
+    expect(screen.getByText('Napa')).toBeTruthy();
     expect(screen.getByLabelText('Insufficient Stock')).toHaveProperty('disabled', true);
   });
 
@@ -538,16 +543,18 @@ describe('the payment screen layout', () => {
     expect(screen.getByText('Give change')).toBeTruthy();
   });
 
-  it('offers the first three notes that cover the total', async () => {
+  it('offers the first three amounts that cover the total, as the canvas does', async () => {
     useSessionStore.getState().login(OWNER);
     fillCart();
     useCartStore.getState().updateQuantity(MEDICINE_ID, 3);
     render(createElement(CheckoutScreen));
 
-    // ৳30 due: ৳10 and ৳20 cannot pay it, so the notes start at ৳50.
+    // ৳30 due: ৳10 and ৳20 cannot pay it; ৳200 is not offered (canvas:
+    // ৳65.40 → ৳100, ৳500, ৳1,000).
     expect(screen.queryByText('৳20')).toBeNull();
-    for (const note of ['৳50', '৳100', '৳200']) expect(screen.getByText(note)).toBeTruthy();
-    expect(screen.queryByText('৳500')).toBeNull();
+    for (const note of ['৳50', '৳100', '৳500']) expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText('৳200')).toBeNull();
+    expect(screen.queryByText('৳1,000')).toBeNull();
     fireEvent.click(screen.getByText('৳100'));
     expect(screen.getByLabelText('Amount tendered (৳)')).toHaveProperty('value', '100');
   });

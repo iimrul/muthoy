@@ -1419,6 +1419,7 @@ export const catalog = {
     noDiscountValue: "None",
     optionalValue: "Optional",
     addedValue: "Added",
+    perPieceLabel: "/ pc",
   },
   bn: {
     moneyPrecisionLabel: "দশমিকের পরে সর্বোচ্চ দুইটি অঙ্ক লিখুন।",
@@ -2832,6 +2833,7 @@ export const catalog = {
     noDiscountValue: "নেই",
     optionalValue: "ঐচ্ছিক",
     addedValue: "যোগ হয়েছে",
+    perPieceLabel: "/ পিস",
   },
 } as const;
 

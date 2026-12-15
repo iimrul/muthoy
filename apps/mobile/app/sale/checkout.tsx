@@ -61,9 +61,10 @@ type PaymentType = "cash" | "credit" | "split";
 // the two cannot drift apart (Phase C Pass 1).
 type DiscountType = CheckoutDiscountType;
 
-// Bangladesh notes. The payment screen offers "exact" and the first few notes
-// that cover the total, not every note (founder-approved canvas, 2026-12-15).
-const BD_NOTES = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+// Amounts a customer hands over. Next to "exact", the payment screen offers
+// the first three that cover the total, as on the founder-approved canvas
+// (2026-12-15): ৳65.40 → ৳100, ৳500, ৳1,000.
+const CASH_SUGGESTIONS = [10, 20, 50, 100, 500, 1000, 2000, 5000];
 const QUICK_NOTE_COUNT = 3;
 const FIELD_CLASS =
   "h-[48px] rounded-xl border border-fieldBorder bg-white px-[14px] font-sans text-[16px]";
@@ -89,8 +90,6 @@ export default function CheckoutScreen() {
   const subtotal = useCartStore((state) => state.total());
   const clearCart = useCartStore((state) => state.clear);
   const addItem = useCartStore((state) => state.addItem);
-  const updateQuantity = useCartStore((state) => state.updateQuantity);
-  const removeItem = useCartStore((state) => state.removeItem);
   const updateQuote = useCartStore((state) => state.updateQuote);
   const cartRevision = useCartStore((state) => state.revision);
   const heldSnapshot = useCartStore((state) => state.checkoutSnapshot);
@@ -542,7 +541,10 @@ export default function CheckoutScreen() {
     ? `${fillTemplate(t(items.length === 1 ? "cartLinesOne" : "cartLinesMany"), { count: formatNumber(items.length) })} · ${fillTemplate(t(pieces === 1 ? "cartPiecesOne" : "cartPiecesMany"), { count: formatNumber(pieces) })}`
     : undefined;
   // A line over its stock is the one thing that blocks the sale here, so the
-  // list opens by itself to show which line it is.
+  // list opens by itself to show which line it is. It is put right in the
+  // cart, one step back: this list has no − / + (founder-approved canvas,
+  // 2026-12-15). Any cart edit moves the cart's revision, so a confirmed
+  // refreshed total never outlives it.
   const linesOpen = showLines || hasStockIssue;
   // "250", not "250.00": the field shows what a cashier would type.
   const exactCashText = paisaToTakaText(total).replace(/\.00$/, "");
@@ -552,7 +554,7 @@ export default function CheckoutScreen() {
   } catch {
     enteredCash = null;
   }
-  const quickNotes = BD_NOTES.filter((note) => note * 100 >= total).slice(0, QUICK_NOTE_COUNT);
+  const quickNotes = CASH_SUGGESTIONS.filter((note) => note * 100 >= total).slice(0, QUICK_NOTE_COUNT);
   const needsPrescription = items.some((item) => item.requiresPrescription);
   const hasPrescription = Boolean(
     prescriptionNo.trim() || patientName.trim() || prescriberName.trim() || imageUri,
@@ -620,14 +622,6 @@ export default function CheckoutScreen() {
                   t={t}
                   formatNumber={formatNumber}
                   formatMoney={formatMoney}
-                  onQuantityChange={(quantity) => {
-                    resetQuote();
-                    updateQuantity(item.medicineId, quantity);
-                  }}
-                  onRemove={() => {
-                    resetQuote();
-                    removeItem(item.medicineId);
-                  }}
                 />
               ))}
             </View>

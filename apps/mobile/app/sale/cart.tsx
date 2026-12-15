@@ -234,7 +234,7 @@ const CartRow = memo(function CartRow({
             <DosageFormTag type={item.dosageForm} strength={item.strength} />
             <View className="flex-row items-baseline">
               <Text className="font-mono text-[13px] text-gray-600">{formatMoney(item.unitPrice)}</Text>
-              <Text className="font-sans text-[13px] text-gray-600"> {t("eachLabel")}</Text>
+              <Text className="font-sans text-[13px] text-gray-600"> {t("perPieceLabel")}</Text>
             </View>
           </View>
           {expiry ? (
