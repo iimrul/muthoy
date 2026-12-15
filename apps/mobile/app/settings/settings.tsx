@@ -32,6 +32,7 @@ import {
   syncClosingTimeScheduleAsync,
 } from "../../native/notifications";
 import { captureSessionFor } from "../../state/sessionGuard";
+import { localizeValidationMessage } from "../../i18n/display";
 import { useI18n } from "../../state/localeStore";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
@@ -580,7 +581,7 @@ function ProfileModal({
   const save = async () => {
     const parsed = profileSchema.safeParse({ shopName, name, address, email });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Invalid profile");
+      setError(localizeValidationMessage(parsed.error.issues[0]?.message, t) ?? t("invalidFieldValueLabel"));
       return;
     }
     const guard = captureSessionFor(session);

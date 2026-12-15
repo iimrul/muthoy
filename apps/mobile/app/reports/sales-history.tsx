@@ -25,7 +25,7 @@ import { captureSessionFor } from "../../state/sessionGuard";
 import { useSessionStore } from "../../state/sessionStore";
 import { usePermission } from "../../state/usePermission";
 import { useI18n } from "../../state/localeStore";
-import { ownKey, salePaymentTypeLabel, userFacingError } from "../../i18n/display";
+import { ownKey, salePaymentTypeLabel, unitOfMeasureLabel, userFacingError } from "../../i18n/display";
 import type { CatalogKey } from "../../i18n/catalog";
 import { showToast } from "../../components/ui/Toast";
 
@@ -46,16 +46,6 @@ import { showToast } from "../../components/ui/Toast";
  * string, and one a literal-scanning test cannot see, so the test instead
  * checks this map against the SaleHistoryStatus union itself.
  */
-/**
- * `medicines.unit_of_measure` is free text the shopkeeper types, so it is NOT
- * translated — their own words are already in their language. Only the value
- * the SCHEMA supplies by default is ours to translate, and a shop that never
- * edits it would otherwise read "piece" on a Bangla screen forever.
- */
-const SYSTEM_UNIT_KEYS: Record<string, CatalogKey> = {
-  piece: "unitPiece",
-};
-
 const STATUS_KEYS: Record<string, CatalogKey> = {
   completed: "statusCompleted",
   refunded: "statusRefunded",
@@ -75,11 +65,8 @@ export default function SalesHistoryScreen() {
   const { t } = useI18n();
   const paymentLabel = (type: string | null | undefined): string =>
     salePaymentTypeLabel(type, t);
-  const unitLabel = (unit: string | null | undefined): string => {
-    if (!unit) return "";
-    const key = ownKey(SYSTEM_UNIT_KEYS, unit);
-    return key ? t(key) : unit;
-  };
+  const unitLabel = (unit: string | null | undefined): string =>
+    unitOfMeasureLabel(unit, t);
   const statusLabel = (value: string | null | undefined): string =>
     t((value ? ownKey(STATUS_KEYS, value) : undefined) ?? "statusAll");
   const refundReasonLabel = (reason: string | null | undefined): string =>

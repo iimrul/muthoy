@@ -2,6 +2,7 @@ import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { formatMoney } from "@muthoy/utils";
 import { ZERO_PAISA } from "@muthoy/types";
 import type { DaySummary } from "../../db/ownerDashboard";
+import { unitOfMeasureLabel } from "../../i18n/display";
 import { useI18n } from "../../state/localeStore";
 
 // The prototype's PreviousDaySummaryModal, on the production day summary.
@@ -126,7 +127,7 @@ export function PreviousDaySummaryModal({
                       </Text>
                     </View>
                     <Text className="font-sans-semibold text-sm text-midGray">
-                      {formatNumber(item.quantity)} {item.unit}
+                      {formatNumber(item.quantity)} {unitOfMeasureLabel(item.unit, t)}
                     </Text>
                   </View>
                 ))

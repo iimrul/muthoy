@@ -50,6 +50,22 @@ export function salePaymentTypeLabel(type: string | null | undefined, t: Transla
   return t((type ? ownKey(SALE_PAYMENT_TYPE_KEYS, type) : undefined) ?? 'paymentTypeDraft');
 }
 
+/**
+ * `medicines.unit_of_measure` is free text the shopkeeper types, so it is NOT
+ * translated: their own words are already in their language. Only the value
+ * the SCHEMA supplies by default is ours to translate, and a shop that never
+ * edits it would otherwise read "piece" on a Bangla screen forever.
+ */
+const SYSTEM_UNIT_KEYS: Readonly<Record<string, CatalogKey>> = {
+  piece: 'unitPiece',
+};
+
+export function unitOfMeasureLabel(unit: string | null | undefined, t: Translate): string {
+  if (!unit) return '';
+  const key = ownKey(SYSTEM_UNIT_KEYS, unit);
+  return key ? t(key) : unit;
+}
+
 export function purchaseSourceLabel(source: string, t: Translate): string {
   return source === 'ocr' ? t('sourceOcrLabel') : t('sourceManualLabel');
 }

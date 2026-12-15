@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BatchExpiryMismatchError, PurchaseNotVoidableError, SupplierPayableOutstandingError } from '../db/errors';
 import { catalog, type CatalogKey } from './catalog';
-import { countLabel, fillTemplate, localizeValidationMessage, paymentMethodLabel, returnReasonLabel, salePaymentTypeLabel, userFacingError, userFacingErrorKeepingDetail } from './display';
+import { countLabel, fillTemplate, localizeValidationMessage, paymentMethodLabel, returnReasonLabel, salePaymentTypeLabel, unitOfMeasureLabel, userFacingError, userFacingErrorKeepingDetail } from './display';
 
 const bn = (key: CatalogKey) => catalog.bn[key];
 
@@ -31,6 +31,18 @@ describe('B3 user-facing localization', () => {
     expect(salePaymentTypeLabel('bkash', bn)).toBe(catalog.bn.paymentTypeDraft);
     // Own keys only: an inherited name must not resolve to a function.
     expect(salePaymentTypeLabel('toString', bn)).toBe(catalog.bn.paymentTypeDraft);
+  });
+
+  it('names the system unit in words and keeps a shop-typed unit as typed', () => {
+    // The yesterday summary printed the stored slug "piece" until the
+    // 2026-12-15 wording pass; sales history had its own private map.
+    expect(unitOfMeasureLabel('piece', bn)).toBe(catalog.bn.unitPiece);
+    expect(unitOfMeasureLabel('পাতা', bn)).toBe('পাতা');
+    expect(unitOfMeasureLabel(null, bn)).toBe('');
+    expect(unitOfMeasureLabel(undefined, bn)).toBe('');
+    expect(unitOfMeasureLabel('', bn)).toBe('');
+    // Own keys only: an inherited name is shown as typed, never as a function.
+    expect(unitOfMeasureLabel('toString', bn)).toBe('toString');
   });
 
   it('tells a blocked owner the plan is the reason, and keeps the two plan refusals apart', () => {

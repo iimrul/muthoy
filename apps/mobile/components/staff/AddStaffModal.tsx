@@ -16,7 +16,7 @@ import {
 } from "../ui/PinPad";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { createStaff } from "../../db/staff";
-import { userFacingError } from "../../i18n/display";
+import { localizeValidationMessage, userFacingError } from "../../i18n/display";
 import {
   PERMISSION_PRESETS,
   type PermissionOverrides,
@@ -88,7 +88,7 @@ export function AddStaffModal({
       confirmPin: "0000",
     });
     if (!result.success) {
-      setError(result.error.issues[0]?.message ?? "Invalid details");
+      setError(localizeValidationMessage(result.error.issues[0]?.message, t) ?? t("invalidFieldValueLabel"));
       return;
     }
     setError(null);
@@ -114,7 +114,7 @@ export function AddStaffModal({
       confirmPin: rawPin,
     });
     if (!result.success) {
-      setError(result.error.issues[0]?.message ?? "Invalid staff details");
+      setError(localizeValidationMessage(result.error.issues[0]?.message, t) ?? t("invalidFieldValueLabel"));
       return;
     }
     const guard = captureSessionFor(session);

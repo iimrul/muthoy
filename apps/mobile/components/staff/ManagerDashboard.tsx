@@ -29,6 +29,7 @@ import {
 } from "../../dev/runtimeDiagnostics";
 import { resolvePermission } from "../../domain/permissions";
 import { captureSessionFor } from "../../state/sessionGuard";
+import { localizeValidationMessage } from "../../i18n/display";
 import { useI18n } from "../../state/localeStore";
 import { useSessionStore } from "../../state/sessionStore";
 import { LogoutConfirmSheet } from "../auth/LogoutConfirmSheet";
@@ -203,7 +204,7 @@ export function ManagerDashboard() {
       openingCashTaka: moneyDraftValue(openingText.trim()),
     });
     if (!parsed.success) {
-      setError(hasExcessMoneyDecimals(openingText) ? t("moneyPrecisionLabel") : parsed.error.issues[0]?.message ?? "Invalid amount");
+      setError(hasExcessMoneyDecimals(openingText) ? t("moneyPrecisionLabel") : localizeValidationMessage(parsed.error.issues[0]?.message, t) ?? t("openingCashInvalid"));
       return;
     }
     const guard = captureSessionFor(session);
