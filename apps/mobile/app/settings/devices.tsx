@@ -212,7 +212,7 @@ export default function DevicesScreen() {
         </View>
 
         {error ? (
-          <View className="flex-row items-center gap-2 rounded-2xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 active:opacity-70">
+          <View className="flex-row items-center gap-2 rounded-2xl border border-[#FCA5A5] bg-[#FEE2E2] p-3">
             <Feather name="alert-triangle" size={16} color="#B91C1C" />
             <Text className="flex-1 font-sans text-xs text-error">{error}</Text>
             <Pressable className="active:opacity-70" accessibilityRole="button" onPress={() => void load()}>

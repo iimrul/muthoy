@@ -261,7 +261,7 @@ export function QuickLogTab({
         style={{ minHeight: 48 }}
         className={`items-center rounded-lg bg-brand-green py-4 shadow-lg ${canSave ? '' : 'opacity-50'} active:opacity-70`}
       >
-        <Text className="font-sans-bold text-base text-white active:opacity-70">{t('logExpense')}</Text>
+        <Text className="font-sans-bold text-base text-white">{t('logExpense')}</Text>
       </Pressable>
 
       <DuplicateExpenseModal

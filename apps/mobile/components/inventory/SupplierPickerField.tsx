@@ -134,7 +134,7 @@ export function SupplierPickerField({
                     selectedId === "" ? "bg-brand-softGreen" : "bg-white"
                   } active:opacity-70`}
                 >
-                  <Text className="flex-1 font-sans-medium text-sm text-richBlack active:opacity-70">
+                  <Text className="flex-1 font-sans-medium text-sm text-richBlack">
                     {t("noSupplierOpeningStockLabel")}
                   </Text>
                   {selectedId === "" ? <Feather name="check" size={16} color={colors.brandGreen} /> : null}

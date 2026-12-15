@@ -467,7 +467,7 @@ export default function PurchaseCreateScreen() {
                   onPress={() => setSelectedSupplierId(supplier.id)}
                   className={`rounded-lg border p-3 ${selectedSupplierId === supplier.id ? 'border-brand-green bg-brand-softGreen' : 'border-midGray'} active:opacity-70`}
                 >
-                  <Text className="font-sans-medium text-richBlack active:opacity-70">{supplier.name}</Text>
+                  <Text className="font-sans-medium text-richBlack">{supplier.name}</Text>
                 </Pressable>
               ))}
               <Text className="font-sans-medium text-sm text-richBlack">{t('invoiceDateLabel')}</Text>

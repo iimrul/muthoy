@@ -76,7 +76,7 @@ export function DiscountFields({ type, text, onChange, errorMessage }: DiscountF
         />
       ) : null}
       {errorMessage ? (
-        <Text className="font-sans text-sm text-error active:opacity-70">{errorMessage}</Text>
+        <Text className="font-sans text-sm text-error">{errorMessage}</Text>
       ) : null}
     </View>
   );

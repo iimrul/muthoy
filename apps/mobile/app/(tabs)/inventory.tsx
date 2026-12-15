@@ -294,7 +294,7 @@ export default function InventoryScreen() {
         testID="inventory-list"
         data={visible}
         keyExtractor={(item) => item.medicineId}
-        className="flex-1 active:opacity-70"
+        className="flex-1"
         contentContainerClassName="flex-grow gap-4 px-4 pb-8 pt-0"
         onRefresh={reloadMedicines}
         refreshing={false}

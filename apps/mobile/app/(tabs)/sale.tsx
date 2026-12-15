@@ -343,7 +343,7 @@ export default function SaleEntryScreen() {
           horizontal
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          className="mt-[12px] grow-0"
+          className="mt-[12px] shrink-0 grow-0"
           contentContainerClassName="gap-[8px] px-[16px]"
         >
           {FILTER_PILLS.map((pill) => {
@@ -383,6 +383,7 @@ export default function SaleEntryScreen() {
       <FlatList
         data={results}
         keyExtractor={(item) => item.medicineId}
+        className="flex-1"
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="flex-grow px-[16px] pt-[12px]"
         ListEmptyComponent={

@@ -274,7 +274,7 @@ export default function CustomerDetailScreen() {
             </View>
 
             {viewMode === 'purchases' ? (
-              <View className="flex-row gap-2 active:opacity-70">
+              <View className="flex-row gap-2">
                 {(['all', 'unpaid', 'partial'] as const).map((filter) => (
                   <Pressable
                     key={filter}

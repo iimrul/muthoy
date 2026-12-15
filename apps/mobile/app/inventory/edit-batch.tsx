@@ -217,7 +217,7 @@ export default function EditBatchScreen() {
               </Pressable>
             ))}
           </View>
-          <View className="flex-row gap-2 active:opacity-70">
+          <View className="flex-row gap-2">
             {(
               [
                 "adjustment",

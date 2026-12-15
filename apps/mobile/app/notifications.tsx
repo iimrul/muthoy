@@ -231,7 +231,7 @@ export default function NotificationCenterScreen() {
                     onLongPress={() => dismiss(item)}
                     className={`gap-1 rounded-xl border-l-4 bg-white p-4 ${item.isRead ? "border-l-midGray opacity-60" : "border-l-brand-green"} active:opacity-70`}
                   >
-                    <View className="flex-row items-center gap-2 active:opacity-70">
+                    <View className="flex-row items-center gap-2">
                       <Text>{ICONS[item.type] ?? "•"}</Text>
                       <Text className="flex-1 font-sans-bold">
                         {localizeStoredText(item.title, locale)}

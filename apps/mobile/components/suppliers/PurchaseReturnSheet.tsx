@@ -193,7 +193,7 @@ export function PurchaseReturnSheet({
                   accessibilityRole="button"
                   className={`rounded-full border px-3 py-2 ${maxReturnable <= 0 ? 'border-midGray/20 opacity-40' : 'border-midGray/40'} active:opacity-70`}
                 >
-                  <Text className="font-sans-medium text-xs text-richBlack active:opacity-70">{t('maxChipLabel')}</Text>
+                  <Text className="font-sans-medium text-xs text-richBlack">{t('maxChipLabel')}</Text>
                 </Pressable>
               </View>
               <Text className="font-sans text-xs text-midGray">{t('maxReturnableLabel')}: {formatNumber(maxReturnable)}</Text>

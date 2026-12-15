@@ -122,7 +122,7 @@ export function OpeningCashModal({
                       : "border-midGray/40 bg-white"
                   } active:opacity-70`}
                 >
-                  <Text className="font-mono text-sm text-richBlack active:opacity-70">
+                  <Text className="font-mono text-sm text-richBlack">
                     ৳{formatNumber(taka)}
                   </Text>
                 </Pressable>

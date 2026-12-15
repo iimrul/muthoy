@@ -152,7 +152,7 @@ export function PaymentSheet({
             </View>
 
             {error ? (
-              <Text accessibilityRole="alert" className="font-sans text-sm text-error active:opacity-70">
+              <Text accessibilityRole="alert" className="font-sans text-sm text-error">
                 {error}
               </Text>
             ) : null}

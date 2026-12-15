@@ -185,7 +185,7 @@ export function StaffDetailSheet({
               </Pressable>
             ))}
           </View>
-          <View className="flex-row gap-2 active:opacity-70">
+          <View className="flex-row gap-2">
             <View className="flex-1 rounded-xl bg-white p-3">
               <Text className="text-xs text-midGray">{t("sales")}</Text>
               <Text className="font-mono">

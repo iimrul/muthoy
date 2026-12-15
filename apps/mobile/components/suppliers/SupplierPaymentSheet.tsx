@@ -144,7 +144,7 @@ export function SupplierPaymentSheet({
               </View>
             </View>
 
-            <View className="gap-2 active:opacity-70">
+            <View className="gap-2">
               <Text className="font-sans-medium text-sm text-richBlack">{t('notePlaceholder')}</Text>
               <TextInput
                 value={note}

@@ -103,7 +103,7 @@ export default function StaffSalesViewScreen() {
           ))}
         </View>
       </View>
-      {error ? <Text className="p-4 text-error active:opacity-70">{error}</Text> : null}
+      {error ? <Text className="p-4 text-error">{error}</Text> : null}
       <FlatList
         data={rows}
         keyExtractor={(row) => row.staffId}
