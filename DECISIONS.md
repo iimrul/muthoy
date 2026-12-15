@@ -7422,3 +7422,81 @@ The founder asked (2026-12-15): "তুমি ইমুলেটর ওপেন
 - **Waiting for the founder:** ক or খ; digits 123 or ১২৩ (১২৩ needs rule 6
   changed, as DM Mono has no Bengali digits); the words বিক্রি, বাকি, স্টক,
   সাপ্লায়ার; and whether the arrangement changes above are fine.
+
+## 2026-12-15 — App look and feel: founder's decisions, step 1 (words) built
+
+The founder decided (2026-12-15): "ক নিলাম, সংখ্যা 123, শব্দ ঠিক আছে" and
+"ঠিক আছে".
+
+- **Decisions.**
+  - ক: the brand is the colours, fonts, green hero and white cards; the
+    prototype's all-caps labels, glow shadows and two-line greeting may go.
+  - English digits (123) everywhere, money and dates included. CLAUDE.md
+    rule 6 stays as written.
+  - Glossary: বিক্রি, বাকি, স্টক, সাপ্লায়ার.
+  - The arrangement changes are approved: cart and payment hide the tab bar
+    and keep their main button fixed at the bottom; the Sale list keeps a
+    running cart total in view; owner home shows all five figures without
+    the side-swipe; end shift takes one step.
+- **Step 1 (words), branch `feat/app-ui-words-20261215`, PR #41** (commits
+  c2b03e0 and 52ae648; not merged, waiting for the founder).
+  Display text only; no database, sync or money logic changed.
+  - The four approved words in the Bengali catalog and in Bengali written
+    straight into 11 files (8 screens, the premium lock, the trial banner
+    and the overdue notification): বিক্রয় → বিক্রি; সরবরাহকারী / সাপ্লাইয়ার →
+    সাপ্লায়ার; ইনভেন্টরি / মজুদ → স্টক; customer ক্রেডিট / বকেয়া → বাকি;
+    বাকী → বাকি. 175 catalog lines.
+  - The assistant's calls, from the approved design page, listed for the
+    founder to check: গ্রাহক → ক্রেতা; one word for held sales, হোল্ডে রাখা
+    (three were in use); কেনা দাম / বিক্রির দাম (the CSV import already said
+    কেনা দাম); বিল করুন, পেমেন্ট, ক্রেতা দিলেন, বিক্রি সম্পন্ন করুন, বিলে ছাড়,
+    আজ কে কত বিক্রি করল, ক্রেতার বাকি, সাপ্লায়ারকে দিতে হবে, ড্রয়ারে থাকার
+    কথা, গড় বিল, বাকির খাতা, শুভ বিকেল, শর্টকাট, দিন শেষের হিসাব.
+  - Staff home printed the stored payment slug ("cash", "credit") under each
+    recent sale. `salePaymentTypeLabel` moved from sales history into
+    `i18n/display.ts` with a test, and both screens use it.
+  - The end-shift sheet's red button says শিফট শেষ করুন instead of লগআউট
+    (staff home, manager dashboard). The owner's logout is unchanged.
+  - Kept on purpose: supplier-side বকেয়া and supplier ক্রেডিট (a different
+    meaning); the logout confirmation sheet (step 5 replaces it for staff).
+  - Not in this step: digits (step 2) and the raw English validation
+    messages (step 1b, a separate small PR).
+- **Checks.**
+  - First commit (c2b03e0): `tsc` (apps/mobile) exit 0; eslint on the 21
+    changed files exit 0; the 54 test files closest to the change, 903/903.
+    CI: lint, typecheck, the full test suite (381 files, 8507 passed,
+    7 skipped) and the H9 contracts, all green. A full local run stopped
+    at its 15-minute limit with one failure it did not name; CI on Linux
+    passed, so it was most likely the known line-ending test on this PC.
+  - Second commit (52ae648): the 15 credit, supplier, end-of-day,
+    dashboard and i18n test files, 206/206. CI: all green (lint, typecheck, the full test suite
+    with 381 files, 8507 passed, 7 skipped, and the H9 contracts).
+- **Phone check** (the founder connected their phone and asked for the
+  test there instead of the emulator). DEV app with this branch's code, signed in
+  as the owner of the DEV test shop: owner home, the previous-day summary,
+  the Sale list, cart, payment screen, credit book, daily closing and stock.
+  One item went into the cart and was taken out again; nothing was pressed
+  on the payment screen; no sale; the opening-cash sheet was cancelled
+  without an amount. The new words fit; nothing is cut off.
+  - Found there and fixed in 52ae648: the credit badge said মেয়াদোত্তীর্ণ
+    (the medicine-expiry word) → সময় পার; the daily closing called customer
+    dues বকেয়া → এখনকার বাকি; the amount-due message shared by the customer
+    and supplier payment sheets, বকেয়ার → বাকির.
+  - Not seen: staff home and the end-shift sheet (the phone is signed in as
+    the owner); the tests cover them.
+  - Noted for later steps: money shows English digits on home and Bengali
+    digits elsewhere, dates and counts are Bengali (step 2); COGS,
+    থ্রেশহোল্ড and "piece" are still English (step 1b); the stock and Sale
+    lists say "empty" for a few seconds while they load; the black
+    দিন বন্ধ করুন button (step 3).
+  - The emulator could not be used: its dev app was signed out, and setting
+    a new PIN on it had been refused earlier; the second emulator's dev app
+    crashes on start (mismatched build).
+- **Design page.** The design page the founder chose from no longer opens
+  (deleted); the decisions above are the record.
+- **Shared folder.** The admin-redesign session was working in the same
+  folder on `feat/admin-redesign-20261208` with uncommitted files. The two
+  sessions agreed by message: this one edits only `apps/mobile` and commits
+  to its own branch through a temporary git index, without moving HEAD; the
+  admin session commits by explicit path and never stashes, resets or
+  switches branches.
