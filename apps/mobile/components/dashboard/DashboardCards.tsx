@@ -1,291 +1,131 @@
-import type { ComponentProps, ReactNode } from "react";
 import { Pressable, View, type ViewStyle } from "react-native";
 import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 
-// Presentational Owner Dashboard primitives. No DB, no session, no
-// navigation decisions — dashboard.tsx owns all three and passes results in.
+// The pieces the two home screens share (UI polish steps 5 and 6, design ক,
+// founder 2026-12-15). Presentational only: no DB, no session, no navigation
+// decisions. The screens own all three and pass the results in.
 //
-// CLAUDE.md rule 6: money is rendered by the caller through formatMoney into
-// `font-mono` (DM Mono); every other number uses `font-sans`. Nothing here
-// hardcodes a font string.
-//
-// Layout is functional, not final: Phase C owns typography and spacing.
+// CLAUDE.md rule 6: money arrives already formatted by formatMoney and is drawn
+// in `font-mono-medium` (DM Mono); every other number is Plus Jakarta Sans.
+// Nothing here hardcodes a font string.
 
-interface KpiCardProps {
-  label: string;
-  /** Already formatted by the caller — money through formatMoney. */
-  value: string;
-  footer?: string;
-  /** Small right-aligned control, e.g. the Expected Cash "Details" link. */
-  accessory?: ReactNode;
-  /** Live marker on Today's Sales. */
-  isLive?: boolean;
-  liveLabel?: string;
-  width?: "default" | "wide" | "compact";
-  highlight?: boolean;
-  onPress?: () => void;
-  accessibilityLabel: string;
+export type FeatherIcon = keyof typeof Feather.glyphMap;
+
+/** A tinted icon square: a light background with its darker ink. */
+export interface Tint {
+  background: string;
+  ink: string;
 }
 
-const LIVE_DOT: ViewStyle = { backgroundColor: colors.liveDot };
+/** A small neutral shadow, never a coloured glow (UI polish step 3). */
+export const CARD_SHADOW = {
+  elevation: 1,
+  shadowColor: colors.richBlack,
+  shadowOpacity: 0.05,
+  shadowRadius: 2,
+  shadowOffset: { width: 0, height: 1 },
+} as const satisfies ViewStyle;
 
-export function KpiCard({
-  label,
-  value,
-  footer,
-  accessory,
-  isLive,
-  liveLabel,
-  width = "default",
-  highlight = false,
-  onPress,
-  accessibilityLabel,
-}: KpiCardProps) {
-  const widthClass =
-    width === "wide"
-      ? "min-w-[230px]"
-      : width === "compact"
-        ? "min-w-[150px]"
-        : "min-w-[170px]";
-  const body = (
+export function TintedIcon({ icon, tint, isSmall = false }: { icon: FeatherIcon; tint: Tint; isSmall?: boolean }) {
+  return (
     <View
-      className={`h-[88px] justify-between border px-4 py-3 ${widthClass} ${highlight ? "rounded-[15px] border-white/20 bg-[#1FC294A1]" : "rounded-xl border-white/15 bg-brand-deepGreen"}`}
+      className={`${isSmall ? "h-[36px] w-[36px]" : "h-[40px] w-[40px]"} items-center justify-center rounded-[10px]`}
+      style={{ backgroundColor: tint.background }}
     >
-      <View className="flex-row items-center justify-between gap-2">
-        <Text
-          numberOfLines={1}
-          className="flex-1 font-sans-medium text-xs text-white/85"
-        >
-          {label}
-        </Text>
-        {isLive ? (
-          <View className="flex-row items-center gap-1">
-            <View className="h-1.5 w-1.5 rounded-full" style={LIVE_DOT} />
-            <Text className="font-sans text-xs text-white/80">
-              {liveLabel}
-            </Text>
-          </View>
-        ) : null}
-        {accessory}
-      </View>
-      <Text numberOfLines={1} className="font-mono-medium text-[20px] leading-6 text-white">
-        {value}
-      </Text>
-      {footer ? (
-        <Text numberOfLines={1} className="font-sans text-xs text-white/70">
-          {footer}
-        </Text>
-      ) : null}
+      <Feather name={icon} size={isSmall ? 18 : 20} color={tint.ink} />
     </View>
   );
+}
 
-  if (!onPress) {
-    return (
-      <View accessible accessibilityLabel={accessibilityLabel}>
-        {body}
-      </View>
-    );
-  }
+export function SectionTitle({ title, action }: { title: string; action?: { label: string; onPress: () => void } }) {
   return (
-    <Pressable className="active:opacity-70"
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-    >
-      {body}
-    </Pressable>
-  );
-}
-
-export type AlertTone = "danger" | "warning" | "neutral" | "positive";
-
-const TONE: Record<
-  AlertTone,
-  {
-    container: string;
-    title: string;
-    value: string;
-    action: string;
-    iconBg: string;
-    iconColor: string;
-    icon: ComponentProps<typeof Feather>["name"];
-  }
-> = {
-  danger: {
-    container: "border-[#FCA5A5] bg-[#FFF7F7]",
-    title: "text-error",
-    value: "text-error",
-    action: "text-error",
-    iconBg: "bg-error",
-    iconColor: "#FFFFFF",
-    icon: "clock",
-  },
-  warning: {
-    container: "border-[#FCD34D] bg-[#FFFDF5]",
-    title: "text-warning",
-    value: "text-warning",
-    action: "text-warning",
-    iconBg: "bg-warning",
-    iconColor: "#FFFFFF",
-    icon: "package",
-  },
-  neutral: {
-    container: "border-2 border-[#E5E7EB] bg-white",
-    title: "text-richBlack",
-    value: "text-richBlack",
-    action: "text-brand-green",
-    iconBg: "bg-[#047857]",
-    iconColor: "#FFFFFF",
-    icon: "users",
-  },
-  positive: {
-    container: "border-2 border-brand-green bg-brand-softGreen",
-    title: "text-brand-green",
-    value: "text-brand-green",
-    action: "text-brand-green",
-    iconBg: "bg-brand-green",
-    iconColor: "#FFFFFF",
-    icon: "file-text",
-  },
-};
-
-export interface AlertRow {
-  key: string;
-  label: string;
-  /** Right-hand figure. Money must already be formatMoney'd by the caller. */
-  value: string;
-  /** Render the value in DM Mono. Money only (CLAUDE.md rule 6). */
-  isMoney?: boolean;
-  /** Red label and value — something the owner must act on (an oversell). */
-  isAlarm?: boolean;
-}
-
-interface AlertCardProps {
-  tone: AlertTone;
-  title: string;
-  rows: AlertRow[];
-  /** Remaining rows beyond the preview — the TRUE total, not a capped page. */
-  moreCount: number;
-  formatCount: (value: number) => string;
-  moreLabel: string;
-  emptyLabel: string;
-  actionLabel: string;
-  subtitle?: string;
-  onPress: () => void;
-}
-
-export function AlertCard({
-  tone,
-  title,
-  rows,
-  moreCount,
-  formatCount,
-  moreLabel,
-  emptyLabel,
-  actionLabel,
-  subtitle,
-  onPress,
-}: AlertCardProps) {
-  const palette = TONE[tone];
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${rows.length ? actionLabel : emptyLabel}`}
-      className={`rounded-2xl border p-4 shadow-sm ${palette.container} active:opacity-70`}
-    >
-      <View className="flex-row items-start gap-3 active:opacity-70">
-        <View
-          className={`h-10 w-10 shrink-0 items-center justify-center rounded-full ${palette.iconBg}`}
-        >
-          <Feather name={palette.icon} size={20} color={palette.iconColor} />
-        </View>
-        <View className="flex-1 gap-2">
-          <View className="flex-row items-center justify-between gap-2">
-            <Text className={`flex-1 font-sans-bold text-sm ${palette.title}`}>
-              {title}
-            </Text>
-            {tone === "neutral" || tone === "positive" ? (
-              <Feather
-                name="chevron-right"
-                size={20}
-                color={tone === "positive" ? "#059669" : "#9CA3AF"}
-              />
-            ) : null}
-          </View>
-          {subtitle ? (
-            <Text
-              className={
-                tone === "neutral"
-                  ? "font-mono text-xl text-richBlack"
-                  : "font-sans text-xs text-midGray"
-              }
-            >
-              {subtitle}
-            </Text>
-          ) : null}
-          {rows.length ? (
-            <View className="gap-1">
-              {rows.map((row) => (
-                <View key={row.key} className="flex-row justify-between gap-3">
-                  <Text
-                    numberOfLines={1}
-                    className={`flex-1 text-xs ${row.isAlarm ? "font-sans-semibold text-error" : "font-sans text-midGray"}`}
-                  >
-                    {row.label}
-                  </Text>
-                  <Text
-                    className={`text-xs ${row.isMoney ? "font-mono" : "font-sans-semibold"} ${row.isAlarm ? "text-error" : palette.value}`}
-                  >
-                    {row.value}
-                  </Text>
-                </View>
-              ))}
-              {moreCount > 0 ? (
-                <Text className={`font-sans-semibold text-xs ${palette.value}`}>
-                  + {formatCount(moreCount)} {moreLabel}
-                </Text>
-              ) : null}
-            </View>
-          ) : subtitle !== emptyLabel ? (
-            <Text className="font-sans text-xs text-midGray">{emptyLabel}</Text>
-          ) : null}
-          <Text className={`font-sans-bold text-xs underline ${palette.action}`}>
-            {actionLabel}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-interface SectionHeaderProps {
-  title: string;
-  actionLabel?: string;
-  onPressAction?: () => void;
-}
-
-export function SectionHeader({
-  title,
-  actionLabel,
-  onPressAction,
-}: SectionHeaderProps) {
-  return (
-    <View className="flex-row items-center justify-between">
-      <Text className="font-sans-bold text-sm text-brand-green">{title}</Text>
-      {actionLabel && onPressAction ? (
-        <Pressable className="active:opacity-70"
-          onPress={onPressAction}
-          accessibilityRole="button"
-          accessibilityLabel={`${actionLabel} — ${title}`}
-        >
-          <Text className="font-sans-bold text-xs text-brand-green">
-            {actionLabel}
-          </Text>
+    <View className="mx-[20px] mb-[8px] mt-[24px] flex-row items-baseline justify-between">
+      <Text accessibilityRole="header" className="font-sans-semibold text-[17px] text-richBlack">
+        {title}
+      </Text>
+      {action ? (
+        <Pressable onPress={action.onPress} accessibilityRole="button" accessibilityLabel={action.label} hitSlop={12} className="active:opacity-70">
+          <Text className="font-sans-semibold text-[14px] text-auth-heroEnd">{action.label}</Text>
         </Pressable>
       ) : null}
     </View>
   );
+}
+
+interface FigureTileProps {
+  icon: FeatherIcon;
+  tint: Tint;
+  label: string;
+  /** Already formatted by formatMoney. */
+  value: string;
+  caption: string;
+  onPress: () => void;
+}
+
+/** One of the owner home's two side-by-side figures (credit, supplier payable). */
+export function FigureTile({ icon, tint, label, value, caption, onPress }: FigureTileProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} ${value}, ${caption}`}
+      className="min-w-0 flex-1 gap-[6px] rounded-xl border border-auth-fieldBorder bg-white p-[14px] active:opacity-70"
+    >
+      <TintedIcon icon={icon} tint={tint} isSmall />
+      <Text numberOfLines={2} className="font-sans text-[14px] text-auth-label">
+        {label}
+      </Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit className="font-mono-medium text-[18px] text-richBlack">
+        {value}
+      </Text>
+      <Text numberOfLines={1} className="font-sans text-[13px] text-midGray">
+        {caption}
+      </Text>
+    </Pressable>
+  );
+}
+
+interface AttentionRowProps {
+  icon: FeatherIcon;
+  tint: Tint;
+  title: string;
+  detail: string;
+  /** F13: stock sold below zero is a problem, not a reminder; it reads red. */
+  isAlarm?: boolean;
+  hasDivider: boolean;
+  onPress: () => void;
+}
+
+/** One line of the owner home's "নজর দিন" card. */
+export function AttentionRow({ icon, tint, title, detail, isAlarm = false, hasDivider, onPress }: AttentionRowProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${detail}`}
+      className={`flex-row items-center gap-[12px] px-[16px] py-[12px] active:opacity-70 ${hasDivider ? "border-t border-auth-neutralFill" : ""}`}
+    >
+      <TintedIcon icon={icon} tint={tint} />
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={2} className={`font-sans-semibold text-[15px] ${isAlarm ? "text-error" : "text-richBlack"}`}>
+          {title}
+        </Text>
+        <Text numberOfLines={1} className="font-sans text-[13px] text-midGray">
+          {detail}
+        </Text>
+      </View>
+      <Feather name="chevron-right" size={18} color={colors.midGray} />
+    </Pressable>
+  );
+}
+
+/**
+ * Keeps the status bar on the hero's green once the hero scrolls away. Its
+ * icons are white on both home screens (AppNavigationShell's
+ * LIGHT_STATUS_ROUTES), and white on a white card cannot be read.
+ */
+export function HeroStatusStrip({ height }: { height: number }) {
+  return <View pointerEvents="none" className="absolute left-0 right-0 top-0 bg-auth-heroEnd" style={{ height }} />;
 }

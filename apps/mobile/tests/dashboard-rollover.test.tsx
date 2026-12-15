@@ -63,13 +63,11 @@ vi.mock("expo-router", () => ({
     useEffect(callback, [callback]),
 }));
 
-vi.mock("../components/dashboard/DashboardCards", () => ({
-  KpiCard: ({ label, accessory }: { label: string; accessory?: ReactNode }) =>
-    createElement("div", null, label, accessory),
-  AlertCard: ({ title }: { title: string }) =>
-    createElement("div", null, title),
-  SectionHeader: ({ title }: { title: string }) =>
-    createElement("div", null, title),
+// The home's own cards render for real; only the first-paint skeleton is a
+// marker, so a test can tell the frame from the loaded screen.
+vi.mock("../components/dashboard/DashboardSkeleton", () => ({
+  DashboardSkeleton: () =>
+    createElement("div", { "data-testid": "dashboard-skeleton" }),
 }));
 vi.mock("../components/ui/AccessDenied", () => ({
   AccessDenied: () => createElement("div", null, "denied"),
@@ -120,7 +118,11 @@ vi.mock("../state/usePlan", () => ({
 }));
 vi.mock("../components/ui/PlanBadge", () => ({ PlanBadge: () => null }));
 vi.mock("../components/ui/TrialBanner", () => ({ TrialBanner: () => null }));
-vi.mock("../components/ui/ShopSwitcher", () => ({ ShopSwitcher: () => null }));
+// The switcher wraps the home's title, the shop's name (UI polish step 6).
+vi.mock("../components/ui/ShopSwitcher", () => ({
+  ShopSwitcher: ({ children }: { children?: ReactNode }) =>
+    createElement("div", null, children),
+}));
 const multiShopAccess = vi.hoisted(() => ({
   entitled: true,
   primaryShopId: null as string | null,
@@ -264,13 +266,14 @@ describe("dashboard first open", () => {
     useSessionStore.getState().login({ shopId: SHOP_ID, userId: OWNER_ID, role: "owner" });
 
     render(createElement(Dashboard));
-    expect(screen.getByText("MUTHOY")).toBeTruthy();
+    expect(screen.getByTestId("dashboard-skeleton")).toBeTruthy();
     expect(screen.queryByText("Loading dashboard…")).toBeNull();
-    expect(screen.queryByText(/Owner/)).toBeNull();
+    expect(screen.queryByText("Shop")).toBeNull();
 
     await waitFor(() => expect(deps.getOwnerDashboard).toHaveBeenCalled());
     await act(async () => finish(DASHBOARD_DATA));
-    await waitFor(() => expect(screen.getByText(/Owner/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Shop")).toBeTruthy());
+    expect(screen.queryByTestId("dashboard-skeleton")).toBeNull();
   });
 });
 
@@ -285,14 +288,14 @@ describe("dashboard downgrade recovery: return to primary shop", () => {
     multiShopAccess.entitled = true;
     multiShopAccess.primaryShopId = "some-other-shop";
     render(createElement(Dashboard));
-    await waitFor(() => expect(screen.getByText("MUTHOY")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Shop")).toBeTruthy());
     expect(screen.queryByText("Return to primary shop")).toBeNull();
 
     cleanup();
     multiShopAccess.entitled = false;
     multiShopAccess.primaryShopId = SHOP_ID;
     render(createElement(Dashboard));
-    await waitFor(() => expect(screen.getByText("MUTHOY")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Shop")).toBeTruthy());
     expect(screen.queryByText("Return to primary shop")).toBeNull();
   });
 
@@ -329,7 +332,7 @@ describe("dashboard downgrade recovery: return to primary shop", () => {
     multiShopAccess.primaryShopId = SHOP_ID;
     cleanup();
     render(createElement(Dashboard));
-    await waitFor(() => expect(screen.getByText("MUTHOY")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Shop")).toBeTruthy());
     expect(screen.queryByText("Return to primary shop")).toBeNull();
   });
 
@@ -346,5 +349,130 @@ describe("dashboard downgrade recovery: return to primary shop", () => {
     fireEvent.click(screen.getByText("Return to primary shop"));
     await waitFor(() => expect(switchActiveShop).toHaveBeenCalled());
     expect(screen.getByText("Return to primary shop")).toBeTruthy();
+  });
+});
+
+describe("owner home layout (UI polish step 6, design ক)", () => {
+  const FULL_DATA = {
+    ...DASHBOARD_DATA,
+    hasCashDrawer: true,
+    today: { totalSales: asPaisa(1245000), transactionCount: 15, isClosed: false },
+    yesterday: { ...DAY_SUMMARY, totalSales: asPaisa(1098000) },
+    cash: { expected: asPaisa(820000) },
+    credit: { outstanding: asPaisa(320000), customerCount: 7, overdueCount: 2 },
+    supplierPayable: { payable: asPaisa(1500000), supplierCount: 3 },
+    expiry: { rows: [], moreCount: 0, total: 12 },
+    lowStock: { rows: [], moreCount: 0, total: 8 },
+    activeStaff: [
+      { userId: "staff-1", name: "John", sales: asPaisa(725000), transactionCount: 9 },
+      { userId: "staff-2", name: "Rina", sales: asPaisa(520000), transactionCount: 1 },
+    ],
+  };
+
+  // Today is already seen, so no rollover sheet opens over the home.
+  const openHome = async (data: typeof FULL_DATA = FULL_DATA) => {
+    deps.getOwnerDashboard.mockResolvedValue(data);
+    markBusinessDateSeen(SHOP_ID, TODAY);
+    useSessionStore
+      .getState()
+      .login({ shopId: SHOP_ID, userId: OWNER_ID, role: "owner" });
+    render(createElement(Dashboard));
+    await waitFor(() => expect(screen.getByText("Shop")).toBeTruthy());
+  };
+  const buttonLabels = () =>
+    screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+
+  it("shows all five figures at once: today, yesterday, the drawer, credit and supplier payable", async () => {
+    await openHome();
+
+    for (const money of ["৳12,450.00", "৳10,980.00", "৳8,200.00", "৳3,200.00", "৳15,000.00"]) {
+      expect(screen.getByText(money)).toBeTruthy();
+    }
+    expect(screen.getByText("7 customers")).toBeTruthy();
+    expect(screen.getByText("3 suppliers")).toBeTruthy();
+    expect(screen.queryByTestId("previous-day")).toBeNull();
+    expect(screen.queryByTestId("opening-cash")).toBeNull();
+  });
+
+  it("opens yesterday's summary, the drawer and the two lists from their figures", async () => {
+    await openHome();
+
+    fireEvent.click(screen.getByText("৳10,980.00"));
+    expect(screen.getByTestId("previous-day")).toBeTruthy();
+    fireEvent.click(screen.getByText("Expected In Drawer"));
+    expect(router.push).toHaveBeenCalledWith("/cash-summary");
+    fireEvent.click(screen.getByText("Outstanding Credit"));
+    expect(router.push).toHaveBeenCalledWith("/credit/credit-sales");
+    fireEvent.click(screen.getByText("Supplier Payable"));
+    expect(router.push).toHaveBeenCalledWith("/suppliers/list");
+  });
+
+  it("puts expiry, low stock and overdue credit in one card, each with its count", async () => {
+    await openHome();
+
+    expect(screen.getByText("Needs attention")).toBeTruthy();
+    expect(buttonLabels()).toEqual(
+      expect.arrayContaining([
+        "Expired or expiring soon, 12 batches",
+        "Low stock, 8 medicines",
+        "Credit past due, 2 customers",
+      ]),
+    );
+    expect(screen.queryByText("Sold beyond stock")).toBeNull();
+
+    fireEvent.click(screen.getByText("Expired or expiring soon"));
+    expect(router.push).toHaveBeenCalledWith("/inventory/expiry");
+    fireEvent.click(screen.getByText("Low stock"));
+    expect(router.push).toHaveBeenCalledWith("/inventory");
+  });
+
+  it("leads the card with stock sold below zero whenever there is any (F13)", async () => {
+    await openHome({ ...FULL_DATA, oversold: { rows: [], moreCount: 0, total: 1 } });
+
+    const labels = buttonLabels();
+    const oversold = labels.indexOf("Sold beyond stock, 1 batch");
+    expect(oversold).toBeGreaterThanOrEqual(0);
+    expect(oversold).toBeLessThan(labels.indexOf("Expired or expiring soon, 12 batches"));
+  });
+
+  it("says so plainly when nothing needs attention", async () => {
+    await openHome(DASHBOARD_DATA);
+
+    expect(screen.getByText("No expiry alerts")).toBeTruthy();
+    expect(screen.getByText("Stock is good")).toBeTruthy();
+    expect(screen.getByText("No overdue credit")).toBeTruthy();
+    expect(screen.getByText("No staff sales yet")).toBeTruthy();
+  });
+
+  it("shows what each member of staff sold today", async () => {
+    await openHome();
+
+    expect(screen.getByText("John")).toBeTruthy();
+    expect(screen.getByText("J")).toBeTruthy();
+    expect(screen.getByText("9 bills")).toBeTruthy();
+    expect(screen.getByText("৳7,250.00")).toBeTruthy();
+    expect(screen.getByText("1 bill")).toBeTruthy();
+  });
+
+  it("offers the day-end row only on an open day with sales", async () => {
+    await openHome();
+    fireEvent.click(screen.getByText("Complete Day"));
+    expect(router.push).toHaveBeenCalledWith("/end-of-day");
+
+    cleanup();
+    await openHome({ ...FULL_DATA, today: { ...FULL_DATA.today, isClosed: true } });
+    expect(screen.queryByText("Complete Day")).toBeNull();
+  });
+
+  it("lets the owner enter today's opening cash from the card until the drawer is open", async () => {
+    await openHome({ ...FULL_DATA, hasCashDrawer: false });
+    expect(screen.queryByTestId("opening-cash")).toBeNull();
+
+    fireEvent.click(screen.getByText("Enter opening cash"));
+    expect(screen.getByTestId("opening-cash")).toBeTruthy();
+
+    cleanup();
+    await openHome();
+    expect(screen.queryByText("Enter opening cash")).toBeNull();
   });
 });

@@ -1,14 +1,12 @@
 import { View } from "react-native";
-import { Text } from "../ui/Text";
+import { CARD_SHADOW } from "./DashboardCards";
 
-// components/dashboard/DashboardSkeleton.tsx — the Owner dashboard's own shape,
+// components/dashboard/DashboardSkeleton.tsx — the owner home's own shape,
 // drawn before its first local read lands (founder 2026-11-21: one tap goes
 // straight to the dashboard, never to a "Loading dashboard…" screen). Same
-// header, green hero and card geometry as app/(tabs)/dashboard.tsx, so the real
-// figures fill in without anything jumping. No number is shown — a placeholder
-// figure must never be mistaken for real takings.
-
-const KPI_WIDTHS = ["min-w-[170px]", "min-w-[230px]", "min-w-[150px]"] as const;
+// hero, card and tile geometry as app/(tabs)/dashboard.tsx (UI polish step 6,
+// design ক), so the real figures fill in without anything jumping. No number
+// is shown: a placeholder figure must never be mistaken for real takings.
 
 interface DashboardSkeletonProps {
   topInset: number;
@@ -24,27 +22,24 @@ export function DashboardSkeleton({ topInset, label }: DashboardSkeletonProps) {
       accessibilityLabel={label}
       accessibilityState={{ busy: true }}
     >
-      <View
-        className="flex-row items-center gap-3 bg-auth-heroEnd px-4"
-        style={{ elevation: 4, paddingTop: topInset, height: 56 + topInset }}
-      >
-        <View className="h-9 w-9" />
-        <Text className="font-sans-extrabold text-base text-white">MUTHOY</Text>
-      </View>
-      <View className="rounded-b-[18px] bg-auth-heroEnd pb-20 pt-6">
-        <View className="mb-6 gap-2 px-4">
-          <View className="h-5 w-48 rounded-md bg-white/20" />
-          <View className="h-3 w-28 rounded-md bg-white/15" />
+      <View className="rounded-b-[18px] bg-auth-heroEnd px-[20px] pb-[64px]" style={{ paddingTop: topInset + 12 }}>
+        <View className="flex-row items-center justify-between">
+          <View className="h-[40px] w-[40px] rounded-full bg-white/15" />
+          <View className="flex-row items-center gap-[8px]">
+            <View className="h-[40px] w-[40px] rounded-full bg-white/15" />
+            <View className="h-[44px] w-[44px] rounded-full bg-white/15" />
+            <View className="h-[36px] w-[96px] rounded-full bg-white/15" />
+          </View>
         </View>
-        <View className="flex-row gap-3 overflow-hidden px-4 pb-2">
-          {KPI_WIDTHS.map((width) => (
-            <View key={width} className={`h-[88px] rounded-xl border border-white/20 bg-brand-deepGreen ${width}`} />
-          ))}
+        <View className="mt-[12px] gap-[6px]">
+          <View className="h-[30px] w-[180px] rounded-md bg-white/20" />
+          <View className="h-[20px] w-[150px] rounded-md bg-white/15" />
         </View>
       </View>
-      <View className="-mt-16 gap-3 px-4 pb-6">
-        <View className="h-32 rounded-xl bg-white" />
-        <View className="h-32 rounded-xl bg-white" />
+      <View className="mx-[16px] -mt-[44px] h-[152px] rounded-xl border border-auth-fieldBorder bg-white" style={CARD_SHADOW} />
+      <View className="mx-[16px] mt-[12px] flex-row gap-[12px]">
+        <View className="h-[132px] flex-1 rounded-xl border border-auth-fieldBorder bg-white" />
+        <View className="h-[132px] flex-1 rounded-xl border border-auth-fieldBorder bg-white" />
       </View>
     </View>
   );

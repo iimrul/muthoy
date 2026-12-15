@@ -1,6 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, View } from 'react-native';
 import { Text } from './Text';
 import { listOwnerShops, subscribeCommercialCache } from '../../db/commercial';
@@ -29,7 +29,16 @@ function shopSwitchFailureMessage(code: string | null, bn: boolean): string {
   }
 }
 
-export function ShopSwitcher() {
+interface ShopSwitcherProps {
+  /**
+   * The owner home's title, the shop's name (UI polish step 6, design ক). For
+   * an owner who can switch shops the title itself opens the switcher, with a
+   * chevron beside it; everyone else sees the title alone.
+   */
+  children?: ReactNode;
+}
+
+export function ShopSwitcher({ children }: ShopSwitcherProps) {
   const session = useSessionStore((state) => state.session);
   const access = useMultiShopAccess();
   const bn = useLocaleStore((state) => state.locale === 'bn');
@@ -71,8 +80,8 @@ export function ShopSwitcher() {
   // Prototype MorningDashboard renders the switcher only for an owner who
   // actually has more than one shop; production adds the entitlement, so a
   // Free or expired owner has no dashboard entry point into multi-shop at all.
-  if (!session || session.role !== 'owner') return null;
-  if (!access.allowed || !access.hasMultipleShops) return null;
+  if (!session || session.role !== 'owner') return <>{children}</>;
+  if (!access.allowed || !access.hasMultipleShops) return <>{children}</>;
   const visibleItems = loadedBillingAccountId === billingAccountId ? items : [];
   const accountChanging = Boolean(billingAccountId && loadedBillingAccountId !== billingAccountId);
   const active = visibleItems.find((item) => item.shopId === session.shopId);
@@ -99,17 +108,17 @@ export function ShopSwitcher() {
   };
 
   return <>
-    {/* Prototype trigger (MorningDashboard hero): a translucent white pill on
-        the green hero, not a solid white chip. */}
+    {/* The title is the trigger (canvas design ক): the shop's name with a
+        chevron, on the green hero. The name is read out as the value. */}
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={bn ? 'দোকান বদলান' : 'Switch shop'}
+      accessibilityValue={active ? { text: active.name } : undefined}
       onPress={() => { setOpen(true); void load(); }}
-      className="mt-2 flex-row items-center gap-1.5 self-start rounded-full bg-white/15 px-2.5 py-1 active:bg-white/25"
+      className="max-w-full flex-row items-center gap-[6px] self-start active:opacity-70"
     >
-      <Feather name="shopping-bag" size={14} color="#FFFFFF" />
-      <Text numberOfLines={1} className="max-w-36 font-sans-semibold text-xs text-white">{active?.name ?? (bn ? 'দোকান বদলান' : 'Switch shop')}</Text>
-      <Feather name="chevron-down" size={14} color="rgba(255,255,255,0.8)" />
+      {children ?? <Text numberOfLines={1} className="shrink font-sans-semibold text-[15px] text-white">{active?.name ?? (bn ? 'দোকান বদলান' : 'Switch shop')}</Text>}
+      <Feather name="chevron-down" size={20} color="#FFFFFF" />
     </Pressable>
     <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
       <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setOpen(false)}>

@@ -12,7 +12,8 @@ const multiShop = read('apps/mobile/app/settings/multi-shop.tsx');
 describe('B4 physical trial and navigation UX contract', () => {
   it('routes Settings and Dashboard shop management through /multi-shop', () => {
     expect(settings).toContain('router.push(MULTI_SHOP_HREF)');
-    expect(dashboard).toContain('<ShopSwitcher />');
+    // UI polish step 6: the switcher wraps the shop's name, the home's title.
+    expect(dashboard).toMatch(/<ShopSwitcher[\s/>]/);
     expect(read('apps/mobile/components/ui/ShopSwitcher.tsx')).toContain('router.push(MULTI_SHOP_HREF)');
     expect(read('apps/mobile/app/multi-shop.tsx')).toContain("export { default } from './settings/multi-shop'");
   });

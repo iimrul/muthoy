@@ -7,6 +7,12 @@ import { formatMoney } from "@muthoy/utils";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 import { LanguageToggle } from "../../components/ui/LanguageToggle";
+import {
+  HeroStatusStrip,
+  SectionTitle,
+  type FeatherIcon,
+  type Tint,
+} from "../../components/dashboard/DashboardCards";
 import { AccessDenied } from "../../components/ui/AccessDenied";
 import { DashboardLoadState } from "../../components/staff/DashboardLoadState";
 import { EndShiftSheet } from "../../components/staff/EndShiftSheet";
@@ -32,12 +38,6 @@ import { useUnreadCount } from "../../state/useUnreadCount";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 const FIGURE_PENDING = "—";
-
-type FeatherIcon = keyof typeof Feather.glyphMap;
-interface Tint {
-  background: string;
-  ink: string;
-}
 
 /**
  * Everything else a cashier MAY be granted, in the order a till uses them.
@@ -126,21 +126,6 @@ function ShortcutTile({ title, hint, icon, tint, onPress }: { title: string; hin
         ) : null}
       </View>
     </Pressable>
-  );
-}
-
-function SectionTitle({ title, action }: { title: string; action?: { label: string; onPress: () => void } }) {
-  return (
-    <View className="mx-[20px] mb-[8px] mt-[24px] flex-row items-baseline justify-between">
-      <Text accessibilityRole="header" className="font-sans-semibold text-[17px] text-richBlack">
-        {title}
-      </Text>
-      {action ? (
-        <Pressable onPress={action.onPress} accessibilityRole="button" accessibilityLabel={action.label} hitSlop={12} className="active:opacity-70">
-          <Text className="font-sans-semibold text-[14px] text-auth-heroEnd">{action.label}</Text>
-        </Pressable>
-      ) : null}
-    </View>
   );
 }
 
@@ -446,6 +431,7 @@ export default function StaffHomeScreen() {
           <Text className="font-sans-bold text-[17px] text-white">{t("endShift")}</Text>
         </Pressable>
       </ScrollView>
+      <HeroStatusStrip height={topInset} />
       <EndShiftSheet
         visible={endShiftOpen}
         actorName={data?.actorName}
