@@ -616,7 +616,7 @@ export function ManualEntryForm({
                 paymentType === type
                   ? "border-brand-green bg-brand-softGreen"
                   : "border-[#E5E7EB] bg-white"
-              }`}
+              } active:opacity-70`}
             >
               <Text
                 className={`font-sans-semibold ${

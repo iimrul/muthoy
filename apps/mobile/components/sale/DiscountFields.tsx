@@ -51,7 +51,7 @@ export function DiscountFields({ type, text, onChange, errorMessage }: DiscountF
             accessibilityRole="button"
             accessibilityLabel={label(value)}
             accessibilityState={{ selected: type === value }}
-            className={`flex-1 items-center rounded-lg border py-2 ${type === value ? 'border-brand-green bg-brand-softGreen' : 'border-midGray bg-white'}`}
+            className={`flex-1 items-center rounded-lg border py-2 ${type === value ? 'border-brand-green bg-brand-softGreen' : 'border-midGray bg-white'} active:opacity-70`}
           >
             <Text
               className={`font-sans-medium text-sm ${type === value ? 'text-brand-green' : 'text-richBlack'}`}

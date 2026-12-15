@@ -288,7 +288,7 @@ export default function EditMedicineScreen() {
               ],
             )
           }
-          className="h-12 items-center justify-center rounded-xl border border-error bg-white"
+          className="h-12 items-center justify-center rounded-xl border border-error bg-white active:opacity-70"
         >
           <Text className="font-sans-bold text-error">
             {t("archiveMedicineLabel")}

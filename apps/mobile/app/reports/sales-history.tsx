@@ -238,7 +238,7 @@ export default function SalesHistoryScreen() {
               <Pressable
                 key={value ?? "all"}
                 onPress={() => setStatus(value)}
-                className={`rounded-full px-4 py-2 ${status === value ? "bg-brand-green" : "bg-white"}`}
+                className={`rounded-full px-4 py-2 ${status === value ? "bg-brand-green" : "bg-white"} active:opacity-70`}
               >
                 <Text className={status === value ? "text-white" : ""}>
                   {statusLabel(value)}
@@ -269,7 +269,7 @@ export default function SalesHistoryScreen() {
                 ? router.push("/sale/held")
                 : void open(item.id)
             }
-            className="gap-1 rounded-lg bg-white p-4"
+            className="gap-1 rounded-lg bg-white p-4 active:opacity-70"
           >
             <View className="flex-row justify-between">
               <Text className="font-sans-semibold">{item.invoiceNo}</Text>
@@ -353,7 +353,7 @@ export default function SalesHistoryScreen() {
                     onPress={() => void refund()}
                     disabled={!online || !eligibility?.eligible || refunding}
                     accessibilityLabel={t("fullRefundLabel")}
-                    className="items-center rounded-lg bg-error py-4 disabled:opacity-40"
+                    className="items-center rounded-lg bg-error py-4 disabled:opacity-40 active:opacity-70"
                   >
                     <Text className="text-white">
                       {refunding ? t("refundClaimingAuthority") : t("fullRefundLabel")}

@@ -198,7 +198,7 @@ export default function EditBatchScreen() {
                     ? "increaseStockLabel"
                     : "decreaseStockLabel",
                 )}
-                className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border ${direction === value ? "border-brand-green bg-brand-softGreen" : "border-[#D1D5DB] bg-white"}`}
+                className={`h-11 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border ${direction === value ? "border-brand-green bg-brand-softGreen" : "border-[#D1D5DB] bg-white"} active:opacity-70`}
               >
                 <Feather
                   name={value === "increase" ? "plus" : "minus"}
@@ -240,7 +240,7 @@ export default function EditBatchScreen() {
                         ? "expiryDisposalLabel"
                         : "reconciliationLabel",
                   )}
-                  className={`flex-1 items-center rounded-lg border p-2 ${kind === value ? "border-brand-green bg-brand-softGreen" : "border-[#D1D5DB]"}`}
+                  className={`flex-1 items-center rounded-lg border p-2 ${kind === value ? "border-brand-green bg-brand-softGreen" : "border-[#D1D5DB]"} active:opacity-70`}
                 >
                   <Text
                     className={`text-center font-sans-semibold text-xs ${kind === value ? "text-brand-green" : "text-midGray"}`}
@@ -286,7 +286,7 @@ export default function EditBatchScreen() {
                 }),
               )
             }
-            className="h-12 items-center justify-center rounded-xl border border-brand-green bg-brand-softGreen disabled:opacity-40"
+            className="h-12 items-center justify-center rounded-xl border border-brand-green bg-brand-softGreen disabled:opacity-40 active:opacity-70"
           >
             <Text className="font-sans-bold text-brand-green">
               {t("postAdjustmentLabel")}
@@ -319,7 +319,7 @@ export default function EditBatchScreen() {
               ],
             )
           }
-          className="h-12 items-center justify-center rounded-xl border border-error bg-white"
+          className="h-12 items-center justify-center rounded-xl border border-error bg-white active:opacity-70"
         >
           <Text className="font-sans-bold text-error">
             {t("archiveBatchLabel")}

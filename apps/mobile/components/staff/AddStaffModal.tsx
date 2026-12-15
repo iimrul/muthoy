@@ -189,7 +189,7 @@ export function AddStaffModal({
               <View className="flex-row gap-2">
                 <Pressable
                   onPress={() => chooseRole("staff")}
-                  className={`flex-1 items-center rounded-xl p-3 ${role === "staff" ? "bg-brand-green" : "bg-brand-softGreen"}`}
+                  className={`flex-1 items-center rounded-xl p-3 ${role === "staff" ? "bg-brand-green" : "bg-brand-softGreen"} active:opacity-70`}
                 >
                   <Text className={role === "staff" ? "text-white" : ""}>
                     {t("cashier")}
@@ -198,7 +198,7 @@ export function AddStaffModal({
                 {isOwner ? (
                   <Pressable
                     onPress={() => chooseRole("manager")}
-                    className={`flex-1 items-center rounded-xl p-3 ${role === "manager" ? "bg-brand-green" : "bg-brand-softGreen"}`}
+                    className={`flex-1 items-center rounded-xl p-3 ${role === "manager" ? "bg-brand-green" : "bg-brand-softGreen"} active:opacity-70`}
                   >
                     <Text className={role === "manager" ? "text-white" : ""}>
                       {t("manager")}
@@ -230,7 +230,7 @@ export function AddStaffModal({
                 disabled={pinEntry.isSubmitting}
                 revealLastDigit
               />
-              <Pressable onPress={() => setStep("details")}>
+              <Pressable className="active:opacity-70" onPress={() => setStep("details")}>
                 <Text className="text-brand-green">{t("back")}</Text>
               </Pressable>
             </View>
@@ -244,7 +244,7 @@ export function AddStaffModal({
                       <Pressable
                         key={item}
                         onPress={() => choosePreset(item)}
-                        className={`flex-1 items-center rounded-xl p-2 ${preset === item ? "bg-brand-green" : "bg-brand-softGreen"}`}
+                        className={`flex-1 items-center rounded-xl p-2 ${preset === item ? "bg-brand-green" : "bg-brand-softGreen"} active:opacity-70`}
                       >
                         <Text className={preset === item ? "text-white" : ""}>
                           {item === "cashier"
@@ -268,14 +268,14 @@ export function AddStaffModal({
               <View className="flex-row gap-2">
                 <Pressable
                   onPress={() => setStep("pin")}
-                  className="flex-1 items-center rounded-xl bg-brand-softGreen p-3"
+                  className="flex-1 items-center rounded-xl bg-brand-softGreen p-3 active:opacity-70"
                 >
                   <Text>{t("back")}</Text>
                 </Pressable>
                 <Pressable
                   disabled={saving}
                   onPress={() => void save()}
-                  className="flex-1 items-center rounded-xl bg-brand-green p-3"
+                  className="flex-1 items-center rounded-xl bg-brand-green p-3 active:opacity-70"
                 >
                   {saving ? (
                     <ActivityIndicator color="white" />

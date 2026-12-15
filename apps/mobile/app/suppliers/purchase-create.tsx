@@ -465,7 +465,7 @@ export default function PurchaseCreateScreen() {
                 <Pressable
                   key={supplier.id}
                   onPress={() => setSelectedSupplierId(supplier.id)}
-                  className={`rounded-lg border p-3 ${selectedSupplierId === supplier.id ? 'border-brand-green bg-brand-softGreen' : 'border-midGray'}`}
+                  className={`rounded-lg border p-3 ${selectedSupplierId === supplier.id ? 'border-brand-green bg-brand-softGreen' : 'border-midGray'} active:opacity-70`}
                 >
                   <Text className="font-sans-medium text-richBlack active:opacity-70">{supplier.name}</Text>
                 </Pressable>
@@ -505,7 +505,7 @@ export default function PurchaseCreateScreen() {
                             <Pressable
                               key={match.medicine.medicineId}
                               onPress={() => handleUseCandidateMatch(candidate, match.medicine)}
-                              className="flex-row items-center justify-between rounded-xl border border-brand-green/40 px-3 py-2"
+                              className="flex-row items-center justify-between rounded-xl border border-brand-green/40 px-3 py-2 active:opacity-70"
                             >
                               <Text className="font-sans-medium text-sm text-richBlack">{match.medicine.name}</Text>
                               <Text className="font-mono text-xs text-brand-green">{formatPercent(match.score / 100)}</Text>
@@ -526,7 +526,7 @@ export default function PurchaseCreateScreen() {
                           <Pressable
                             onPress={() => void handleCreateMedicineForCandidate(candidate)}
                             disabled={isCreatingMedicine || !newMedicineName.trim()}
-                            className="items-center rounded-lg bg-brand-green py-2 disabled:opacity-50"
+                            className="items-center rounded-lg bg-brand-green py-2 disabled:opacity-50 active:opacity-70"
                           >
                             <Text className="font-sans-semibold text-white">{isCreatingMedicine ? t('creatingLabel') : t('createAndUseLabel')}</Text>
                           </Pressable>
@@ -535,13 +535,13 @@ export default function PurchaseCreateScreen() {
                         <View className="flex-row gap-2">
                           <Pressable
                             onPress={() => { setAddNewCandidateId(candidate.candidateId); setNewMedicineName(candidate.name ?? ''); }}
-                            className="flex-1 items-center rounded-lg border border-brand-green py-2"
+                            className="flex-1 items-center rounded-lg border border-brand-green py-2 active:opacity-70"
                           >
                             <Text className="font-sans-semibold text-xs text-brand-green">{t('addAsNewMedicine')}</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => handleDismissCandidate(candidate.candidateId)}
-                            className="flex-1 items-center rounded-lg border border-midGray py-2"
+                            className="flex-1 items-center rounded-lg border border-midGray py-2 active:opacity-70"
                           >
                             <Text className="font-sans-semibold text-xs text-midGray">{t('dismissLabel')}</Text>
                           </Pressable>
@@ -560,7 +560,7 @@ export default function PurchaseCreateScreen() {
                   onPress={() => setIsScannerOpen(true)}
                   accessibilityRole="button"
                   accessibilityLabel="Scan another line"
-                  className="rounded-full border border-brand-green px-3 py-1.5"
+                  className="rounded-full border border-brand-green px-3 py-1.5 active:opacity-70"
                 >
                   <Text className="font-sans-semibold text-xs text-brand-green">📷 {t('scanLabel')}</Text>
                 </Pressable>
@@ -572,7 +572,7 @@ export default function PurchaseCreateScreen() {
                 className="rounded-lg border border-midGray px-4 py-3 font-sans text-base text-richBlack"
               />
               {medicineResults.map((medicine) => (
-                <Pressable key={medicine.medicineId} onPress={() => handleSelectMedicine(medicine)} className="rounded-lg bg-brand-softGreen p-3">
+                <Pressable key={medicine.medicineId} onPress={() => handleSelectMedicine(medicine)} className="rounded-lg bg-brand-softGreen p-3 active:opacity-70">
                   <Text className="font-sans-medium text-richBlack">{medicine.name}</Text>
                   {medicine.generic ? <Text className="font-sans text-xs text-midGray">{medicine.generic}</Text> : null}
                 </Pressable>
@@ -589,7 +589,7 @@ export default function PurchaseCreateScreen() {
                 <Switch value={isPendingLine} onValueChange={setIsPendingLine} />
               </View>
 
-              <Pressable onPress={handleSubmit(handleAddLine)} className="items-center rounded-lg border border-brand-green py-3">
+              <Pressable onPress={handleSubmit(handleAddLine)} className="items-center rounded-lg border border-brand-green py-3 active:opacity-70">
                 <Text className="font-sans-semibold text-brand-green">{t('addLineLabel')}</Text>
               </Pressable>
             </View>
@@ -605,7 +605,7 @@ export default function PurchaseCreateScreen() {
                       </View>
                     ) : null}
                   </View>
-                  <Pressable onPress={() => setLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
+                  <Pressable className="active:opacity-70" onPress={() => setLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
                     <Text className="font-sans-medium text-error">{t('removeLabel')}</Text>
                   </Pressable>
                 </View>
@@ -629,7 +629,7 @@ export default function PurchaseCreateScreen() {
             </View>
             <Pressable
               onPress={handleContinueToConfirm}
-              className="items-center rounded-lg bg-brand-green py-3.5"
+              className="items-center rounded-lg bg-brand-green py-3.5 active:opacity-70"
             >
               <Text className="font-sans-semibold text-white">{t('continueLabel')}</Text>
             </Pressable>
@@ -669,7 +669,7 @@ export default function PurchaseCreateScreen() {
                   <Pressable
                     key={type}
                     onPress={() => setPaymentType(type)}
-                    className={`flex-1 items-center rounded-lg border py-3 ${paymentType === type ? 'border-brand-green bg-brand-green' : 'border-midGray bg-white'}`}
+                    className={`flex-1 items-center rounded-lg border py-3 ${paymentType === type ? 'border-brand-green bg-brand-green' : 'border-midGray bg-white'} active:opacity-70`}
                   >
                     <Text className={`font-sans-semibold ${paymentType === type ? 'text-white' : 'text-richBlack'}`}>
                       {type === 'cod' ? t('codLabel') : t('onCreditLabel')}
@@ -688,7 +688,7 @@ export default function PurchaseCreateScreen() {
                 <Text className="font-sans text-sm text-amber-800">{t('duplicateWasRecordedToday')}</Text>
                 <Pressable
                   onPress={() => setDuplicateAcknowledged((current) => !current)}
-                  className="flex-row items-center gap-2"
+                  className="flex-row items-center gap-2 active:opacity-70"
                 >
                   <View className={`h-5 w-5 items-center justify-center rounded border ${duplicateAcknowledged ? 'border-brand-green bg-brand-green' : 'border-amber-800'}`}>
                     {duplicateAcknowledged ? <Text className="text-xs text-white">✓</Text> : null}
@@ -704,7 +704,7 @@ export default function PurchaseCreateScreen() {
             <Pressable
               onPress={() => void handleConfirm()}
               disabled={isSubmitting || (duplicateMatch !== null && !duplicateAcknowledged)}
-              className="flex-row items-center justify-center gap-2 rounded-lg bg-brand-green py-4 disabled:opacity-50"
+              className="flex-row items-center justify-center gap-2 rounded-lg bg-brand-green py-4 disabled:opacity-50 active:opacity-70"
             >
               <Text className="font-sans-bold text-white">{isSubmitting ? t('confirmingLabel') : `✓ ${t('confirmInvoiceLabel')}`}</Text>
             </Pressable>

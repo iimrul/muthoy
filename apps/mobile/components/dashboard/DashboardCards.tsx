@@ -194,7 +194,7 @@ export function AlertCard({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${rows.length ? actionLabel : emptyLabel}`}
-      className={`rounded-2xl border p-4 shadow-sm ${palette.container}`}
+      className={`rounded-2xl border p-4 shadow-sm ${palette.container} active:opacity-70`}
     >
       <View className="flex-row items-start gap-3 active:opacity-70">
         <View
@@ -276,7 +276,7 @@ export function SectionHeader({
     <View className="flex-row items-center justify-between">
       <Text className="font-sans-bold text-sm text-brand-green">{title}</Text>
       {actionLabel && onPressAction ? (
-        <Pressable
+        <Pressable className="active:opacity-70"
           onPress={onPressAction}
           accessibilityRole="button"
           accessibilityLabel={`${actionLabel} — ${title}`}

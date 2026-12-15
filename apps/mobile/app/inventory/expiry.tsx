@@ -526,7 +526,7 @@ function DiscountSheet({ target, onClose, onDone }: {
               onPress={close}
               accessibilityRole="button"
               accessibilityLabel={t("cancel")}
-              className="h-9 w-9 items-center justify-center rounded-full bg-white/20"
+              className="h-9 w-9 items-center justify-center rounded-full bg-white/20 active:opacity-70"
             >
               <Feather name="x" size={18} color={colors.white} />
             </Pressable>
@@ -560,7 +560,7 @@ function DiscountSheet({ target, onClose, onDone }: {
                       }}
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected }}
-                      className={`h-14 flex-1 items-center justify-center rounded-xl ${isSelected ? "bg-brand-green" : "bg-auth-neutralFill"}`}
+                      className={`h-14 flex-1 items-center justify-center rounded-xl ${isSelected ? "bg-brand-green" : "bg-auth-neutralFill"} active:opacity-70`}
                     >
                       <Text className={`font-sans-bold text-lg ${isSelected ? "text-white" : "text-richBlack"}`}>
                         {formatNumber(preset)}%

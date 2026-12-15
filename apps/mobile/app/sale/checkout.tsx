@@ -625,7 +625,7 @@ export default function CheckoutScreen() {
             <Pressable
               key={type}
               onPress={() => choosePayment(type)}
-              className={`flex-1 items-center rounded-lg py-3 ${paymentType === type ? "bg-brand-green" : "bg-white"}`}
+              className={`flex-1 items-center rounded-lg py-3 ${paymentType === type ? "bg-brand-green" : "bg-white"} active:opacity-70`}
             >
               <Text className={`font-sans-semibold ${paymentType === type ? "text-white" : "text-richBlack"}`}>
                 {type === "cash"
@@ -685,7 +685,7 @@ export default function CheckoutScreen() {
             <View className="flex-row gap-2">
               <Pressable
                 onPress={() => setNewCustomer(false)}
-                className={`flex-1 items-center rounded-lg border py-2 ${!newCustomer ? "border-brand-green bg-brand-softGreen" : "border-midGray bg-white"}`}
+                className={`flex-1 items-center rounded-lg border py-2 ${!newCustomer ? "border-brand-green bg-brand-softGreen" : "border-midGray bg-white"} active:opacity-70`}
               >
                 <Text className={`font-sans-medium text-sm ${!newCustomer ? "text-brand-green" : "text-richBlack"}`}>
                   {t("existingLabel")}
@@ -693,7 +693,7 @@ export default function CheckoutScreen() {
               </Pressable>
               <Pressable
                 onPress={() => setNewCustomer(true)}
-                className={`flex-1 items-center rounded-lg border py-2 ${newCustomer ? "border-brand-green bg-brand-softGreen" : "border-midGray bg-white"}`}
+                className={`flex-1 items-center rounded-lg border py-2 ${newCustomer ? "border-brand-green bg-brand-softGreen" : "border-midGray bg-white"} active:opacity-70`}
               >
                 <Text className={`font-sans-medium text-sm ${newCustomer ? "text-brand-green" : "text-richBlack"}`}>
                   {t("newCustomerLabel")}
@@ -731,7 +731,7 @@ export default function CheckoutScreen() {
                   <Pressable
                     key={row.id}
                     onPress={() => setCustomerId(row.id)}
-                    className={`rounded-lg border p-3 ${customerId === row.id ? "border-brand-green bg-brand-softGreen" : "border-midGray"}`}
+                    className={`rounded-lg border p-3 ${customerId === row.id ? "border-brand-green bg-brand-softGreen" : "border-midGray"} active:opacity-70`}
                   >
                     <Text className="font-sans-medium text-richBlack">{row.name}</Text>
                     <Text className="text-xs text-midGray">{row.phone}</Text>
@@ -771,7 +771,7 @@ export default function CheckoutScreen() {
           />
           <Pressable
             onPress={() => setScannerVisible(true)}
-            className="flex-row items-center justify-center gap-2 rounded-lg border border-brand-green p-3"
+            className="flex-row items-center justify-center gap-2 rounded-lg border border-brand-green p-3 active:opacity-70"
           >
             <Feather name="camera" size={16} color="#059669" />
             <Text className="font-sans-medium text-brand-green">
@@ -811,7 +811,7 @@ export default function CheckoutScreen() {
                 ? t("confirmRefreshedTotalLabel")
                 : t("confirmSaleLabel")
           }
-          className="items-center rounded-lg bg-brand-green py-4 disabled:opacity-50"
+          className="items-center rounded-lg bg-brand-green py-4 disabled:opacity-50 active:opacity-70"
         >
           <Text className="font-sans-semibold text-white">
             {hasStockIssue
@@ -830,7 +830,7 @@ export default function CheckoutScreen() {
               disabled={holding}
               accessibilityRole="button"
               accessibilityLabel={t("holdSaleLabel")}
-              className="flex-1 items-center rounded-lg border border-brand-green py-3 disabled:opacity-50"
+              className="flex-1 items-center rounded-lg border border-brand-green py-3 disabled:opacity-50 active:opacity-70"
             >
               <Text className="font-sans-semibold text-brand-green">
                 {holding ? t("holdingSaleLabel") : t("holdSaleLabel")}
@@ -841,7 +841,7 @@ export default function CheckoutScreen() {
             onPress={() => void cancelCurrent()}
             accessibilityRole="button"
             accessibilityLabel={t("cancelSaleLabel")}
-            className="flex-1 items-center rounded-lg border border-error py-3"
+            className="flex-1 items-center rounded-lg border border-error py-3 active:opacity-70"
           >
             <Text className="font-sans-semibold text-error">{t("cancelSaleLabel")}</Text>
           </Pressable>

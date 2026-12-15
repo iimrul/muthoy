@@ -301,7 +301,7 @@ export default function SaleEntryScreen() {
         <Pressable
           onPress={() => router.push("/sale/held")}
           accessibilityLabel={t("heldSalesLabel")}
-          className="flex-row items-center gap-1 rounded-lg border border-midGray bg-white px-3"
+          className="flex-row items-center gap-1 rounded-lg border border-midGray bg-white px-3 active:opacity-70"
         >
           <Feather name="clock" size={14} color="#1A1A1A" />
           <Text className="text-xs text-richBlack">
@@ -319,7 +319,7 @@ export default function SaleEntryScreen() {
                 onPress={() => setMode(pill.value)}
                 className={`flex-row items-center gap-1.5 rounded-full px-3 py-2 ${
                   active ? "bg-brand-green" : "bg-white"
-                }`}
+                } active:opacity-70`}
               >
                 <Feather
                   name={pill.icon}
@@ -488,7 +488,7 @@ export default function SaleEntryScreen() {
       {cartCount > 0 ? (
         <Pressable
           onPress={() => router.push("/sale/checkout")}
-          className="absolute bottom-4 right-4 items-center gap-1 rounded-2xl border-2 border-brand-deepGreen bg-white px-4 py-3"
+          className="absolute bottom-4 right-4 items-center gap-1 rounded-2xl border-2 border-brand-deepGreen bg-white px-4 py-3 active:opacity-70"
         >
           <View className="flex-row items-center gap-1.5">
             <Feather name="shopping-cart" size={14} color="#006948" />
@@ -532,7 +532,7 @@ export default function SaleEntryScreen() {
                 key={candidate.medicineId}
                 disabled={Boolean(candidate.disabledReason)}
                 onPress={() => void addBarcodeCandidate(candidate)}
-                className="rounded-lg border border-midGray p-4 disabled:opacity-40"
+                className="rounded-lg border border-midGray p-4 disabled:opacity-40 active:opacity-70"
               >
                 <Text>{candidate.name}</Text>
                 <Text className="text-xs text-midGray">
@@ -543,7 +543,7 @@ export default function SaleEntryScreen() {
             ))}
             <Pressable
               onPress={() => setBarcodeCandidates([])}
-              className="items-center p-3"
+              className="items-center p-3 active:opacity-70"
             >
               <Text>{t("cancelLabel")}</Text>
             </Pressable>

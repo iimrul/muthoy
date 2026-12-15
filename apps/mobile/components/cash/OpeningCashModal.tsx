@@ -120,7 +120,7 @@ export function OpeningCashModal({
                     isActive
                       ? "border-brand-green bg-brand-softGreen"
                       : "border-midGray/40 bg-white"
-                  }`}
+                  } active:opacity-70`}
                 >
                   <Text className="font-mono text-sm text-richBlack active:opacity-70">
                     ৳{formatNumber(taka)}
@@ -160,7 +160,7 @@ export function OpeningCashModal({
             disabled={!canSave}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canSave }}
-            className={`items-center rounded-2xl bg-brand-green py-4 ${canSave ? "" : "opacity-40"}`}
+            className={`items-center rounded-2xl bg-brand-green py-4 ${canSave ? "" : "opacity-40"} active:opacity-70`}
           >
             <Text className="font-sans-bold text-white">
               {t("saveOpeningCash")}
@@ -170,7 +170,7 @@ export function OpeningCashModal({
           <Pressable
             onPress={handleClose}
             accessibilityRole="button"
-            className="items-center rounded-2xl border border-midGray/40 py-3"
+            className="items-center rounded-2xl border border-midGray/40 py-3 active:opacity-70"
           >
             <Text className="font-sans-semibold text-midGray">
               {t("cancel")}

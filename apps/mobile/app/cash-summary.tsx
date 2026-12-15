@@ -263,7 +263,7 @@ export default function CashSummaryScreen() {
             disabled={!canReconcile}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canReconcile }}
-            className={`items-center rounded-xl bg-brand-green py-3 ${canReconcile ? "" : "opacity-40"}`}
+            className={`items-center rounded-xl bg-brand-green py-3 ${canReconcile ? "" : "opacity-40"} active:opacity-70`}
           >
             <Text className="font-sans-semibold text-white">
               {isReconciling ? "…" : t("reconcile")}
@@ -312,7 +312,7 @@ export default function CashSummaryScreen() {
         <Pressable
           onPress={() => router.push("/expenses")}
           accessibilityRole="button"
-          className="items-center rounded-xl border border-brand-green bg-white py-3"
+          className="items-center rounded-xl border border-brand-green bg-white py-3 active:opacity-70"
         >
           <Text className="font-sans-semibold text-brand-green">
             {t("expense")}

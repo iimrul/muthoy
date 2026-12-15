@@ -264,7 +264,7 @@ export default function CustomerDetailScreen() {
                 <Pressable
                   key={mode}
                   onPress={() => setViewMode(mode)}
-                  className={`flex-1 items-center rounded-xl py-2.5 ${viewMode === mode ? 'bg-brand-green' : ''}`}
+                  className={`flex-1 items-center rounded-xl py-2.5 ${viewMode === mode ? 'bg-brand-green' : ''} active:opacity-70`}
                 >
                   <Text className={`font-sans-semibold text-sm ${viewMode === mode ? 'text-white' : 'text-richBlack'}`}>
                     {mode === 'purchases' ? t('purchaseHistoryLabel') : t('settledHistoryLabel')}
@@ -279,7 +279,7 @@ export default function CustomerDetailScreen() {
                   <Pressable
                     key={filter}
                     onPress={() => setStatusFilter(filter)}
-                    className={`rounded-full border px-3 py-1.5 ${statusFilter === filter ? 'border-brand-green bg-brand-green' : 'border-midGray/40'}`}
+                    className={`rounded-full border px-3 py-1.5 ${statusFilter === filter ? 'border-brand-green bg-brand-green' : 'border-midGray/40'} active:opacity-70`}
                   >
                     <Text className={`font-sans-medium text-xs capitalize ${statusFilter === filter ? 'text-white' : 'text-richBlack'}`}>
                       {filter === 'all' ? t('allStatusLabel') : filter === 'unpaid' ? t('unpaidLabel') : t('partialLabel')}

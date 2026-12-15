@@ -141,7 +141,7 @@ export function PaymentSheet({
                     onPress={() => setMethod(option)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: method === option }}
-                    className={`rounded-full border px-3 py-2 ${method === option ? "border-brand-green bg-brand-green" : "border-midGray/40"}`}
+                    className={`rounded-full border px-3 py-2 ${method === option ? "border-brand-green bg-brand-green" : "border-midGray/40"} active:opacity-70`}
                   >
                     <Text className={`font-sans-medium text-xs ${method === option ? "text-white" : "text-richBlack"}`}>
                       {paymentMethodLabel(option, t)}
@@ -158,7 +158,7 @@ export function PaymentSheet({
             ) : null}
 
             <View className="flex-row gap-3">
-              <Pressable onPress={handleDismiss} className="flex-1 items-center rounded-2xl border border-midGray/40 py-4">
+              <Pressable onPress={handleDismiss} className="flex-1 items-center rounded-2xl border border-midGray/40 py-4 active:opacity-70">
                 <Text className="font-sans-semibold text-midGray">{t("cancel")}</Text>
               </Pressable>
               <Pressable
@@ -166,7 +166,7 @@ export function PaymentSheet({
                 disabled={!canConfirm}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !canConfirm }}
-                className={`flex-1 items-center rounded-2xl bg-brand-green py-4 ${canConfirm ? "" : "opacity-40"}`}
+                className={`flex-1 items-center rounded-2xl bg-brand-green py-4 ${canConfirm ? "" : "opacity-40"} active:opacity-70`}
               >
                 <Text className="font-sans-bold text-white">{isSubmitting ? t("confirmingLabel") : t("confirmPaymentLabel")}</Text>
               </Pressable>

@@ -191,7 +191,7 @@ export function PurchaseReturnSheet({
                   onPress={() => setQtyText(String(maxReturnable))}
                   disabled={maxReturnable <= 0}
                   accessibilityRole="button"
-                  className={`rounded-full border px-3 py-2 ${maxReturnable <= 0 ? 'border-midGray/20 opacity-40' : 'border-midGray/40'}`}
+                  className={`rounded-full border px-3 py-2 ${maxReturnable <= 0 ? 'border-midGray/20 opacity-40' : 'border-midGray/40'} active:opacity-70`}
                 >
                   <Text className="font-sans-medium text-xs text-richBlack active:opacity-70">{t('maxChipLabel')}</Text>
                 </Pressable>
@@ -216,7 +216,7 @@ export function PurchaseReturnSheet({
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: selectedSlug === slug }}
-                    className={`rounded-full border px-3 py-2 ${selectedSlug === slug ? 'border-brand-green bg-brand-green' : 'border-midGray/40'}`}
+                    className={`rounded-full border px-3 py-2 ${selectedSlug === slug ? 'border-brand-green bg-brand-green' : 'border-midGray/40'} active:opacity-70`}
                   >
                     <Text className={`font-sans-medium text-xs ${selectedSlug === slug ? 'text-white' : 'text-richBlack'}`}>
                       {returnReasonLabel(slug, t)}
@@ -279,7 +279,7 @@ export function PurchaseReturnSheet({
               <Pressable
                 onPress={handleDismiss}
                 accessibilityRole="button"
-                className="flex-1 items-center rounded-2xl border border-midGray/40 py-3"
+                className="flex-1 items-center rounded-2xl border border-midGray/40 py-3 active:opacity-70"
               >
                 <Text className="font-sans-semibold text-midGray">{t('cancel')}</Text>
               </Pressable>
@@ -288,7 +288,7 @@ export function PurchaseReturnSheet({
                 disabled={!canSave}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !canSave }}
-                className={`flex-1 items-center rounded-2xl bg-brand-green py-4 ${canSave ? '' : 'opacity-40'}`}
+                className={`flex-1 items-center rounded-2xl bg-brand-green py-4 ${canSave ? '' : 'opacity-40'} active:opacity-70`}
               >
                 <Text className="font-sans-bold text-white">{isSubmitting ? t('confirmingReturnLabel') : t('confirmReturnLabel')}</Text>
               </Pressable>

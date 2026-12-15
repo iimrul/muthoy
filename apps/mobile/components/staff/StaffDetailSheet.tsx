@@ -173,7 +173,7 @@ export function StaffDetailSheet({
               <Pressable
                 key={item}
                 onPress={() => setRange(item)}
-                className={`flex-1 items-center rounded-xl p-3 ${range === item ? "bg-brand-green" : "bg-white"}`}
+                className={`flex-1 items-center rounded-xl p-3 ${range === item ? "bg-brand-green" : "bg-white"} active:opacity-70`}
               >
                 <Text className={range === item ? "text-white" : ""}>
                   {item === "today"
@@ -222,7 +222,7 @@ export function StaffDetailSheet({
                     ),
                   )
                 }
-                className="items-center rounded-xl bg-brand-green p-3"
+                className="items-center rounded-xl bg-brand-green p-3 active:opacity-70"
               >
                 <Text className="text-white">{t("save")}</Text>
               </Pressable>
@@ -232,7 +232,7 @@ export function StaffDetailSheet({
             <View className="gap-2 rounded-xl bg-white p-4">
               <Pressable
                 onPress={() => setResetOpen(true)}
-                className="rounded-xl bg-brand-softGreen p-3"
+                className="rounded-xl bg-brand-softGreen p-3 active:opacity-70"
               >
                 <Text className="text-center font-sans-semibold">
                   {t("resetPin")}
@@ -251,7 +251,7 @@ export function StaffDetailSheet({
                       ),
                   )
                 }
-                className="rounded-xl bg-warningBg p-3"
+                className="rounded-xl bg-warningBg p-3 active:opacity-70"
               >
                 <Text className="text-center font-sans-semibold text-warning">
                   {staff.isActive ? t("deactivate") : t("activate")}
@@ -268,7 +268,7 @@ export function StaffDetailSheet({
                       ),
                   )
                 }
-                className="rounded-xl bg-errorBg p-3"
+                className="rounded-xl bg-errorBg p-3 active:opacity-70"
               >
                 <Text className="text-center font-sans-semibold text-error">
                   {t("removeStaff")}
@@ -300,7 +300,7 @@ export function StaffDetailSheet({
                 disabled={pinEntry.isSubmitting}
                 revealLastDigit
               />
-              <Pressable onPress={closeResetPin}>
+              <Pressable className="active:opacity-70" onPress={closeResetPin}>
                 <Text>{t("cancel")}</Text>
               </Pressable>
             </View>

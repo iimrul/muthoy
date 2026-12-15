@@ -108,7 +108,7 @@ export default function AddMedicineScreen() {
             accessibilityLabel={t("manualEntryTitle")}
             className={`flex-1 items-center rounded-xl px-4 py-2 ${
               tab === "manual" ? "bg-brand-green" : "bg-[#F3F4F6]"
-            }`}
+            } active:opacity-70`}
           >
             <Text
               className={`font-sans-semibold text-sm ${

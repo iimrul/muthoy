@@ -94,7 +94,7 @@ export default function StaffSalesViewScreen() {
             <Pressable
               key={value ?? "all"}
               onPress={() => setAction(value)}
-              className={`rounded-full px-3 py-2 ${action === value ? "bg-brand-green" : "bg-white"}`}
+              className={`rounded-full px-3 py-2 ${action === value ? "bg-brand-green" : "bg-white"} active:opacity-70`}
             >
               <Text className={action === value ? "text-white" : ""}>
                 {actionLabel(value)}

@@ -92,7 +92,7 @@ function Row({
       accessibilityRole={onPress ? "button" : undefined}
       disabled={disabled || !onPress}
       onPress={onPress}
-      className={`flex-row items-center gap-3 border-b border-brand-softGreen py-4 ${disabled ? "opacity-40" : ""}`}
+      className={`flex-row items-center gap-3 border-b border-brand-softGreen py-4 ${disabled ? "opacity-40" : ""} active:opacity-70`}
     >
       {icon ? (
         <View className="h-10 w-10 items-center justify-center rounded-full active:opacity-70" style={{ backgroundColor: iconBg ?? "#ECFDF5" }}>
@@ -130,7 +130,7 @@ function ToggleRow({
     <Pressable
       disabled={disabled}
       onPress={() => onChange(!value)}
-      className={`flex-row items-center justify-between py-3 ${disabled ? "opacity-40" : ""}`}
+      className={`flex-row items-center justify-between py-3 ${disabled ? "opacity-40" : ""} active:opacity-70`}
     >
       <Text className="font-sans text-sm">{label}</Text>
       <View
@@ -240,7 +240,7 @@ export default function SettingsScreen() {
         <View className="rounded-xl bg-white px-4">
           {/* Prototype Settings "Your Plan" row: shield bubble, badge, and an
               Upgrade cue for anything below Ultra. */}
-          <Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')} className="flex-row items-center gap-3 border-b border-brand-softGreen py-4">
+          <Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')} className="flex-row items-center gap-3 border-b border-brand-softGreen py-4 active:opacity-70">
             <View className="h-10 w-10 items-center justify-center rounded-full bg-[#ECFDF5]"><Feather name="shield" size={19} color="#059669" /></View>
             <View className="flex-1">
               <Text className="font-sans-semibold text-sm">{locale === 'bn' ? 'আপনার প্ল্যান' : 'Your Plan'}</Text>
@@ -307,7 +307,7 @@ export default function SettingsScreen() {
         </View>
         <Pressable
           onPress={logout}
-          className="items-center rounded-xl bg-error p-4"
+          className="items-center rounded-xl bg-error p-4 active:opacity-70"
         >
           <Text className="font-sans-bold text-white">{t("logout")}</Text>
         </Pressable>
@@ -404,28 +404,28 @@ function TaxSettingsModal({ visible, settings, session, onClose, onSaved }: {
             {bn ? 'MRP-এর মধ্যেই ট্যাক্স অন্তর্ভুক্ত। বিক্রির মোট বাড়বে না।' : 'Tax is extracted from the MRP. The sale total will not increase.'}
           </Text>
           <View className="flex-row items-center justify-center gap-5 rounded-2xl bg-brand-softGreen p-4">
-            <Pressable onPress={() => adjust(-50)} className="h-11 w-11 items-center justify-center rounded-full bg-white">
+            <Pressable onPress={() => adjust(-50)} className="h-11 w-11 items-center justify-center rounded-full bg-white active:opacity-70">
               <Text className="font-sans-bold text-xl text-brand-green">−</Text>
             </Pressable>
             <Text className="min-w-24 text-center font-mono text-3xl text-richBlack">{draft.rateBp / 100}%</Text>
-            <Pressable onPress={() => adjust(50)} className="h-11 w-11 items-center justify-center rounded-full bg-white">
+            <Pressable onPress={() => adjust(50)} className="h-11 w-11 items-center justify-center rounded-full bg-white active:opacity-70">
               <Text className="font-sans-bold text-xl text-brand-green">+</Text>
             </Pressable>
           </View>
           <View className="flex-row gap-2">
             {['VAT', 'GST'].map((label) => (
               <Pressable key={label} onPress={() => setDraft({ ...draft, label })}
-                className={`flex-1 items-center rounded-xl border p-3 ${draft.label === label ? 'border-brand-green bg-brand-softGreen' : 'border-midGray'}`}>
+                className={`flex-1 items-center rounded-xl border p-3 ${draft.label === label ? 'border-brand-green bg-brand-softGreen' : 'border-midGray'} active:opacity-70`}>
                 <Text className="font-sans-semibold text-richBlack">{label}</Text>
               </Pressable>
             ))}
           </View>
           {error ? <Text className="font-sans text-sm text-error">{error}</Text> : null}
           <View className="flex-row gap-2">
-            <Pressable onPress={onClose} className="flex-1 items-center rounded-xl bg-brand-softGreen p-3">
+            <Pressable onPress={onClose} className="flex-1 items-center rounded-xl bg-brand-softGreen p-3 active:opacity-70">
               <Text className="font-sans-semibold text-richBlack">{bn ? 'বাতিল' : 'Cancel'}</Text>
             </Pressable>
-            <Pressable disabled={saving} onPress={() => void save()} className="flex-1 items-center rounded-xl bg-brand-green p-3 disabled:opacity-50">
+            <Pressable disabled={saving} onPress={() => void save()} className="flex-1 items-center rounded-xl bg-brand-green p-3 disabled:opacity-50 active:opacity-70">
               <Text className="font-sans-semibold text-white">{saving ? '…' : (bn ? 'সংরক্ষণ' : 'Save')}</Text>
             </Pressable>
           </View>
@@ -517,10 +517,10 @@ function B2SettingsModal({
             onChange={(closingHour) => setDraft({ ...draft, closingHour })}
           />
           <View className="flex-row gap-2">
-            <Pressable onPress={onClose} className="flex-1 items-center rounded-xl bg-brand-softGreen p-3">
+            <Pressable onPress={onClose} className="flex-1 items-center rounded-xl bg-brand-softGreen p-3 active:opacity-70">
               <Text>Cancel</Text>
             </Pressable>
-            <Pressable disabled={saving} onPress={() => void save()} className="flex-1 items-center rounded-xl bg-brand-green p-3 disabled:opacity-50">
+            <Pressable disabled={saving} onPress={() => void save()} className="flex-1 items-center rounded-xl bg-brand-green p-3 disabled:opacity-50 active:opacity-70">
               <Text className="text-white">{saving ? "Saving…" : "Save"}</Text>
             </Pressable>
           </View>
@@ -654,14 +654,14 @@ function ProfileModal({
           <View className="flex-row gap-2">
             <Pressable
               onPress={onClose}
-              className="flex-1 items-center rounded-xl bg-brand-softGreen p-3"
+              className="flex-1 items-center rounded-xl bg-brand-softGreen p-3 active:opacity-70"
             >
               <Text>{t("cancel")}</Text>
             </Pressable>
             <Pressable
               disabled={saving}
               onPress={() => void save()}
-              className="flex-1 items-center rounded-xl bg-brand-green p-3"
+              className="flex-1 items-center rounded-xl bg-brand-green p-3 active:opacity-70"
             >
               <Text className="text-white">{saving ? "…" : t("save")}</Text>
             </Pressable>
@@ -748,13 +748,13 @@ function NotificationSettingsModal({
           <View className="flex-row gap-2">
             <Pressable
               onPress={onClose}
-              className="flex-1 items-center rounded-xl bg-brand-softGreen p-3"
+              className="flex-1 items-center rounded-xl bg-brand-softGreen p-3 active:opacity-70"
             >
               <Text>{t("cancel")}</Text>
             </Pressable>
             <Pressable
               onPress={() => void save()}
-              className="flex-1 items-center rounded-xl bg-brand-green p-3"
+              className="flex-1 items-center rounded-xl bg-brand-green p-3 active:opacity-70"
             >
               <Text className="text-white">{t("save")}</Text>
             </Pressable>
@@ -862,7 +862,7 @@ function ChangePinModal({
             error={Boolean(error)}
             revealLastDigit={step === "new"}
           />
-          <Pressable accessibilityRole="button" onPress={onClose} className="px-4 py-2">
+          <Pressable accessibilityRole="button" onPress={onClose} className="px-4 py-2 active:opacity-70">
             <Text className={`${face} text-midGray`}>{t("cancel")}</Text>
           </Pressable>
         </View>

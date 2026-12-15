@@ -177,7 +177,7 @@ const CartRow = memo(function CartRow({
           <Text className="font-mono text-base text-brand-green">
             {formatMoney(lineTotal)}
           </Text>
-          <Pressable
+          <Pressable className="active:opacity-70"
             onPress={() => onRemove(item.medicineId)}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${item.medicineName}`}
@@ -204,7 +204,7 @@ const CartRow = memo(function CartRow({
             onPress={() => setQuantity(quantity)}
             accessibilityRole="button"
             accessibilityLabel={`Set ${item.medicineName} quantity to ${quantity}`}
-            className={`flex-1 items-center rounded-lg py-2 ${item.quantity === quantity ? "bg-brand-green" : "bg-brand-softGreen"} disabled:opacity-30`}
+            className={`flex-1 items-center rounded-lg py-2 ${item.quantity === quantity ? "bg-brand-green" : "bg-brand-softGreen"} disabled:opacity-30 active:opacity-70`}
           >
             <Text
               className={`font-mono text-xs ${item.quantity === quantity ? "text-white" : "text-richBlack"}`}

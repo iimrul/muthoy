@@ -60,7 +60,7 @@ export function DuplicateExpenseModal({ visible, match, onCancel, onLogAnyway, i
               disabled={isSaving}
               accessibilityRole="button"
               accessibilityState={{ disabled: isSaving }}
-              className={`flex-1 items-center rounded-lg bg-brand-green py-3 ${isSaving ? 'opacity-50' : ''}`}
+              className={`flex-1 items-center rounded-lg bg-brand-green py-3 ${isSaving ? 'opacity-50' : ''} active:opacity-70`}
             >
               <Text className="font-sans-semibold text-sm text-white active:opacity-70">
                 {isSaving ? t('savingExpense') : t('logAnyway')}

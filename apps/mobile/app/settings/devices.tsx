@@ -196,7 +196,7 @@ export default function DevicesScreen() {
             }}
             className={`flex-row items-center justify-center gap-2 rounded-xl py-3 disabled:opacity-40 ${
               enforced ? 'border-2 border-error' : 'bg-brand-green'
-            }`}
+            } active:opacity-70`}
           >
             <Feather
               name={enforced ? 'unlock' : 'lock'}
@@ -215,7 +215,7 @@ export default function DevicesScreen() {
           <View className="flex-row items-center gap-2 rounded-2xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 active:opacity-70">
             <Feather name="alert-triangle" size={16} color="#B91C1C" />
             <Text className="flex-1 font-sans text-xs text-error">{error}</Text>
-            <Pressable accessibilityRole="button" onPress={() => void load()}>
+            <Pressable className="active:opacity-70" accessibilityRole="button" onPress={() => void load()}>
               <Text className="font-sans-bold text-xs text-error underline">{t('retry')}</Text>
             </Pressable>
           </View>
@@ -244,7 +244,7 @@ export default function DevicesScreen() {
                     accessibilityRole="button"
                     disabled={busy || hold.approved}
                     onPress={() => void approveEnrollment(hold)}
-                    className="rounded-lg bg-brand-green px-3 py-2 disabled:opacity-40"
+                    className="rounded-lg bg-brand-green px-3 py-2 disabled:opacity-40 active:opacity-70"
                   >
                     <Text className="font-sans-semibold text-xs text-white">
                       {hold.approved ? t('devicesApproved') : t('devicesApprove')}
@@ -332,7 +332,7 @@ export default function DevicesScreen() {
                           () => void apply('revoke-binding', device.deviceId, binding.actorUserId),
                         );
                       }}
-                      className="rounded-lg border border-brand-green px-3 py-2 disabled:opacity-40"
+                      className="rounded-lg border border-brand-green px-3 py-2 disabled:opacity-40 active:opacity-70"
                     >
                       <Text className="font-sans-semibold text-xs text-brand-deepGreen">
                         {binding.status === 'revoked'
@@ -360,7 +360,7 @@ export default function DevicesScreen() {
                       () => void apply('revoke-device', device.deviceId),
                     );
                   }}
-                  className="flex-row items-center justify-center gap-2 rounded-xl border-2 border-error py-3 disabled:opacity-40"
+                  className="flex-row items-center justify-center gap-2 rounded-xl border-2 border-error py-3 disabled:opacity-40 active:opacity-70"
                 >
                   <Feather
                     name={device.status === 'revoked' ? 'rotate-ccw' : 'slash'}

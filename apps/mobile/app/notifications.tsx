@@ -229,7 +229,7 @@ export default function NotificationCenterScreen() {
                     key={item.id}
                     onPress={() => void readAndAct(item)}
                     onLongPress={() => dismiss(item)}
-                    className={`gap-1 rounded-xl border-l-4 bg-white p-4 ${item.isRead ? "border-l-midGray opacity-60" : "border-l-brand-green"}`}
+                    className={`gap-1 rounded-xl border-l-4 bg-white p-4 ${item.isRead ? "border-l-midGray opacity-60" : "border-l-brand-green"} active:opacity-70`}
                   >
                     <View className="flex-row items-center gap-2 active:opacity-70">
                       <Text>{ICONS[item.type] ?? "•"}</Text>

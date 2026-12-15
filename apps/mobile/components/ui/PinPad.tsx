@@ -380,7 +380,7 @@ export function PinPad({
                     disabled={isKeypadDisabled}
                     accessibilityRole="button"
                     accessibilityLabel={t("pinBackspaceA11y")}
-                    className={`${classes.backspace} ${isKeypadDisabled ? "opacity-50" : ""} active:opacity-70`}
+                    className={`${classes.backspace} ${isKeypadDisabled ? "opacity-50" : ""}`}
                   >
                     <Feather name="delete" size={20} color={classes.backspaceColor} />
                   </Pressable>

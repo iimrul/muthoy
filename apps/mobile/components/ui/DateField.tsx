@@ -231,7 +231,7 @@ function DayCell({ day, label, dayLabel, isSelected, isToday, isEnabled, onPick 
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: isSelected, disabled: !isEnabled }}
-      className={`h-11 flex-1 items-center justify-center ${isEnabled ? "" : "opacity-30"}`}
+      className={`h-11 flex-1 items-center justify-center ${isEnabled ? "" : "opacity-30"} active:opacity-70`}
     >
       <View className={`h-9 w-9 items-center justify-center rounded-full ${circle}`}>
         <Text className={`text-sm ${ink} ${day.isInMonth || isSelected ? "" : "opacity-60"}`}>{dayLabel}</Text>

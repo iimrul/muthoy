@@ -268,7 +268,7 @@ export default function InventoryScreen() {
               <Pressable
                 key={value}
                 onPress={() => setFilter(value)}
-                className={`h-7 flex-row items-center gap-1.5 rounded-full px-3 ${active ? "bg-brand-green" : "bg-[#E8E8EA]"}`}
+                className={`h-7 flex-row items-center gap-1.5 rounded-full px-3 ${active ? "bg-brand-green" : "bg-[#E8E8EA]"} active:opacity-70`}
               >
                 <Text
                   className={`font-sans-medium text-xs ${active ? "text-white" : "text-richBlack"}`}
@@ -498,7 +498,7 @@ export function InventoryCard({
         {medicine.batchCount > 1 ? (
           <Pressable
             onPress={onToggleBatches}
-            className="flex-1 flex-row items-center justify-center gap-1 rounded-lg bg-[#cfe6f2] py-2.5"
+            className="flex-1 flex-row items-center justify-center gap-1 rounded-lg bg-[#cfe6f2] py-2.5 active:opacity-70"
           >
             <Text className="font-sans-semibold text-sm text-[#526772]">
               {t("viewBatchesLabel")}
@@ -516,7 +516,7 @@ export function InventoryCard({
               onPress={onEdit}
               accessibilityRole="button"
               accessibilityLabel={t("editLabel")}
-              className="h-10 w-10 items-center justify-center rounded-lg bg-[#e8e8ea]"
+              className="h-10 w-10 items-center justify-center rounded-lg bg-[#e8e8ea] active:opacity-70"
             >
               <Feather name="edit-2" size={16} color="#3e4949" />
             </Pressable>
@@ -524,7 +524,7 @@ export function InventoryCard({
               onPress={onDelete}
               accessibilityRole="button"
               accessibilityLabel={t("deleteLabel")}
-              className="h-10 w-10 items-center justify-center rounded-lg bg-[#e8e8ea]"
+              className="h-10 w-10 items-center justify-center rounded-lg bg-[#e8e8ea] active:opacity-70"
             >
               <Feather name="trash-2" size={16} color="#DC2626" />
             </Pressable>
@@ -585,7 +585,7 @@ export function InventoryCard({
                     onPress={() => onEditBatch(batch.id)}
                     accessibilityRole="button"
                     accessibilityLabel={`${t("editLabel")} ${batch.batchNo}`}
-                    className="ml-1 h-8 w-8 items-center justify-center rounded-lg bg-white"
+                    className="ml-1 h-8 w-8 items-center justify-center rounded-lg bg-white active:opacity-70"
                   >
                     <Feather name="edit-2" size={13} color="#059669" />
                   </Pressable>

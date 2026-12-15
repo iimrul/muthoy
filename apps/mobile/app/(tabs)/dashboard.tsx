@@ -544,7 +544,7 @@ export default function MorningDashboardScreen() {
                     {t("details")} ›
                   </Text>
                 ) : (
-                  <Pressable
+                  <Pressable className="active:opacity-70"
                     onPress={() => {
                       setIsOpeningCashPrompt(false);
                       setOpeningCashOpen(true);
@@ -624,7 +624,7 @@ export default function MorningDashboardScreen() {
                 accessibilityLabel={
                   bn ? "প্রধান দোকানে ফিরে যান" : "Return to primary shop"
                 }
-                className="mt-1 items-center rounded-xl bg-[#92400E] px-4 py-2"
+                className="mt-1 items-center rounded-xl bg-[#92400E] px-4 py-2 active:opacity-70"
               >
                 {returningToPrimaryShop ? (
                   <ActivityIndicator color="white" size="small" />
@@ -740,7 +740,7 @@ export default function MorningDashboardScreen() {
                 onPress={() => router.push("/end-of-day")}
                 accessibilityRole="button"
                 accessibilityLabel={t("completeDay")}
-                className="items-center rounded-xl bg-auth-heroEnd px-5 py-3"
+                className="items-center rounded-xl bg-auth-heroEnd px-5 py-3 active:opacity-70"
               >
                 <Text className="font-sans-bold text-white">
                   {t("completeDay")}
@@ -769,7 +769,7 @@ export default function MorningDashboardScreen() {
                   onPress={() => router.push("/staff/management")}
                   accessibilityRole="button"
                   accessibilityLabel={`${member.name} ${formatMoney(member.sales)}`}
-                  className="min-w-36 gap-1 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-sm"
+                  className="min-w-36 gap-1 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-sm active:opacity-70"
                 >
                   <View className="mb-1 flex-row items-center gap-2">
                     <View className="h-9 w-9 items-center justify-center rounded-full bg-[#D1FAE5]">
@@ -880,7 +880,7 @@ export default function MorningDashboardScreen() {
                     router.push(link.href);
                   }}
                   accessibilityRole="button"
-                  className="border-b border-brand-softGreen py-3"
+                  className="border-b border-brand-softGreen py-3 active:opacity-70"
                 >
                   <Text className="font-sans-semibold text-richBlack">
                     {t(link.labelKey)}
@@ -890,7 +890,7 @@ export default function MorningDashboardScreen() {
               <Pressable
                 onPress={handleLogout}
                 accessibilityRole="button"
-                className="mt-4 rounded-xl bg-error p-4"
+                className="mt-4 rounded-xl bg-error p-4 active:opacity-70"
               >
                 <Text className="text-center font-sans-bold text-white">
                   {t("logout")}

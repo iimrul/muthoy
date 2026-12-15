@@ -21,7 +21,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
           accessibilityLabel={t('authLanguageBangla')}
           accessibilityState={{ selected: locale === 'bn' }}
           hitSlop={hitSlop}
-          className={`rounded-full px-2 py-0.5 ${locale === 'bn' ? 'bg-brand-green' : ''}`}
+          className={`rounded-full px-2 py-0.5 ${locale === 'bn' ? 'bg-brand-green' : ''} active:opacity-70`}
         >
           <Text className={`font-bangla-semibold text-xs ${locale === 'bn' ? 'text-white' : 'text-midGray'}`}>বাং</Text>
         </Pressable>
@@ -31,7 +31,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
           accessibilityLabel={t('authLanguageEnglish')}
           accessibilityState={{ selected: locale === 'en' }}
           hitSlop={hitSlop}
-          className={`rounded-full px-2 py-0.5 ${locale === 'en' ? 'bg-brand-green' : ''}`}
+          className={`rounded-full px-2 py-0.5 ${locale === 'en' ? 'bg-brand-green' : ''} active:opacity-70`}
         >
           <Text className={`font-sans-medium text-xs ${locale === 'en' ? 'text-white' : 'text-midGray'}`}>ENG</Text>
         </Pressable>
@@ -47,7 +47,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
         accessibilityLabel={t('authLanguageBangla')}
         accessibilityState={{ selected: locale === 'bn' }}
         hitSlop={hitSlop}
-        className={`rounded-full px-2 py-1 ${locale === 'bn' ? 'bg-white' : ''}`}
+        className={`rounded-full px-2 py-1 ${locale === 'bn' ? 'bg-white' : ''} active:opacity-70`}
       >
         <Text className={`font-sans-semibold text-xs ${locale === 'bn' ? 'text-brand-green' : onDark ? 'text-white' : 'text-richBlack'}`}>বাং</Text>
       </Pressable>
@@ -57,7 +57,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
         accessibilityLabel={t('authLanguageEnglish')}
         accessibilityState={{ selected: locale === 'en' }}
         hitSlop={hitSlop}
-        className={`rounded-full px-2 py-1 ${locale === 'en' ? 'bg-white' : ''}`}
+        className={`rounded-full px-2 py-1 ${locale === 'en' ? 'bg-white' : ''} active:opacity-70`}
       >
         <Text className={`font-sans-semibold text-xs ${locale === 'en' ? 'text-brand-green' : onDark ? 'text-white' : 'text-richBlack'}`}>ENG</Text>
       </Pressable>

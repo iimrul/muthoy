@@ -132,7 +132,7 @@ export function SupplierPickerField({
                   accessibilityLabel={t("noSupplierOpeningStockLabel")}
                   className={`flex-row items-center justify-between rounded-lg px-3 py-2.5 ${
                     selectedId === "" ? "bg-brand-softGreen" : "bg-white"
-                  }`}
+                  } active:opacity-70`}
                 >
                   <Text className="flex-1 font-sans-medium text-sm text-richBlack active:opacity-70">
                     {t("noSupplierOpeningStockLabel")}
@@ -150,7 +150,7 @@ export function SupplierPickerField({
                     supplier.id === selectedId
                       ? "bg-brand-softGreen"
                       : "bg-white"
-                  }`}
+                  } active:opacity-70`}
                 >
                   <Text className="flex-1 font-sans-medium text-sm text-richBlack">
                     {supplier.name}
@@ -174,7 +174,7 @@ export function SupplierPickerField({
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={t("newSupplierLabel")}
-                className="mt-3 h-11 flex-row items-center justify-center gap-2 rounded-xl bg-brand-green"
+                className="mt-3 h-11 flex-row items-center justify-center gap-2 rounded-xl bg-brand-green active:opacity-70"
               >
                 <Feather name="plus" size={16} color={colors.white} />
                 <Text className="font-sans-bold text-sm text-white">

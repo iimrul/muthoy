@@ -134,7 +134,7 @@ export function SupplierPaymentSheet({
                     onPress={() => setMethod(option)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: method === option }}
-                    className={`rounded-full border px-3 py-2 ${method === option ? 'border-brand-green bg-brand-green' : 'border-midGray/40'}`}
+                    className={`rounded-full border px-3 py-2 ${method === option ? 'border-brand-green bg-brand-green' : 'border-midGray/40'} active:opacity-70`}
                   >
                     <Text className={`font-sans-medium text-xs ${method === option ? 'text-white' : 'text-richBlack'}`}>
                       {paymentMethodLabel(option, t)}
@@ -166,7 +166,7 @@ export function SupplierPaymentSheet({
               disabled={!canSave}
               accessibilityRole="button"
               accessibilityState={{ disabled: !canSave }}
-              className={`items-center rounded-2xl bg-brand-green py-4 ${canSave ? '' : 'opacity-40'}`}
+              className={`items-center rounded-2xl bg-brand-green py-4 ${canSave ? '' : 'opacity-40'} active:opacity-70`}
             >
               <Text className="font-sans-bold text-white">{isSubmitting ? t('confirmingLabel') : t('save')}</Text>
             </Pressable>
