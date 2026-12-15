@@ -3,7 +3,7 @@
 // Batch 3 §8.6 — the thin loader that owns the `ssr: false` call.
 //
 // IT EXISTS FOR ONE REASON. `next/dynamic(..., { ssr: false })` is REJECTED
-// inside a Server Component in Next 15 and fails `next build`, so the option
+// inside a Server Component in Next 15 and 16 and fails `next build`, so the option
 // cannot live on the /maps page. It has to live in a client file, and that file
 // should contain nothing else — a loader that also rendered the map would pull
 // Leaflet into its own module graph and the `ssr: false` would protect nothing.

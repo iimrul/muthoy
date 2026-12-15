@@ -1,6 +1,6 @@
 # apps/admin/
 
-Next.js 15 admin panel. Batch 3 built out Volume 5's P1 scope, so this is no
+Next.js 16 admin panel. Batch 3 built out Volume 5's P1 scope, so this is no
 longer the two-page P0 console.
 
 **Eleven pages, all CODE-COMPLETE, none PRODUCTION-VERIFIED.** The per-page
@@ -226,10 +226,6 @@ Day 14 P0 code is complete. Still outstanding before Day 14 counts as verified:
   with `frame-ancestors 'none'`, Permissions-Policy, Cross-Origin-Opener and
   -Resource-Policy, `X-Robots-Tag: noindex`). They are fixed at `next build`:
   changing `ADMIN_MAP_TILE_URL` needs a rebuild.
-- **Same-page links load the whole page.** In Next 15.5.29 a client
-  navigation that changes only the query (`?page=2`, a tab, Clear) can hang
-  with nothing changed, so `components/SamePageNavigation.tsx` loads such a
-  link as a whole page. Remove it once a Next upgrade fixes the router.
 - **Held for approval (CLAUDE.md rule 10):** the income what-if on `/revenue`
   (commit `896a03d` removed it; reverting that commit brings it back).
 

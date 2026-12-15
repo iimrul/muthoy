@@ -92,11 +92,6 @@ describe('service-role key exposure guards', () => {
     // the server to render the page again. It imports only i18n/locale.ts (pure
     // constants and helpers) — never the dictionary and never a server module.
     'components/LanguageControl.tsx',
-    // 2026-12-14: a click listener that makes a same-page query link (?page=2,
-    // a tab, Clear) load the whole page, because Next 15.5.29's client router
-    // can leave such a click hanging. It renders nothing, reads and sends no
-    // data, and imports only lib/adminSamePageNavigation.ts (pure, no imports).
-    'components/SamePageNavigation.tsx',
     'components/charts/ChartLoader.tsx',
     'components/charts/PlatformCharts.tsx',
     'components/map/MapCanvas.tsx',

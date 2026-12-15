@@ -250,7 +250,7 @@ function setEnvironment(roles: Record<string, Role>): void {
   delete process.env.ADMIN_MAP_TILE_ATTRIBUTION;
 }
 
-/** Renders one page. `searchParams` is the promise Next 15 hands a page. */
+/** Renders one page. `searchParams` is the promise Next (15 and 16) hands a page. */
 async function render(path: string, searchParams: Record<string, string> = {}): Promise<string> {
   // NOT `module`: @next/next/no-assign-module-variable forbids shadowing it,
   // and the rule is right — a file that declares `module` can confuse a

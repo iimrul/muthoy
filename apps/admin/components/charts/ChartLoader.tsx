@@ -2,7 +2,8 @@
 
 // Batch 3 §8 — the chart loader. The same treatment as the map's, for the same
 // reason the map's exists: `ssr: false` is rejected inside a Server Component
-// in Next 15, so the option lives in a client file that contains nothing else.
+// in Next 15 and 16, so the option lives in a client file that contains nothing
+// else.
 //
 // Recharts does not NEED this — it renders to SVG and pre-renders cleanly — but
 // it gets it anyway, so both visual regions on a page share one loading state

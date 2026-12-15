@@ -17,6 +17,11 @@ import {
 // request, which is a denial-of-service surface of its own; that work happens
 // once, in the Node login route.
 //
+// STAYS `middleware.ts` ON NEXT 16. Next 16 renamed this file convention to
+// `proxy.ts`, and a proxy always runs on Node. Kept as middleware, the gate
+// still runs on Edge, unchanged; `next build` prints a deprecation notice for
+// it. Do not run the middleware-to-proxy codemod as a mere rename.
+//
 // Still fails CLOSED: with ADMIN_SESSION_SECRET or ADMIN_ROLES absent or
 // malformed the panel serves 503 rather than publishing every pharmacy's name
 // and phone anonymously. That is the one thing the retired Basic Auth gate got
