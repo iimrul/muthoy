@@ -7484,6 +7484,10 @@ The founder asked (2026-12-15): "১, ২, ৩, ৪ ঠিক করো। ত�
       in the same folder (a digits change in progress);
     - 1 is the known line-ending failure of `h9-prod-preflight` on Windows;
     - 1 timed out under load and passes when run alone.
+  - Re-run on 2026-12-16, after the other session removed its edits (apps/mobile
+    now equals this branch): 12 of those 13 files pass, 407 of 408 tests. The
+    one failure left is the known `h9-prod-preflight` line-ending test. So the
+    11 digit failures came from those edits, not from this branch.
 - **Incident.** During the Next upgrade, an agent printed a build file into
   its own log. That file holds the local build's preview and server-action
   keys. Those keys only protect a local build; they were rotated by deleting
