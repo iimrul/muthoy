@@ -399,7 +399,7 @@ function TaxSettingsModal({ visible, settings, session, onClose, onSaved }: {
         <View className="gap-5 rounded-t-3xl bg-white p-5 pb-8">
           <Text className="font-sans-bold text-lg text-richBlack">{bn ? 'ট্যাক্স / ভ্যাট' : 'Tax / VAT'}</Text>
           <Text className="font-sans text-xs text-midGray">
-            {bn ? 'MRP-এর মধ্যেই ট্যাক্স অন্তর্ভুক্ত। বিক্রয়ের মোট বাড়বে না।' : 'Tax is extracted from the MRP. The sale total will not increase.'}
+            {bn ? 'MRP-এর মধ্যেই ট্যাক্স অন্তর্ভুক্ত। বিক্রির মোট বাড়বে না।' : 'Tax is extracted from the MRP. The sale total will not increase.'}
           </Text>
           <View className="flex-row items-center justify-center gap-5 rounded-2xl bg-brand-softGreen p-4">
             <Pressable onPress={() => adjust(-50)} className="h-11 w-11 items-center justify-center rounded-full bg-white">

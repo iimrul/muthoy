@@ -14,8 +14,8 @@ import { userFacingErrorKeepingDetail } from '../../i18n/display';
 import { useOwnerAccess } from '../../state/usePermission';
 
 const META: { key: ExportDataset; bn: string; en: string; icon: keyof typeof Feather.glyphMap; tint: string; bg: string }[] = [
-  { key: 'sales', bn: 'বিক্রয়', en: 'Sales Records', icon: 'shopping-bag', tint: '#047857', bg: '#D1FAE5' },
-  { key: 'inventory', bn: 'ইনভেন্টরি', en: 'Inventory Data', icon: 'package', tint: '#1D4ED8', bg: '#DBEAFE' },
+  { key: 'sales', bn: 'বিক্রি', en: 'Sales Records', icon: 'shopping-bag', tint: '#047857', bg: '#D1FAE5' },
+  { key: 'inventory', bn: 'স্টক', en: 'Inventory Data', icon: 'package', tint: '#1D4ED8', bg: '#DBEAFE' },
   { key: 'credit', bn: 'বাকি', en: 'Credit Records', icon: 'credit-card', tint: '#0E7490', bg: '#CFFAFE' },
   { key: 'expenses', bn: 'খরচ', en: 'Expense Records', icon: 'file-text', tint: '#B45309', bg: '#FEF3C7' },
 ];
