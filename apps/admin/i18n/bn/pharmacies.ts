@@ -47,6 +47,10 @@ export const pharmacies: Record<string, string> = {
   'Clear all filters': 'সব ফিল্টার মুছুন',
   'No pharmacy has joined yet. One will show up here as soon as it registers.':
     'এখনো কোনো ফার্মেসি যোগ দেয়নি। কেউ নিবন্ধন করলেই এখানে দেখা যাবে।',
+  // 2026-12-15: each row links to its owner (components/pharmacies/PharmacyListTable.tsx).
+  'See owner': 'মালিক দেখুন',
+  // What a screen reader hears for that link.
+  'See owner of {pharmacy}': '{pharmacy}-এর মালিক দেখুন',
 
   // ── one pharmacy: hero and figures ──
   'Joined Muthoy on {date}.': '{date} তারিখে Muthoy-তে যোগ দিয়েছে।',
@@ -65,19 +69,21 @@ export const pharmacies: Record<string, string> = {
   'About this pharmacy': 'এই ফার্মেসি সম্পর্কে',
   'Owner phone': 'মালিকের ফোন',
   'Not available right now': 'এখন পাওয়া যাচ্ছে না',
+  // The owner's name links to the owner's page; this is the link when the name could not be read.
+  'See this owner': 'এই মালিককে দেখুন',
   'Last synced change': 'ফোন থেকে সর্বশেষ আপডেট',
   'Closed on': 'বন্ধ করা হয়েছে',
   'Plan and billing': 'প্ল্যান ও বিলিং',
-  'Open billing account': 'বিলিং অ্যাকাউন্ট খুলুন',
+  'Open the owner’s page': 'মালিকের পাতা খুলুন',
   'Plan status': 'প্ল্যানের অবস্থা',
   'Why it is limited': 'কেন সীমিত',
   'This owner has more pharmacies than the plan allows.':
     'প্ল্যানে যত ফার্মেসি চলে, এই মালিকের তার চেয়ে বেশি ফার্মেসি আছে।',
   'This pharmacy has more staff than the plan allows.':
     'প্ল্যানে যত কর্মী চলে, এই ফার্মেসিতে তার চেয়ে বেশি কর্মী আছে।',
-  'No billing account yet': 'এখনো বিলিং অ্যাকাউন্ট নেই',
-  'This pharmacy is not linked to a billing account yet.':
-    'এই ফার্মেসি এখনো কোনো বিলিং অ্যাকাউন্টের সাথে যুক্ত নয়।',
+  'No owner account yet': 'এখনো মালিকের অ্যাকাউন্ট নেই',
+  'This pharmacy is not linked to an owner account yet.':
+    'এই ফার্মেসি এখনো কোনো মালিকের অ্যাকাউন্টের সাথে যুক্ত নয়।',
 
   // ── people ──
   'Nobody is linked to this pharmacy yet.': 'এই ফার্মেসির সাথে এখনো কেউ যুক্ত নেই।',

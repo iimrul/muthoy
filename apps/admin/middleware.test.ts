@@ -16,6 +16,7 @@ import {
   newSessionPayload,
   signAdminSession,
   verifyAdminSession,
+  type AdminSessionPayload,
 } from './lib/adminSession';
 import { middleware } from './middleware';
 
@@ -266,5 +267,207 @@ describe('an authenticated request', () => {
     expect(code).not.toContain('pbkdf2');
     expect(code).not.toContain('adminIdentity');
     expect(code).not.toContain('adminLogin');
+    // Migration 50: the account table is read by the Node gate only.
+    expect(code).not.toContain('adminAccountStore');
+    expect(code).not.toContain('admin_accounts');
   });
+});
+
+// Migration 50 (founder 2026-12-15): panel-made accounts. Their cookie says
+// kind 'db'; the environment never lists them, so membership is not their test.
+
+async function panelCookie(
+  sub: string,
+  role: 'super_admin' | 'billing' | 'support' | 'read_only',
+  options: { mustChangePassword?: boolean; now?: number; pwc?: number } = {},
+): Promise<string> {
+  const payload = newSessionPayload({
+    sub,
+    role,
+    epoch: 0,
+    now: options.now ?? Date.now(),
+    kind: 'db',
+    mustChangePassword: options.mustChangePassword,
+    pwc: options.pwc ?? 0,
+  });
+  return signAdminSession(payload, SECRET);
+}
+
+/** Correctly signed, with exactly the fields given: for cookies newSessionPayload would never mint. */
+function rawCookie(fields: Record<string, unknown>): Promise<string> {
+  const now = Date.now();
+  return signAdminSession(
+    { iat: now, exp: now + 60_000, lastSeen: now, epoch: 0, ...fields } as unknown as AdminSessionPayload,
+    SECRET,
+  );
+}
+
+function refreshedPayload(response: Response) {
+  const token = (response.headers.get('set-cookie') ?? '').split(';')[0]?.split('=').slice(1).join('=') ?? '';
+  return verifyAdminSession(token, { secret: SECRET, epoch: 0, now: Date.now() });
+}
+
+describe('a panel-account (db) session', () => {
+  test.each(['billing', 'support', 'read_only'] as const)(
+    'with the %s role passes although ADMIN_ROLES does not list it',
+    async (role) => {
+      const response = await middleware(request('/pharmacies', await panelCookie('rahim', role)));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('location')).toBeNull();
+    },
+  );
+
+  test('the refresh keeps the kind, and the absolute expiry', async () => {
+    const issuedAt = Date.now() - 60_000;
+    const response = await middleware(request('/', await panelCookie('rahim', 'support', { now: issuedAt })));
+
+    const verified = await refreshedPayload(response);
+    expect(verified.ok).toBe(true);
+    if (verified.ok) {
+      expect(verified.payload.kind).toBe('db');
+      expect(verified.payload.iat).toBe(issuedAt);
+      expect(verified.payload.mustChangePassword).toBeUndefined();
+    }
+  });
+
+  test('an environment session still keeps kind env through the refresh', async () => {
+    const verified = await refreshedPayload(await middleware(request('/', await cookieFor('founder'))));
+
+    expect(verified.ok && verified.payload.kind).toBe('env');
+  });
+
+  // S1: the password a db session was signed in with. The Edge gate cannot
+  // read the row, so it neither checks the mark against anything nor drops it:
+  // every refresh must carry it on to the Node gate.
+  test.each([0, Date.UTC(2026, 11, 14, 9, 30, 0)])(
+    'the refresh keeps the password mark (%s) the session was signed in with',
+    async (pwc) => {
+      const response = await middleware(request('/', await panelCookie('rahim', 'support', { pwc })));
+
+      expect(response.status).toBe(200);
+      const verified = await refreshedPayload(response);
+      expect(verified.ok && verified.payload.pwc).toBe(pwc);
+    },
+  );
+
+  test('an environment session gains no password mark through the refresh', async () => {
+    const verified = await refreshedPayload(await middleware(request('/', await cookieFor('founder'))));
+
+    expect(verified.ok && Object.hasOwn(verified.payload, 'pwc')).toBe(false);
+  });
+
+  test('a db cookie WITHOUT a password mark is refused, page and API alike; the same cookie with one passes', async () => {
+    const withMark = await rawCookie({ sub: 'rahim', role: 'support', kind: 'db', pwc: 0 });
+    const withoutMark = await rawCookie({ sub: 'rahim', role: 'support', kind: 'db' });
+
+    expect((await middleware(request('/pharmacies', withMark))).status).toBe(200);
+    const page = await middleware(request('/pharmacies', withoutMark));
+    expect(page.status).toBe(303);
+    expect(page.headers.get('location')).toBe(ORIGIN + '/login');
+    expect((await middleware(request('/api/reports/export', withoutMark))).status).toBe(401);
+  });
+
+  test('an env cookie WITH a password mark is refused; the same cookie without one passes', async () => {
+    const withoutMark = await rawCookie({ sub: 'founder', role: 'super_admin', kind: 'env' });
+    const withMark = await rawCookie({ sub: 'founder', role: 'super_admin', kind: 'env', pwc: 0 });
+
+    expect((await middleware(request('/pharmacies', withoutMark))).status).toBe(200);
+    const page = await middleware(request('/pharmacies', withMark));
+    expect(page.status).toBe(303);
+    expect(page.headers.get('location')).toBe(ORIGIN + '/login');
+  });
+
+  test('a db cookie naming an ENVIRONMENT admin is refused', async () => {
+    const response = await middleware(request('/pharmacies', await panelCookie('founder', 'read_only')));
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(ORIGIN + '/login');
+  });
+
+  test('the environment name is matched ignoring case', async () => {
+    configure({ ADMIN_ROLES: '{"Founder":"super_admin","ops":"read_only"}' });
+
+    const refused = await middleware(request('/pharmacies', await panelCookie('founder', 'read_only')));
+    const admitted = await middleware(request('/pharmacies', await panelCookie('rahim', 'read_only')));
+
+    expect(refused.status).toBe(303);
+    expect(refused.headers.get('location')).toBe(ORIGIN + '/login');
+    expect(admitted.status).toBe(200);
+  });
+
+  test('a db cookie claiming super_admin is refused, page and API alike', async () => {
+    const cookie = await panelCookie('rahim', 'super_admin');
+
+    expect((await middleware(request('/admins', cookie))).status).toBe(303);
+    expect((await middleware(request('/api/reports/export', cookie))).status).toBe(401);
+  });
+
+  test('an env cookie for a name ADMIN_ROLES does not list is still refused', async () => {
+    const response = await middleware(request('/pharmacies', await cookieFor('rahim')));
+
+    expect(response.status).toBe(303);
+  });
+});
+
+describe('a panel account that must choose its own password', () => {
+  test('every page goes to the password page', async () => {
+    const cookie = await panelCookie('rahim', 'billing', { mustChangePassword: true });
+
+    for (const path of ['/', '/pharmacies', '/admins', '/account/password/extra']) {
+      const response = await middleware(request(path, cookie));
+      expect(response.status, path).toBe(303);
+      expect(response.headers.get('location'), path).toBe(ORIGIN + '/account/password');
+      expect(response.headers.get('cache-control'), path).toBe('no-store');
+    }
+  });
+
+  test('every API answers 403 JSON, never a redirect', async () => {
+    const cookie = await panelCookie('rahim', 'billing', { mustChangePassword: true });
+
+    for (const path of ['/api/reports/export', '/api/admin/actions/grant-plan', '/api/admin/accounts/create']) {
+      const response = await middleware(request(path, cookie));
+      expect(response.status, path).toBe(403);
+      expect(response.headers.get('location'), path).toBeNull();
+      expect(response.headers.get('content-type'), path).toContain('application/json');
+      expect(response.headers.get('cache-control'), path).toBe('no-store');
+      expect(await response.json()).toMatchObject({ error: 'password_change_required' });
+    }
+  });
+
+  test('the password page and its form pass, and keep the claim', async () => {
+    const cookie = await panelCookie('rahim', 'billing', { mustChangePassword: true });
+
+    for (const path of ['/account/password', '/api/admin/accounts/password']) {
+      const response = await middleware(request(path, cookie));
+      expect(response.status, path).toBe(200);
+      const verified = await refreshedPayload(response);
+      expect(verified.ok && verified.payload.mustChangePassword, path).toBe(true);
+    }
+  });
+
+  test('signing out stays reachable: the session route is public', async () => {
+    const cookie = await panelCookie('rahim', 'billing', { mustChangePassword: true });
+
+    expect((await middleware(request('/api/admin/session', cookie))).status).toBe(200);
+  });
+});
+
+describe('the panel-account forms are native posts', () => {
+  test.each(['/api/admin/accounts/actions/set-role', '/api/admin/accounts/password'])(
+    '%s without a session is sent to sign in',
+    async (path) => {
+      const response = await middleware(request(path));
+
+      expect(response.status).toBe(303);
+      expect(response.headers.get('location')).toBe(ORIGIN + '/login');
+    },
+  );
+
+  test.each(['/api/admin/accounts/create', '/api/admin/accounts/reset-password', '/api/admin/accountsx'])(
+    '%s without a session gets 401, for the script that calls it',
+    async (path) => {
+      expect((await middleware(request(path))).status).toBe(401);
+    },
+  );
 });

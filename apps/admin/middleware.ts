@@ -1,4 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  ACCOUNT_PASSWORD_PAGE,
+  isAccountFormPath,
+  isPasswordChangePath,
+  panelSessionClaimAllowed,
+} from './lib/adminAccountRules';
 import { ADMIN_FORM_ACTION_PREFIX } from './lib/adminFormPaths';
 import { parseAdminRoles } from './lib/adminRoles';
 import {
@@ -54,8 +60,9 @@ function denied(request: NextRequest): NextResponse {
   const path = request.nextUrl.pathname;
   // The panel's write forms are native browser POSTs (lib/adminFormRoute.ts),
   // so a session that expired while a page sat open must land on the sign-in
-  // page like any other navigation, not on a bare 401 text body.
-  if (path.startsWith('/api/') && !path.startsWith(ADMIN_FORM_ACTION_PREFIX)) {
+  // page like any other navigation, not on a bare 401 text body. The
+  // panel-account forms (lib/adminAccountRules.ts) are native posts too.
+  if (path.startsWith('/api/') && !path.startsWith(ADMIN_FORM_ACTION_PREFIX) && !isAccountFormPath(path)) {
     return new NextResponse('Authentication required.\n', {
       status: 401,
       headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
@@ -73,6 +80,19 @@ function denied(request: NextRequest): NextResponse {
     path: '/',
     maxAge: 0,
   });
+  return response;
+}
+
+/** A page goes to the password page; anything under /api gets 403 JSON. */
+function passwordChangeRequired(request: NextRequest): NextResponse {
+  if (request.nextUrl.pathname.startsWith('/api/')) {
+    return NextResponse.json(
+      { error: 'password_change_required', message: 'Choose a new password first.' },
+      { status: 403, headers: { 'cache-control': 'no-store' } },
+    );
+  }
+  const response = NextResponse.redirect(new URL(ACCOUNT_PASSWORD_PAGE, request.nextUrl), 303);
+  response.headers.set('cache-control', 'no-store');
   return response;
 }
 
@@ -106,13 +126,32 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // account removed from it is denied on its next request even though a validly
   // signed cookie is still in the browser. The cookie's own role claim grants
   // nothing.
-  if (!roles.has(verified.payload.sub)) {
+  //
+  // Migration 50: a 'db' session is a panel-made account, which ADMIN_ROLES
+  // never lists, so membership is not its test. It is REFUSED when the
+  // environment does know the name (an environment admin is never a panel
+  // account) or when its signed role is not one a panel account can hold. This
+  // runtime has no database: the Node gate reads the account row on every
+  // request and decides the rest.
+  const payload = verified.payload;
+  const admitted = payload.kind === 'db'
+    ? panelSessionClaimAllowed(payload.sub, payload.role, roles.keys())
+    : roles.has(payload.sub);
+  if (!admitted) {
     return denied(request);
+  }
+
+  // A panel account given a one-time password can do nothing but choose its
+  // own: every page goes to the password page and every API answers 403. The
+  // Node gate enforces the same from the row; this is the redirect a page's
+  // own error handling could not perform.
+  if (payload.mustChangePassword === true && !isPasswordChangePath(request.nextUrl.pathname)) {
+    return passwordChangeRequired(request);
   }
 
   // Move the idle window. The absolute expiry is untouched, so re-signing can
   // extend a session's inactivity allowance but never its 8-hour lifetime.
-  const refreshed = touchedSessionPayload(verified.payload, now);
+  const refreshed = touchedSessionPayload(payload, now);
   const response = NextResponse.next();
   response.cookies.set(
     ADMIN_SESSION_COOKIE,

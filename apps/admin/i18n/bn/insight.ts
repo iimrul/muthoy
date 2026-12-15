@@ -79,6 +79,18 @@ export const insight: Record<string, string> = {
     'Muthoy-এর নিজের সাবস্ক্রিপশন আয় বিলিং পৃষ্ঠায় আছে, এখানে নয়।',
   'How each chart is counted': 'প্রতিটি চার্ট কীভাবে গোনা হয়',
 
+  // ── components/NetSalesTrend (the pharmacies' sales after refunds, a chart).
+  //    `{caption}` is the metric caption, already in Bengali from ./common.ts.
+  //    The pharmacies' money is বিক্রি, never আয়.
+  '{caption}, by month': 'মাস অনুযায়ী {caption}',
+  '{caption}, by day': 'দিন অনুযায়ী {caption}',
+  'Refund-subtracted takings across pharmacies, in taka. This is the pharmacies’ own money, not Muthoy’s — Muthoy’s own figures are on the billing page.':
+    'ফেরত বাদ দিয়ে সব ফার্মেসির বিক্রি, টাকায়। এটি ফার্মেসিগুলোর নিজের টাকা, Muthoy-এর নয় — Muthoy-এর নিজের হিসাব বিলিং পৃষ্ঠায় আছে।',
+  Taka: 'টাকা',
+  // The analytics page's empty sentence for that chart.
+  'No sale has been recorded in this range, so there is no sales series.':
+    'এই সময়ে কোনো বিক্রি রেকর্ড হয়নি, তাই চার্টে দেখানোর কিছু নেই।',
+
   // ── /maps
   'Where pharmacies are. A pharmacy is shown only with its owner’s agreement.':
     'ফার্মেসিগুলো কোথায় আছে। মালিক রাজি থাকলেই কেবল একটি ফার্মেসি দেখানো হয়।',

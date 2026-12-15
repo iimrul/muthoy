@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import AccountActions from '../../../components/accounts/AccountActions';
 import AccountOverview from '../../../components/accounts/AccountOverview';
 import AccountRecords from '../../../components/accounts/AccountRecords';
+import { ownerTitle } from '../../../components/accounts/OwnerPharmacyList';
 import ErrorNotice from '../../../components/ErrorNotice';
 import Icon from '../../../components/ui/Icon';
 import OutcomeBanner from '../../../components/ui/OutcomeBanner';
@@ -116,20 +117,24 @@ export default async function AccountDetailPage({ params, searchParams }: Accoun
   // Batch 3 §4.3: the EFFECTIVE set, so an assignment row that narrowed this
   // account hides the control it has already taken away.
   const mayWrite = session.permissions.includes('subscriptions.write');
-  const hasShopName = account.primaryShopName !== EMPTY_VALUE;
+  // The main pharmacy is in the rows read (its name may still be blank).
+  const hasMainPharmacy = account.primaryShopName !== EMPTY_VALUE;
+  // The page is about the OWNER: named by the main pharmacy, with every one of
+  // their pharmacies listed below ("This owner's pharmacies").
+  const hasSeveral = account.pharmacies.length > 1;
 
   return (
     <>
       <PageHero
         eyebrow={t('Owner account')}
-        title={hasShopName ? account.primaryShopName : t('Account without a shop name')}
+        title={ownerTitle(account.primaryShopName, t)}
         lead={t('What this owner can use, until when, and what you can do.')}
         back={back}
         actions={
-          hasShopName ? (
+          hasMainPharmacy ? (
             <Link href={`/shops/${account.primaryShopId}`} className="admin-button">
               <Icon name="store" size={18} />
-              {t('Open the pharmacy')}
+              {hasSeveral ? t('Open the main pharmacy') : t('Open the pharmacy')}
             </Link>
           ) : null
         }

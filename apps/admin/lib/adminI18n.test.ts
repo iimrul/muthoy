@@ -623,14 +623,15 @@ describe('completeness: the sentences written in the source', () => {
     }
   });
 
-  test('the eleven destinations and their group captions', () => {
+  test('the twelve destinations and their group captions', () => {
     const labels = stringProperties('app/layout.tsx', 'NAV_LINKS', 'label');
     const titles = stringProperties('app/layout.tsx', 'NAV_GROUPS', 'title');
-    expect(labels).toHaveLength(11);
+    // Twelve since 2026-12-15: "Owners" (/accounts) right after Dashboard.
+    expect(labels).toHaveLength(12);
     expect(titles).toHaveLength(4);
     expect([...labels, ...titles].filter((word) => !BN_DICTIONARY.has(word))).toEqual([]);
     // Two entries that read the same in Bengali could not be told apart.
-    expect(new Set(labels.map((label) => BENGALI(label))).size).toBe(11);
+    expect(new Set(labels.map((label) => BENGALI(label))).size).toBe(12);
     expect(new Set(titles.map((title) => BENGALI(title))).size).toBe(4);
   });
 

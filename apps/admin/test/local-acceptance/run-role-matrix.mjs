@@ -11,8 +11,9 @@
 //      refused the rest, page and API alike;
 //   2. a refused request issues no business-table read (only the role-store
 //      read and the audit write may happen);
-//   3. the nav each role sees matches its effective permissions, and every
-//      permitted page family is reachable from some link;
+//   3. the nav each role sees is EXACTLY the entries its permissions allow, in
+//      the menu's order, and every permitted page family is reachable from
+//      some link;
 //   4. no response body carries the service-role key, the session secret or a
 //      password.
 //
@@ -48,6 +49,30 @@ const ROLE_PERMISSIONS = {
   read_only: ['shops.read', 'accounts.read', 'subscriptions.read', 'payments.read', 'analytics.read',
     'support.read', 'audit.read', 'reports.read', 'settings.read'],
 };
+
+// The menu, IN ITS ORDER, with the permission each entry needs. Mirrors
+// NAV_LINKS in app/layout.tsx and is kept literal for the same reason as
+// ROLE_PERMISSIONS above. Twelve since 2026-12-15: "Owners" (/accounts) right
+// after Dashboard.
+const NAV = [
+  { href: '/', permission: 'shops.read' },
+  { href: '/accounts', permission: 'accounts.read' },
+  { href: '/pharmacies', permission: 'shops.read' },
+  { href: '/subscriptions', permission: 'subscriptions.read' },
+  { href: '/revenue', permission: 'revenue.read' },
+  { href: '/analytics', permission: 'analytics.read' },
+  { href: '/maps', permission: 'maps.read' },
+  { href: '/reports', permission: 'reports.read' },
+  { href: '/support', permission: 'support.read' },
+  { href: '/admins', permission: 'admins.read' },
+  { href: '/audit', permission: 'audit.read' },
+  { href: '/settings', permission: 'settings.read' },
+];
+
+/** The menu a role must see: every entry it may open, in the menu's order, and nothing else. */
+function expectedNavFor(role) {
+  return NAV.filter((entry) => ROLE_PERMISSIONS[role].includes(entry.permission)).map((entry) => entry.href);
+}
 
 // Route -> the permission(s) its handler demands (any-of), from the source.
 const PAGES = [
@@ -221,9 +246,12 @@ async function main() {
       }
 
       const nav = navHrefs(htmlByPath.get('/') ?? '');
-      const expectedNav = ['/', '/pharmacies', '/subscriptions', '/revenue', '/analytics', '/maps', '/support',
-        '/admins', '/audit', '/reports', '/settings'];
-      record({ role: user.role, kind: 'nav', hrefs: nav, pass: nav.every((h) => expectedNav.includes(h)) });
+      // EXACT, not a subset: a missing entry, an extra one or a changed order
+      // fails, so a role that lost "Owners" (or gained a page it may not open)
+      // cannot pass.
+      const expectedNav = expectedNavFor(user.role);
+      const sameNav = nav.length === expectedNav.length && nav.every((href, index) => href === expectedNav[index]);
+      record({ role: user.role, kind: 'nav', hrefs: nav, expected: expectedNav, pass: sameNav });
 
       for (const rule of REACHABILITY) {
         if (!allowed(user.role, rule.anyOf)) continue;

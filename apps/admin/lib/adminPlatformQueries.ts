@@ -83,8 +83,11 @@ import { dhakaDayRange } from './platformStats';
 import { readAllPages } from './queries';
 import { getSupabaseAdmin } from './supabaseAdmin';
 
+// 2026-12-15: `billing_account_id` added to the SAME list read (no new query),
+// so each row can link to its owner (/accounts/<id>). It is a real column, and
+// the dashboard and map reads already select it.
 const SHOP_LIST_COLUMNS =
-  'id,name,name_en,phone,district,thana,plan,commercial_status,created_at,updated_at';
+  'id,name,name_en,phone,district,thana,plan,commercial_status,created_at,updated_at,billing_account_id';
 
 // ONE LITERAL, not a concatenation: a non-literal column string makes
 // PostgREST infer `GenericStringError[]` for the row and the read loses its
@@ -156,6 +159,8 @@ export interface ShopListRow {
   commercialStatus: string;
   createdAt: string;
   updatedAt: string;
+  /** The owner account (`shops.billing_account_id`); null while none is linked. */
+  billingAccountId: string | null;
 }
 
 function toShopListRow(row: Record<string, unknown>): ShopListRow {
@@ -170,6 +175,7 @@ function toShopListRow(row: Record<string, unknown>): ShopListRow {
     commercialStatus: text(row.commercial_status, 'active'),
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
+    billingAccountId: nullableText(row.billing_account_id),
   };
 }
 

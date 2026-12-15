@@ -128,9 +128,24 @@ export default function ChartPanel({
   const hasPlottable = points.some((point) => point.value !== null);
   const render = format ?? ((value: number) => String(value));
   const hiddenLabel = t('Hidden for privacy');
-  // The built-in sentences below are English fine print. In a Bengali page
-  // they are marked as English so a screen reader pronounces them correctly.
+  // A COUNT chart's built-in withheld sentence below is English fine print. In
+  // a Bengali page it is marked as English so a screen reader pronounces it
+  // correctly.
   const englishMark = translatorLocale(t) === 'bn' ? 'en' : undefined;
+  // 2026-12-15 (founder): a MONEY chart's withheld reason is a dictionary
+  // sentence (REVISABLE_WITHHOLDING), so it is said in the page's language. The
+  // reason itself is still the fixed one above, never the page's: only the
+  // words follow the translator, and in English they are exactly as before.
+  const sayWithheld = (floorReason: string): string =>
+    isMoney ? t(withheldExplanation(floorReason)) : withheldExplanation(floorReason);
+  // Two whole sentences, never one glued together: a MONEY chart says it
+  // through `t` once publication is revision-safe, and a glued sentence can
+  // never match a dictionary key. Their Bengali is in i18n/bn/common.ts, and
+  // lib/netSalesProvenance.test.tsx reads them from this file to check it.
+  const withheldFloor =
+    withheld === 1
+      ? 'Fewer than five pharmacies contributed to it.'
+      : 'Fewer than five pharmacies contributed to them.';
   const isCountAxis = wholeNumbers ?? (!isMoney && format === undefined);
   // The value as text, for the tooltip and the legends. Formatted HERE, on the
   // server: a function cannot cross into a client component.
@@ -188,14 +203,17 @@ export default function ChartPanel({
           {withheld > 0 ? (
             withheldNote !== undefined && !isMoney ? (
               <p className="admin-chart-note">{withheldNote}</p>
+            ) : isMoney ? (
+              <p className="admin-chart-note">
+                {withheld === 1
+                  ? t('1 bucket was withheld.')
+                  : t('{count} buckets were withheld.', { count: withheld })}{' '}
+                {sayWithheld(withheldFloor)}
+              </p>
             ) : (
               <p className="admin-chart-note" lang={englishMark}>
                 {withheld} {withheld === 1 ? 'bucket was' : 'buckets were'} withheld.{' '}
-                {withheldExplanation(
-                  'Fewer than five pharmacies contributed to '
-                  + (withheld === 1 ? 'it' : 'them')
-                  + '.',
-                )}
+                {withheldExplanation(withheldFloor)}
               </p>
             )
           ) : null}
@@ -232,7 +250,7 @@ export default function ChartPanel({
                       >
                         {point.value === null ? (
                           <span
-                            title={withheldExplanation(
+                            title={sayWithheld(
                               'Withheld: fewer than five pharmacies contributed.',
                             )}
                           >

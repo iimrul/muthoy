@@ -7,7 +7,10 @@
 //
 // Files: app/admins/page.tsx, app/settings/page.tsx, components/control/*,
 // lib/adminControlPresentation.ts. (The Audit page's words, which /admins
-// reuses for its security history, live in ./support.ts.)
+// reuses for its security history, live in ./support.ts.) Migration 50 adds
+// the admin-account words: app/account/password/page.tsx,
+// lib/adminPasswordRules.ts, and the new sentences of app/login/page.tsx and
+// of the account block in app/layout.tsx.
 
 export const control: Record<string, string> = {
   // ── /admins: the page and its outcome banners ──
@@ -110,19 +113,6 @@ export const control: Record<string, string> = {
   Action: 'কাজ',
   For: 'কার জন্য',
 
-  // ── /admins: add a new admin ──
-  'Add a new admin': 'নতুন অ্যাডমিন যোগ করুন',
-  'This panel cannot create accounts yet.': 'এই প্যানেল এখনো অ্যাকাউন্ট তৈরি করতে পারে না।',
-  'Not available yet': 'এখনো চালু হয়নি',
-  'Adding one from here needs a small database change. It is waiting for the founder’s approval.':
-    'এখান থেকে যোগ করতে ডেটাবেসে একটি ছোট পরিবর্তন লাগবে। সেটি প্রতিষ্ঠাতার অনুমোদনের অপেক্ষায় আছে।',
-  'Until then, the developer sets up each new account.': 'ততদিন প্রতিটি নতুন অ্যাকাউন্ট ডেভেলপার তৈরি করে দেবেন।',
-  'How it will work': 'যেভাবে কাজ করবে',
-  'Choose a name and a role.': 'একটি নাম ও একটি ভূমিকা বেছে নিন।',
-  'The panel gives a one-time password.': 'প্যানেল একবার ব্যবহারের একটি পাসওয়ার্ড দেবে।',
-  'The person signs in and sets their own password.': 'সেই ব্যক্তি লগইন করে নিজের পাসওয়ার্ড ঠিক করবেন।',
-  'Step {number}:': 'ধাপ {number}:',
-
   // ── /settings: the page ──
   'Switch parts of the panel on or off, and check that it is set up.':
     'প্যানেলের অংশ চালু বা বন্ধ করুন, আর সব ঠিকমতো সাজানো আছে কি না দেখুন।',
@@ -210,4 +200,109 @@ export const control: Record<string, string> = {
   'Other setting': 'অন্য সেটিং',
   'Set.': 'দেওয়া আছে।',
   'Not set. This is optional.': 'দেওয়া নেই। এটি ঐচ্ছিক।',
+
+  // ── Migration 50: admin accounts on /admins ──
+  'Admin accounts': 'অ্যাডমিন অ্যাকাউন্ট',
+  'Admins added from this panel, and the admins set on the server.':
+    'এই প্যানেল থেকে যোগ করা অ্যাডমিন, আর সার্ভারে রাখা অ্যাডমিন।',
+  'Set on the server': 'সার্ভারে রাখা',
+  'Set on the server; change it there.': 'সার্ভারে রাখা; বদলাতে হলে সেখানেই বদলান।',
+  'No admin has been added from this panel yet.': 'এই প্যানেল থেকে এখনো কোনো অ্যাডমিন যোগ করা হয়নি।',
+  'The admin accounts could not be loaded.': 'অ্যাডমিন অ্যাকাউন্টগুলো দেখানো যায়নি।',
+  'Admins set on the server can still sign in. Try again shortly.':
+    'সার্ভারে রাখা অ্যাডমিনরা এখনো লগইন করতে পারবেন। একটু পরে আবার চেষ্টা করুন।',
+  'Turned on': 'চালু',
+  'Turned off': 'বন্ধ',
+  'Must choose a new password': 'নতুন পাসওয়ার্ড বেছে নিতে হবে',
+  'Expired: make a new password': 'মেয়াদ শেষ: নতুন পাসওয়ার্ড তৈরি করুন',
+  'Last sign-in': 'শেষ লগইন',
+  'Has not signed in yet': 'এখনো লগইন করেননি',
+  'Added by': 'যোগ করেছেন',
+  'Plans and money pages.': 'প্ল্যান আর টাকার পেজগুলো।',
+  'Pharmacies and support notes.': 'ফার্মেসি আর সাপোর্টের নোট।',
+  'Can only look. Cannot change anything.': 'শুধু দেখতে পারেন। কিছুই বদলাতে পারেন না।',
+  'Change role': 'ভূমিকা বদলান',
+  'The new role applies on that person’s next page.': 'ওই ব্যক্তি পরের পেজ খুললেই নতুন ভূমিকা চালু হবে।',
+  'That person is signed out everywhere and cannot sign in. Nothing is deleted.':
+    'ওই ব্যক্তি সব জায়গা থেকে লগআউট হবেন এবং লগইন করতে পারবেন না। কিছুই মুছে ফেলা হয় না।',
+  'That person can sign in again with their password.': 'ওই ব্যক্তি নিজের পাসওয়ার্ড দিয়ে আবার লগইন করতে পারবেন।',
+  'Yes, turn off': 'হ্যাঁ, বন্ধ করুন',
+  'Yes, turn on': 'হ্যাঁ, চালু করুন',
+  'Make a new password': 'নতুন পাসওয়ার্ড তৈরি করুন',
+  'The panel makes a new one-time password. The old password stops working, and that person is signed out everywhere.':
+    'প্যানেল একটি নতুন এককালীন পাসওয়ার্ড তৈরি করবে। পুরোনো পাসওয়ার্ড আর কাজ করবে না, আর ওই ব্যক্তি সব জায়গা থেকে লগআউট হবেন।',
+  'Yes, make a new password': 'হ্যাঁ, নতুন পাসওয়ার্ড তৈরি করুন',
+  'Saved. The new role applies on that person’s next page.':
+    'সেভ হয়েছে। ওই ব্যক্তি পরের পেজ খুললেই নতুন ভূমিকা চালু হবে।',
+  'Saved. The change applies on that person’s next page.':
+    'সেভ হয়েছে। ওই ব্যক্তি পরের পেজ খুললেই পরিবর্তন চালু হবে।',
+
+  // ── Migration 50: "Add an admin" and the one-time password ──
+  'Add an admin': 'নতুন অ্যাডমিন যোগ করুন',
+  'The panel makes a one-time password. The person chooses their own password the first time they sign in.':
+    'প্যানেল একটি এককালীন পাসওয়ার্ড তৈরি করবে। প্রথমবার লগইন করার সময় ওই ব্যক্তি নিজের পাসওয়ার্ড বেছে নেবেন।',
+  '3 to 32 small English letters or numbers, starting with a letter. It cannot be changed later.':
+    '3 থেকে 32টি ছোট হাতের ইংরেজি অক্ষর বা সংখ্যা, শুরুতে একটি অক্ষর। পরে এটি বদলানো যাবে না।',
+  'Name to show': 'দেখানোর নাম',
+  'Optional. The person’s name, so others know who it is.':
+    'না দিলেও চলবে। ব্যক্তির নাম, যাতে অন্যরা বুঝতে পারেন কে।',
+  'Add admin': 'অ্যাডমিন যোগ করুন',
+  'One-time password for {name}': '{name}-এর এককালীন পাসওয়ার্ড',
+  'Copy this password now and give it to the person yourself. It will not be shown again. They must choose their own password the first time they sign in.':
+    'পাসওয়ার্ডটি এখনই কপি করে নিজে ওই ব্যক্তিকে দিন। এটি আর দেখানো হবে না। প্রথমবার লগইন করার সময় তাঁকে নিজের পাসওয়ার্ড বেছে নিতে হবে।',
+  Copy: 'কপি করুন',
+  Copied: 'কপি হয়েছে',
+  'Copy did not work. Select the password and copy it by hand.':
+    'কপি হয়নি। পাসওয়ার্ডটি সিলেক্ট করে নিজে কপি করুন।',
+  'Please wait…': 'একটু অপেক্ষা করুন…',
+  'Something went wrong. Load the page again to see whether it worked.':
+    'কিছু একটা সমস্যা হয়েছে। কাজটি হয়েছে কি না দেখতে পেজটি আবার খুলুন।',
+  'The panel could not be reached. Check the connection and try again.':
+    'প্যানেলে পৌঁছানো যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+  'Check the boxes and try again.': 'ঘরগুলো দেখে আবার চেষ্টা করুন।',
+  'The username needs 3 to 32 small English letters or numbers, starting with a letter.':
+    'ইউজারনেমে 3 থেকে 32টি ছোট হাতের ইংরেজি অক্ষর বা সংখ্যা লাগবে, শুরুতে একটি অক্ষর।',
+  'The display name can have at most 80 letters, on one line.':
+    'দেখানোর নামে সর্বোচ্চ 80টি অক্ষর থাকতে পারে, এক লাইনে।',
+  'Choose one of the three roles.': 'তিনটি ভূমিকার একটি বেছে নিন।',
+  'That username belongs to an admin set on the server. Choose another one.':
+    'এই ইউজারনেমটি সার্ভারে রাখা একজন অ্যাডমিনের। অন্য একটি বেছে নিন।',
+  'That username is already taken. Choose another one.': 'এই ইউজারনেমটি আগেই নেওয়া হয়েছে। অন্য একটি বেছে নিন।',
+  'Your own username cannot be saved as the creator. Ask the person who runs the server to add this admin.':
+    'আপনার ইউজারনেমটি তৈরিকারী হিসেবে রাখা যায় না। এই অ্যাডমিনকে যোগ করতে সার্ভার যিনি চালান তাঁকে বলুন।',
+  'That account no longer exists. Load the page again.': 'এই অ্যাকাউন্টটি আর নেই। পেজটি আবার খুলুন।',
+  'Your session has ended. Sign in again.': 'আপনার সেশন শেষ হয়েছে। আবার লগইন করুন।',
+  'Your role cannot add or change admins.': 'আপনার ভূমিকায় অ্যাডমিন যোগ করা বা বদলানো যায় না।',
+  'This request was refused. Load the page again and try again.':
+    'অনুরোধটি গ্রহণ করা হয়নি। পেজটি আবার খুলে আবার চেষ্টা করুন।',
+
+  // ── Migration 50: "Change password" (/account/password) and sign-in ──
+  'Your account': 'আপনার অ্যাকাউন্ট',
+  'Change password': 'পাসওয়ার্ড বদলান',
+  'Choose a new password': 'নতুন পাসওয়ার্ড বেছে নিন',
+  'At least {count} characters. Do not use your username.':
+    'অন্তত {count}টি অক্ষর। আপনার ইউজারনেম ব্যবহার করবেন না।',
+  'Current password': 'বর্তমান পাসওয়ার্ড',
+  'The one-time password you were given.': 'আপনাকে দেওয়া এককালীন পাসওয়ার্ড।',
+  'New password': 'নতুন পাসওয়ার্ড',
+  'New password again': 'নতুন পাসওয়ার্ড আবার',
+  'After the change you are signed out everywhere, and you sign in again with the new password.':
+    'বদলানোর পর আপনি সব জায়গা থেকে লগআউট হবেন, তারপর নতুন পাসওয়ার্ড দিয়ে আবার লগইন করবেন।',
+  'Choose your own password first.': 'আগে নিজের পাসওয়ার্ড বেছে নিন।',
+  'You signed in with a one-time password. Choose your own password to go on.':
+    'আপনি এককালীন পাসওয়ার্ড দিয়ে লগইন করেছেন। এগোতে নিজের পাসওয়ার্ড বেছে নিন।',
+  'Your password is set on the server. Ask the person who runs the server to change it.':
+    'আপনার পাসওয়ার্ড সার্ভারে রাখা আছে। এটি বদলাতে সার্ভার যিনি চালান তাঁকে বলুন।',
+  'The current password is not right.': 'বর্তমান পাসওয়ার্ডটি ঠিক নয়।',
+  'Too many wrong tries. Wait a few minutes, then try again.':
+    'অনেকবার ভুল হয়েছে। কয়েক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।',
+  'Fill in all three boxes, then try again.': 'তিনটি ঘরই পূরণ করে আবার চেষ্টা করুন।',
+  'The password was not changed. Try again shortly.': 'পাসওয়ার্ড বদলানো হয়নি। একটু পরে আবার চেষ্টা করুন।',
+  'The new password must be at least {count} characters long.': 'নতুন পাসওয়ার্ডে অন্তত {count}টি অক্ষর থাকতে হবে।',
+  'The new password can be at most {count} characters long.': 'নতুন পাসওয়ার্ডে সর্বোচ্চ {count}টি অক্ষর থাকতে পারে।',
+  'The new password must not contain your username.': 'নতুন পাসওয়ার্ডে আপনার ইউজারনেম থাকা চলবে না।',
+  'The new password must be different from your current one.': 'নতুন পাসওয়ার্ড বর্তমানটির থেকে আলাদা হতে হবে।',
+  'The two new passwords are not the same.': 'নতুন পাসওয়ার্ড দুটি মেলেনি।',
+  'Sign-in is unavailable right now. Try again shortly.': 'এই মুহূর্তে লগইন করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।',
+  'Password changed. Sign in again.': 'পাসওয়ার্ড বদলানো হয়েছে। আবার লগইন করুন।',
 };

@@ -161,7 +161,7 @@ describe('the GROSS boundary', () => {
 
   // Scanned on the IDENTIFIER-STRIPPED text, the same as `revenue` below. A
   // metric id such as requireMetric('mrr') is a lookup key, and the LABEL it
-  // resolves to is "Monthly recurring run rate" — the manifest deliberately
+  // resolves to is "Subscription income each month now" — the manifest deliberately
   // does not use the acronym, and adminMetrics.test.ts asserts per family that
   // it never will. A figure captioned MRR in any other shape is still caught;
   // the negative control below proves it.

@@ -10,6 +10,12 @@
 // same four fixed sentences chosen by the same four address flags. The layout
 // draws the brand card around this page; the words go through the translator,
 // which reads one display cookie and nothing else.
+//
+// Migration 50 (2026-12-15) adds three fixed sentences, each chosen by an
+// address flag: sign-in unavailable, and "password changed", recorded or not.
+// "Unavailable" follows only a RIGHT password, when the account cannot be
+// given a session for a minute (a clock ahead); an unreadable account table
+// answers "not accepted", exactly like a wrong password.
 
 import Callout from '../../components/ui/Callout';
 import Icon from '../../components/ui/Icon';
@@ -27,7 +33,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const signedOut = params.signedOut === '1';
   const signOutUnconfirmed = params.signOutUnconfirmed === '1';
   const signOutUnrecorded = params.signOutUnrecorded === '1';
-  const hasNotice = failed || signedOut || signOutUnconfirmed || signOutUnrecorded;
+  // Migration 50: a right password that cannot be given a session yet, and a
+  // password change that ended every session (recorded or not).
+  const unavailable = params.error === 'unavailable';
+  const passwordChanged = params.passwordChanged === '1' || params.passwordChanged === 'unrecorded';
+  const passwordChangeUnrecorded = params.passwordChanged === 'unrecorded';
+  const hasNotice = failed || signedOut || signOutUnconfirmed || signOutUnrecorded || unavailable || passwordChanged;
 
   const { t } = await getTranslator();
 
@@ -56,6 +67,21 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           {signOutUnrecorded ? (
             <Callout tone="problem" role="alert">
               {t('You have been signed out, but the audit log could not record it. The server log holds the record. You do not need to retry sign-out.')}
+            </Callout>
+          ) : null}
+          {unavailable ? (
+            <Callout tone="problem" role="alert">
+              {t('Sign-in is unavailable right now. Try again shortly.')}
+            </Callout>
+          ) : null}
+          {passwordChanged ? (
+            <Callout tone="success" role="status">
+              {t('Password changed. Sign in again.')}
+            </Callout>
+          ) : null}
+          {passwordChangeUnrecorded ? (
+            <Callout tone="problem" role="alert">
+              {t('The change was made, but it was not written to the activity log.')}
             </Callout>
           ) : null}
         </div>

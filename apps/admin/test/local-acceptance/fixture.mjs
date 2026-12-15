@@ -64,6 +64,8 @@ function synthetic() {
     financial_publications: [],
     audit_logs: [],
     admin_role_assignments: [],
+    // Migration 50: no panel-made admin exists until a super_admin adds one.
+    admin_accounts: [],
     admin_audit_log: [],
     admin_support_cases: [],
     admin_support_notes: [],

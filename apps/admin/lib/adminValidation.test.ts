@@ -108,6 +108,7 @@ describe('the shared schemas are reached, not merely present', () => {
   // module added to the §8.12 write manifest without landing here would be a
   // write with no payload contract.
   const WRITE_MODULES: readonly string[] = [
+    'lib/adminAccountActions.ts',
     'lib/adminActions.ts',
     'lib/adminIdentityActions.ts',
     'lib/adminSettingsActions.ts',
@@ -146,6 +147,14 @@ describe('the shared schemas are reached, not merely present', () => {
       'updateSupportCase(',
       'insertSupportNote(',
       'readSupportCase(',
+      // Migration 50: the panel-account store (lib/adminAccountStore.ts).
+      'findAdminAccount(',
+      'findAdminAccountForSignIn(',
+      'insertAdminAccount(',
+      'setAdminAccountPassword(',
+      'updateAdminAccountRole(',
+      'setAdminAccountActive(',
+      'revokeAdminAccountSessions(',
     ]
       .map((needle) => code.indexOf(needle))
       .filter((index) => index >= 0);

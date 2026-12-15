@@ -65,7 +65,8 @@ describe('the access simulator mirrors the navigation and the enforced matrix', 
       /\{ href: '([^']+)', label: '([^']+)', permission: '([^']+)', group: '([^']+)'/g,
     )].map((match) => ({ href: match[1], label: match[2], permission: match[3], group: match[4] }));
 
-    expect(navLinks).toHaveLength(11);
+    // Twelve since 2026-12-15: "Owners" (/accounts) right after Dashboard.
+    expect(navLinks).toHaveLength(12);
     expect(ACCESS_DESTINATIONS.map((item) => ({ ...item }))).toEqual(navLinks);
   });
 
@@ -103,15 +104,28 @@ describe('the access simulator mirrors the navigation and the enforced matrix', 
   });
 
   test('the four roles really differ, the way the matrix says', () => {
-    expect(roleAccess('super_admin').openCount).toBe(11);
+    expect(roleAccess('super_admin').openCount).toBe(12);
     expect(roleAccess('super_admin').abilityCount).toBe(roleAccess('super_admin').abilities.length);
     const readOnly = roleAccess('read_only');
+    expect(readOnly.openCount).toBe(9);
     const closed = readOnly.groups.flatMap((group) => group.destinations).filter((item) => !item.canOpen);
     expect(closed.map((item) => item.href).sort()).toEqual(['/admins', '/maps', '/revenue']);
+    // accounts.read is a page of the menu now ("Owners"), so it is no longer
+    // listed among the other abilities.
     expect(readOnly.abilities.filter((item) => item.can).map((item) => item.permission).sort()).toEqual([
-      'accounts.read',
       'payments.read',
     ]);
+  });
+
+  test('"Owners" opens for exactly the roles that hold accounts.read, right after Dashboard', () => {
+    expect(ACCESS_DESTINATIONS.map((item) => item.href).slice(0, 3)).toEqual(['/', '/accounts', '/pharmacies']);
+    for (const role of ADMIN_ROLE_NAMES) {
+      const owners = roleAccess(role)
+        .groups.flatMap((group) => group.destinations)
+        .find((item) => item.href === '/accounts');
+      expect(owners?.label, role).toBe('Owners');
+      expect(owners?.canOpen, role).toBe(hasPermission(role, 'accounts.read'));
+    }
   });
 });
 

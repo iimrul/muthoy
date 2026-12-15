@@ -31,6 +31,10 @@ import {
   GRANT_REASON_MIN,
 } from '../../lib/adminAccountsPresentation';
 import GrantPlanPreview from './GrantPlanPreview';
+import ScrollToHash from './ScrollToHash';
+
+/** The id of the plan card's heading: "Give or extend plan" on the owner list opens it. */
+const GIVE_PLAN_ID = 'give-plan';
 
 interface AccountActionsProps {
   accountId: string;
@@ -62,11 +66,16 @@ function GrantPlanCard({ accountId, currentTier, nowMs, basePaidThroughMs, t }: 
 
   return (
     <Card
-      id="give-plan"
+      id={GIVE_PLAN_ID}
       icon="sparkle"
       title={t('Give this owner a paid plan')}
       description={t('Choose the plan and the number of days. If paid days are still left, the new days are added after them.')}
     >
+      {/* "Give or extend plan" on the owner list opens /accounts/<id>#give-plan.
+          The page streams in behind its loading screen, so after a click the
+          browser's own jump found nothing and the page opened at its top
+          (2026-12-15); this makes the jump once the card is here. */}
+      <ScrollToHash targetId={GIVE_PLAN_ID} />
       {/* Founder decision 2026-11-21 (migration 41). A plain POST like every
           other write here; the shared schema and the RPC both re-check it. */}
       <form method="post" action={ADMIN_FORM_PATHS.grantPlan} className="admin-form max-w-2xl">

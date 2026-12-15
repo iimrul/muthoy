@@ -138,8 +138,9 @@ describe('the icon set', () => {
   test('every icon the navigation names exists', () => {
     const layout = readFileSync(join(import.meta.dirname, '..', 'app', 'layout.tsx'), 'utf8');
     const named = [...layout.matchAll(/icon: '([a-z-]+)'/g)].map((match) => match[1] ?? '');
-    expect(named).toHaveLength(11);
-    expect(new Set(named).size).toBe(11);
+    // Twelve since 2026-12-15: "Owners" (/accounts, the `users` icon).
+    expect(named).toHaveLength(12);
+    expect(new Set(named).size).toBe(12);
     for (const name of named) expect(ICON_NAMES as readonly string[]).toContain(name);
   });
 
@@ -607,6 +608,47 @@ describe('MoneySentence', () => {
     );
     expect(html(createElement(MoneySentence, { sentence: 'No amount here.', amount: '৳5.00' }))).toBe('No amount here.');
   });
+
+  // 2026-12-15: several amounts, each handed in by its placeholder's name.
+  const COMPOSITION = 'All shops · {date} (Asia/Dhaka) · gross {gross} less refunds {refunds}';
+  const AMOUNTS = { gross: '৳500.00', refunds: '৳100.00' };
+  const mono = (amount: string): string => '<span class="font-mono">' + amount + '</span>';
+
+  test('several amounts: each in the money font in its OWN place, the date and the words not', () => {
+    // `t` is given the date only, so it leaves {gross} and {refunds} as written.
+    const en = createTranslator('en')(COMPOSITION, { date: '2026-12-15' });
+    expect(html(createElement(MoneySentence, { sentence: en, amounts: AMOUNTS }))).toBe(
+      'All shops · 2026-12-15 (Asia/Dhaka) · gross ' + mono('৳500.00') + ' less refunds ' + mono('৳100.00'),
+    );
+    // A translation that names the refunds FIRST still pairs each word with its own amount.
+    expect(html(createElement(MoneySentence, { sentence: 'refunds {refunds}, gross {gross}', amounts: AMOUNTS }))).toBe(
+      'refunds ' + mono('৳100.00') + ', gross ' + mono('৳500.00'),
+    );
+    // The Bengali sentence, in the dictionary's own order, with Latin digits.
+    const bn = BENGALI(COMPOSITION, { date: '2026-12-15' });
+    expect(bn).not.toBe(COMPOSITION);
+    const markup = html(createElement(MoneySentence, { sentence: bn, amounts: AMOUNTS }));
+    expect(markup).toBe(
+      BENGALI(COMPOSITION, { date: '2026-12-15', gross: mono('৳500.00'), refunds: mono('৳100.00') }),
+    );
+    expect(markup).not.toMatch(BENGALI_DIGIT);
+    // Only the two amounts are in the money face.
+    expect([...markup.matchAll(/<span class="font-mono">([^<]*)<\/span>/g)].map((match) => match[1])).toEqual([
+      '৳500.00',
+      '৳100.00',
+    ]);
+  });
+
+  test('several amounts: a placeholder with no figure stays as written, a repeated one is filled twice', () => {
+    expect(html(createElement(MoneySentence, { sentence: 'On {date}: {gross}', amounts: { gross: '৳1.00' } }))).toBe(
+      'On {date}: ' + mono('৳1.00'),
+    );
+    expect(html(createElement(MoneySentence, { sentence: '{gross} and {gross}.', amounts: { gross: '৳2.00' } }))).toBe(
+      mono('৳2.00') + ' and ' + mono('৳2.00') + '.',
+    );
+    // A name every object inherits is not a figure.
+    expect(html(createElement(MoneySentence, { sentence: 'x {constructor} y', amounts: {} }))).toBe('x {constructor} y');
+  });
 });
 
 describe('Pager', () => {
@@ -794,7 +836,7 @@ describe('MetricTile', () => {
 
   test('the route contract test can still read a figure off the page', () => {
     const markup = html(createElement(MetricTile, { metric: PAID_NOW, value: '7', icon: 'subscriptions', href: '/subscriptions' }));
-    const match = /Currently paid entitlements<\/p>[\s\S]*?tabular-nums[^>]*>(\d+)</.exec(markup);
+    const match = /Owners on a paid plan now, including admin-given plans<\/p>[\s\S]*?tabular-nums[^>]*>(\d+)</.exec(markup);
     expect(match?.[1]).toBe('7');
   });
 
@@ -814,7 +856,7 @@ describe('MetricTile', () => {
     const markup = html(
       createElement(MetricTile, { metric: PAID_NOW, value: '7', isHidden: true, details: 'The rule.', t: impostor }),
     );
-    expect(markup).toContain('>Currently paid entitlements</p>');
+    expect(markup).toContain('>Owners on a paid plan now, including admin-given plans</p>');
     expect(markup).toContain('Hidden for privacy');
     expect(markup).toContain('What counts here?');
     expect(markup).not.toContain('Profit');
@@ -823,7 +865,7 @@ describe('MetricTile', () => {
   test('in Bengali the caption is the dictionary entry and the figure is untouched', () => {
     const markup = html(createElement(MetricTile, { metric: PAID_NOW, value: '1,234', isHidden: true, t: BENGALI }));
     expect(markup).toContain('>' + BENGALI(PAID_NOW.label) + '</p>');
-    expect(markup).not.toContain('Currently paid entitlements');
+    expect(markup).not.toContain('Owners on a paid plan now, including admin-given plans');
     expect(markup).toContain('>1,234</p>');
     expect(markup).toContain(BENGALI('Hidden for privacy'));
     expect(markup).not.toMatch(BENGALI_DIGIT);
@@ -1038,15 +1080,21 @@ describe('AuditSourceNotice', () => {
 // ──────────────────────────────────────────────────────────────── the shell
 
 describe('AdminNavigation', () => {
+  // A small menu of the same shape as the real one (NAV_LINKS in
+  // app/layout.tsx). Since 2026-12-15 Owners (/accounts) is an entry of its
+  // own, so an owner's page highlights Owners and no longer Subscriptions.
+  // Two entries still have a second address they are current for: a
+  // pharmacy's own page (/shops/…) and the payment list (/payments).
   const GROUPS: readonly NavigationGroup[] = [
     { id: 'home', title: null, links: [{ href: '/', label: 'Dashboard', icon: 'dashboard', alsoCurrentFor: [] }] },
     {
       id: 'business',
       title: 'Business',
       links: [
+        { href: '/accounts', label: 'Owners', icon: 'users', alsoCurrentFor: [] },
         { href: '/pharmacies', label: 'Pharmacies', icon: 'pharmacies', alsoCurrentFor: ['/shops'] },
-        { href: '/subscriptions', label: 'Subscriptions', icon: 'subscriptions', alsoCurrentFor: ['/accounts'] },
-        { href: '/revenue', label: 'Billing figures', icon: 'income', alsoCurrentFor: ['/payments'] },
+        { href: '/subscriptions', label: 'Subscriptions', icon: 'subscriptions', alsoCurrentFor: [] },
+        { href: '/revenue', label: 'Revenue', icon: 'income', alsoCurrentFor: ['/payments'] },
       ],
     },
   ];
@@ -1065,6 +1113,7 @@ describe('AdminNavigation', () => {
     expect(count(markup, '<nav')).toBe(1);
     expect([...markup.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([
       '/',
+      '/accounts',
       '/pharmacies',
       '/subscriptions',
       '/revenue',
@@ -1073,7 +1122,7 @@ describe('AdminNavigation', () => {
 
   test('every link has an icon and its word; the first group has no caption', () => {
     const markup = navigationAt('/');
-    expect(count(markup, '<svg')).toBe(4);
+    expect(count(markup, '<svg')).toBe(5);
     expect(count(markup, 'admin-nav-caption')).toBe(1);
     expect(markup).toContain('<p class="admin-eyebrow admin-nav-caption">Business</p>');
   });
@@ -1082,10 +1131,14 @@ describe('AdminNavigation', () => {
     ['/', ['/']],
     ['/pharmacies', ['/pharmacies']],
     ['/pharmacies/anything/below', ['/pharmacies']],
+    // Below a second address: the entry that names it, and only that one.
     ['/shops/shop-1', ['/pharmacies']],
-    ['/accounts/acc-1', ['/subscriptions']],
     ['/payments', ['/revenue']],
     ['/revenue', ['/revenue']],
+    // An owner's page is under Owners' own address, so Owners alone.
+    ['/accounts', ['/accounts']],
+    ['/accounts/acc-1', ['/accounts']],
+    ['/subscriptions', ['/subscriptions']],
   ])('on %s the current entry is %j', (pathname, expected) => {
     expect(currentAt(pathname)).toEqual(expected);
   });
@@ -1093,6 +1146,7 @@ describe('AdminNavigation', () => {
   test('a look-alike address highlights nothing', () => {
     expect(currentAt('/pharmaciesx')).toEqual([]);
     expect(currentAt('/shopsy/1')).toEqual([]);
+    expect(currentAt('/accountsx')).toEqual([]);
     expect(currentAt('/settings')).toEqual([]);
   });
 

@@ -241,6 +241,14 @@ interface MetricTileProps {
   isHidden?: boolean;
   /** A meter or a sparkline. It comes AFTER the figure, never before it. */
   after?: ReactNode;
+  /**
+   * A line drawn below the tile's own link, for a link of its own. It cannot
+   * go in `after`: that is inside the tile's <a>, an <a> inside an <a> is
+   * invalid HTML, and the browser would split the two so the page could not
+   * hydrate. Give a link here `relative z-[1]` to lift it above the stretched
+   * tile link, the way the disclosure below is lifted.
+   */
+  footer?: ReactNode;
   t?: Translate;
 }
 
@@ -272,6 +280,7 @@ export function MetricTile({
   featured = false,
   isHidden = false,
   after,
+  footer,
   t,
 }: MetricTileProps) {
   const isMoney = metric.unit === 'paisa';
@@ -326,6 +335,7 @@ export function MetricTile({
           {body}
         </Link>
       )}
+      {isPresent(footer) ? footer : null}
       {isPresent(details) ? (
         <Disclosure summary={translate('What counts here?')} variant="plain">
           {details}

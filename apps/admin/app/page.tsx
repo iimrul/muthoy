@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { formatMoney, formatNumber } from '@muthoy/utils';
+import { pharmacyName } from '../components/accounts/OwnerPharmacyList';
 import ChartPanel from '../components/charts/ChartPanel';
 import Sparkline from '../components/charts/Sparkline';
 import DashboardChecks from '../components/DashboardChecks';
@@ -10,6 +11,7 @@ import Callout from '../components/ui/Callout';
 import Card from '../components/ui/Card';
 import Disclosure from '../components/ui/Disclosure';
 import Icon from '../components/ui/Icon';
+import MoneySentence from '../components/ui/MoneySentence';
 import PageHero from '../components/ui/PageHero';
 import PlanBadge from '../components/ui/PlanBadge';
 import StatusBadge from '../components/ui/StatusBadge';
@@ -46,7 +48,14 @@ import {
   withheldSide,
   type DaySides,
 } from '../lib/adminSuppression';
-import { EMPTY_VALUE, formatCount, isAdminGrantCycle, statusLabel } from '../lib/adminViews';
+import {
+  EMPTY_VALUE,
+  countOwners,
+  countShopsWithoutOwner,
+  formatCount,
+  isAdminGrantCycle,
+  statusLabel,
+} from '../lib/adminViews';
 import { toDisplayMessage } from '../lib/errors';
 import type { PlatformStats } from '../lib/platformStats';
 import { getPlatformStats } from '../lib/queries';
@@ -349,6 +358,29 @@ export default async function DashboardPage() {
   }));
   const subscriptionTotal = summarizeSeries(distribution.map((bucket) => bucket.value)).total;
 
+  // 2026-12-15, founder: an owner with several pharmacies is ONE owner. The
+  // owners are the distinct owner accounts among the pharmacies counted in the
+  // first tile, from the same rows: no extra read. Shown only when there is one,
+  // and a link to the owner list only for a reader who may open it. A count,
+  // not money: never in the money face.
+  const ownerCount = countOwners(shops);
+  const ownerWords =
+    ownerCount === 1
+      ? t('These pharmacies belong to 1 owner.')
+      : t('These pharmacies belong to {count} owners.', { count: formatNumber(ownerCount) });
+  // The owners leave out every pharmacy no owner account is linked to yet, so
+  // "2 owners" alone would read as covering all of them. When some are left
+  // out, a second line under the owner line says how many: never inside its
+  // link, because the owner list does not hold them. With no owner at all
+  // there is no owner line for it to qualify, and nothing is shown.
+  const shopsWithoutOwner = countShopsWithoutOwner(shops);
+  const withoutOwnerWords =
+    shopsWithoutOwner === 0
+      ? undefined
+      : shopsWithoutOwner === 1
+        ? t('1 pharmacy has no owner account yet.')
+        : t('{count} pharmacies have no owner account yet.', { count: formatNumber(shopsWithoutOwner) });
+
   // Newest first, and only what the registration metadata holds.
   const recent = [...shops]
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
@@ -400,6 +432,30 @@ export default async function DashboardPage() {
                     })}
                   </span>
                 </div>
+              }
+              // Below the tile's own link, so the owner list can have a link of
+              // its own (lifted above the stretched tile link).
+              footer={
+                ownerCount === 0 ? null : (
+                  <div className="grid gap-1">
+                    <p className="m-0 text-small font-semibold text-richBlack">
+                      {permissions.includes('accounts.read') ? (
+                        <Link href="/accounts" className="admin-link relative z-[1]">
+                          <Icon name="users" size={16} />
+                          {ownerWords}
+                        </Link>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Icon name="users" size={16} />
+                          {ownerWords}
+                        </span>
+                      )}
+                    </p>
+                    {withoutOwnerWords === undefined ? null : (
+                      <p className="m-0 text-small text-midGray">{withoutOwnerWords}</p>
+                    )}
+                  </div>
+                )
               }
               details={<span lang={fine}>Excluding deleted shops.</span>}
               href="/pharmacies"
@@ -487,7 +543,7 @@ export default async function DashboardPage() {
                   ? t('Paid-plan features are on. {count} were given free by an admin.', {
                       count: formatCount(grantedNow),
                     })
-                  : t('Accounts with paid-plan features switched on now.')
+                  : t('Counted once per owner, however many pharmacies they have.')
               }
               details={
                 <span lang={fine}>
@@ -540,13 +596,32 @@ export default async function DashboardPage() {
                   // composition line blamed too few refunders while the revision
                   // policy was the actual reason, so it moved with the protected
                   // data. One reason, shared with the note.
-                  ? `All shops · ${stats.day.businessDate} (Asia/Dhaka) · ${withheldReason}`
+                  // 2026-12-15: the same sentences, in the reader's language.
+                  ? t('All shops · {date} (Asia/Dhaka) · {reason}', {
+                    date: stats.day.businessDate,
+                    reason: t(withheldReason),
+                  })
                   : stats.refundsToday === null
                     // Unreachable: refunds are unread only while the policy
                     // withholds, and that withholds this line too. Stated rather
                     // than cast, because the type is the thing keeping it true.
-                    ? `All shops · ${stats.day.businessDate} (Asia/Dhaka) · ${withheldReason}`
-                    : `All shops · ${stats.day.businessDate} (Asia/Dhaka) · gross ${formatMoney(stats.grossSalesToday)} less refunds ${formatMoney(stats.refundsToday)}`
+                    ? t('All shops · {date} (Asia/Dhaka) · {reason}', {
+                      date: stats.day.businessDate,
+                      reason: t(withheldReason),
+                    })
+                    // Rule 6: `t` fills the date only, so the two amounts go
+                    // into their own named places in the money face.
+                    : (
+                      <MoneySentence
+                        sentence={t('All shops · {date} (Asia/Dhaka) · gross {gross} less refunds {refunds}', {
+                          date: stats.day.businessDate,
+                        })}
+                        amounts={{
+                          gross: formatMoney(stats.grossSalesToday),
+                          refunds: formatMoney(stats.refundsToday),
+                        }}
+                      />
+                    )
               }
               // LOOK ONLY, from here down. Each sentence is a constant picked by
               // the one boolean the card is already given: it names no side and
@@ -559,6 +634,7 @@ export default async function DashboardPage() {
                   : t('What the pharmacies sold today, after refunds.')
               }
               detailsSummary={t('What counts here?')}
+              t={t}
             />
           </div>
 
@@ -693,7 +769,8 @@ export default async function DashboardPage() {
                 {recent.map((shop) => (
                   <tr key={shop.id}>
                     <th scope="row">
-                      <PrimaryCell title={shop.name} href={'/shops/' + shop.id} />
+                      {/* A blank name would be an empty link: say so instead. */}
+                      <PrimaryCell title={pharmacyName(shop.name, t)} href={'/shops/' + shop.id} />
                     </th>
                     <td>
                       <PlanBadge tier={shop.plan} t={t} />

@@ -1,4 +1,4 @@
-// Bengali for the frame around every page: the sidebar and its eleven
+// Bengali for the frame around every page: the sidebar and its twelve
 // destinations, the green strip (language, appearance, menu), the account
 // block, the sign-in page and the "not found" page.
 //
@@ -18,8 +18,10 @@ export const shell: Record<string, string> = {
   Menu: 'মেনু',
   Bangladesh: 'বাংলাদেশ',
 
-  // ── the eleven destinations ("Pharmacies" and "Support" are in common.ts) ──
+  // ── the twelve destinations ("Pharmacies" and "Support" are in common.ts) ──
   Dashboard: 'ড্যাশবোর্ড',
+  // 2026-12-15: one owner's pharmacies together (/accounts).
+  Owners: 'মালিক',
   Subscriptions: 'সাবস্ক্রিপশন',
   Revenue: 'আয়',
   Analytics: 'বিশ্লেষণ',

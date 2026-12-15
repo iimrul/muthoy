@@ -1,6 +1,6 @@
 import AccessSimulator from '../../components/control/AccessSimulator';
-import AddAdminExplainer from '../../components/control/AddAdminExplainer';
 import AdminAccessForms from '../../components/control/AdminAccessForms';
+import AdminAccountsSection from '../../components/control/AdminAccountsSection';
 import AdminPeople, { type AdminPerson } from '../../components/control/AdminPeople';
 import ControlOutcome from '../../components/control/ControlOutcome';
 import SecurityHistory from '../../components/control/SecurityHistory';
@@ -8,6 +8,7 @@ import ErrorNotice from '../../components/ErrorNotice';
 import Callout from '../../components/ui/Callout';
 import EmptyState from '../../components/ui/EmptyState';
 import PageHero from '../../components/ui/PageHero';
+import { listAdminAccounts, type AdminAccountSummary } from '../../lib/adminAccountStore';
 import { auditHistory } from '../../lib/adminAuditStore';
 import { filterAuditEntriesByActionFamilies } from '../../lib/adminAuditViews';
 import { resolveEffectiveAuthority, type AdminRoleAssignment } from '../../lib/adminAssignments';
@@ -21,8 +22,9 @@ import { parseAdminRoles } from '../../lib/adminRoles';
 import { toDisplayMessage } from '../../lib/errors';
 
 // Batch 3 §8.8 — Admin Users & Roles. 2026-12-14 redesign: people as cards,
-// the two access forms behind a two-step confirm, an access simulator, the
-// security history as a timeline, and a plain "Add a new admin" card.
+// the two access forms behind a two-step confirm, an access simulator and the
+// security history as a timeline. (Its "Add a new admin" explainer became the
+// working "Add an admin" card on 2026-12-15, below.)
 //
 // THE MATRIX IS RENDERED FROM `ROLE_PERMISSIONS` ITSELF (through
 // `permissionMatrix()`), both in the simulator and in its technical table, so
@@ -34,11 +36,14 @@ import { toDisplayMessage } from '../../lib/errors';
 // shows the environment role, any narrowing, and how many permissions are left;
 // the exact codes are under "Technical details".
 //
-// WHAT THE PANEL CANNOT DO, and says so. It cannot CREATE an admin account: a
-// new account needs a PBKDF2 salt and hash and a role in two server
-// environment variables, so provisioning completes outside the panel until the
-// founder approves the change that would allow it. Nothing on this page reads,
-// writes, logs or accepts a password.
+// ADMIN ACCOUNTS (migration 50, founder 2026-12-15). A super_admin adds an
+// admin here: billing, support or read only, never super_admin, which stays
+// in the server settings with every admin listed there. The panel makes a
+// one-time password, shows it once (components/control/
+// AdminAccountPasswordTools.tsx asks a JSON route for it) and the person must
+// choose their own at first sign-in. The list reads the accounts' summaries
+// only, never a salt or a hash. Nothing on this page reads, logs or stores a
+// password; the one-time password exists in the browser's memory until "Done".
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +61,10 @@ const SECURITY_ACTION_PREFIXES = ['admins.', 'login', 'session.'] as const;
 const SUCCESS_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   assign_role: 'Saved. The new limit applies on that account’s next request.',
   revoke_sessions: 'Saved. Every session that account held is refused from now on.',
+  // Migration 50: the three row actions on a panel-made account.
+  account_role: 'Saved. The new role applies on that account’s next request.',
+  account_active: 'Saved. The account’s on or off state applies on its next request.',
+  account_sessions: 'Saved. Every session that account held is refused from now on.',
 });
 
 type AdminsResult =
@@ -76,6 +85,20 @@ async function loadAssignments(): Promise<AdminsResult> {
   } catch (error: unknown) {
     console.error('[admin] the admin directory failed to load:', error);
     return { ok: false, message: toDisplayMessage(error) };
+  }
+}
+
+/**
+ * The panel-made accounts, or null when they cannot be read. Their own
+ * failure: the server's admins and their forms still render, because those do
+ * not depend on this table (until migration 50 is applied it does not exist).
+ */
+async function loadAccounts(): Promise<AdminAccountSummary[] | null> {
+  try {
+    return await listAdminAccounts();
+  } catch (error: unknown) {
+    console.error('[admin] the admin accounts failed to load:', error);
+    return null;
   }
 }
 
@@ -104,7 +127,7 @@ export default async function AdminsPage({ searchParams }: AdminsPageProps) {
 
   const notice = outcomeNote(await searchParams, SUCCESS_MESSAGES);
 
-  const result = await loadAssignments();
+  const [result, accounts] = await Promise.all([loadAssignments(), loadAccounts()]);
   if (!result.ok) {
     return (
       <>
@@ -150,6 +173,9 @@ export default async function AdminsPage({ searchParams }: AdminsPageProps) {
       };
     });
   const others = people.map((person) => person.username).filter((username) => username !== actor);
+  // "You are the only admin" would be false beside panel-made accounts, which
+  // carry their own controls in the accounts card.
+  const showAccessForms = others.length > 0 || accounts === null || accounts.length === 0;
 
   return (
     <>
@@ -160,6 +186,8 @@ export default async function AdminsPage({ searchParams }: AdminsPageProps) {
           successTitles={{
             [SUCCESS_MESSAGES.assign_role ?? '']: t('Saved. The new access applies on that person’s next page.'),
             [SUCCESS_MESSAGES.revoke_sessions ?? '']: t('Done. That person is signed out everywhere.'),
+            [SUCCESS_MESSAGES.account_role ?? '']: t('Saved. The new role applies on that person’s next page.'),
+            [SUCCESS_MESSAGES.account_active ?? '']: t('Saved. The change applies on that person’s next page.'),
           }}
           fineLang={fine}
           t={t}
@@ -186,8 +214,18 @@ export default async function AdminsPage({ searchParams }: AdminsPageProps) {
           />
         )}
 
+        <AdminAccountsSection
+          environmentAdmins={people.map((person) => ({ username: person.username, role: person.environmentRole }))}
+          accounts={accounts}
+          canWrite={canWrite}
+          nowMs={nowMs}
+          settingNames={ACCOUNTS_ENV_NAMES}
+          fineLang={fine}
+          t={t}
+        />
+
         {canWrite ? (
-          <AdminAccessForms others={others} fineLang={fine} t={t} />
+          showAccessForms ? <AdminAccessForms others={others} fineLang={fine} t={t} /> : null
         ) : (
           <Callout tone="info" title={t('You can look, but not change access.')}>
             <span lang={fine}>Read-only: this role does not hold admins.write.</span>
@@ -203,8 +241,6 @@ export default async function AdminsPage({ searchParams }: AdminsPageProps) {
           fineLang={fine}
           t={t}
         />
-
-        <AddAdminExplainer settingNames={ACCOUNTS_ENV_NAMES} fineLang={fine} t={t} />
       </div>
     </>
   );

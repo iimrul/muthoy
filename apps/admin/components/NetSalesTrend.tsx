@@ -15,8 +15,8 @@
 // compiled and plotted 230.00 under the canonical net heading. Two more of the
 // same shape worked for the same reason: `format={(_value) => "230.00"}`
 // falsified the table beside the chart, and swapping the heading for
-// `requireMetric('mrr').label` put authentic net money under "Monthly
-// recurring run rate".
+// `requireMetric('mrr').label` put authentic net money under the subscription
+// run-rate caption.
 //
 // All three worked because the PAGE held the points, the formatter and the
 // caption. So this component holds all three instead, in exactly the shape of
@@ -26,7 +26,10 @@
 //     There is no points prop, no value prop, no number anywhere in the
 //     surface, so there is nothing for an identity-shaped call to substitute;
 //   - the CAPTION, the series name and the description come from the §5.2
-//     manifest entry this component resolves itself from a restricted ID;
+//     manifest entry this component resolves itself from a restricted ID. In
+//     Bengali they are the dictionary's words for that entry, looked up through
+//     the GENUINE translator (`canonicalTranslator`), so a hand-written `t`
+//     cannot swap them either;
 //   - the FORMATTER is internal and runs after verification;
 //   - a SUPPRESSED bucket is `null`, which the panel renders as an em dash in
 //     the table and a gap in the line — never a zero, which would draw a
@@ -41,6 +44,7 @@
 
 import { netChartPoints, type NetSales } from '@muthoy/utils';
 import ChartPanel from './charts/ChartPanel';
+import { canonicalTranslator, type Translate } from '../i18n/translate';
 import { requirePharmacySalesMetric, type NetSalesMetricId } from '../lib/adminMetrics';
 
 /** One bucket: a period label, its opaque net amount, and its k-anonymity verdict. */
@@ -65,8 +69,13 @@ interface NetSalesTrendProps {
   buckets: readonly NetSalesBucket[];
   /** The period noun for the heading. */
   grain: 'day' | 'month';
-  /** What the empty state says when there is no bucket at all. */
+  /** What the empty state says when there is no bucket at all. Already translated. */
   emptyMessage: string;
+  /**
+   * The page's translator. Only the genuine one counts (anything else gives
+   * the English words), and without it every word of the chart is English.
+   */
+  t?: Translate;
 }
 
 export default function NetSalesTrend({
@@ -74,10 +83,14 @@ export default function NetSalesTrend({
   buckets,
   grain,
   emptyMessage,
+  t,
 }: NetSalesTrendProps) {
   // Resolved HERE, from the manifest, so neither the heading nor the series
   // name can be supplied or edited by a caller.
   const metric = requirePharmacySalesMetric(metricId);
+  // The words, through the GENUINE translator behind `t`, never through `t`.
+  const translate = canonicalTranslator(t);
+  const caption = translate(metric.label);
 
   // Verifies every bucket and owns the division. An amount that did not come
   // from the refund-net calculation throws rather than plotting.
@@ -85,23 +98,29 @@ export default function NetSalesTrend({
 
   return (
     <ChartPanel
+      // ENGLISH on purpose: the panel builds its DOM id from these words.
       heading={metric.label + ', by ' + grain}
+      displayHeading={
+        grain === 'month'
+          ? translate('{caption}, by month', { caption })
+          : translate('{caption}, by day', { caption })
+      }
       // The family is named in the description as well as the label: this is a
       // PHARMACY's takings, not Muthoy's money, and the two are never added
       // together.
-      description={
-        'Refund-subtracted takings across pharmacies, in taka. This is the pharmacies’ own '
-        + 'money, not Muthoy’s — Muthoy’s own figures are on the billing page.'
-      }
+      description={translate(
+        'Refund-subtracted takings across pharmacies, in taka. This is the pharmacies’ own money, not Muthoy’s — Muthoy’s own figures are on the billing page.',
+      )}
       kind="trend"
       points={points}
-      valueLabel="Taka"
+      valueLabel={translate('Taka')}
       // CLAUDE.md rule 6: decided from the metric's own unit, not a caller's flag.
       isMoney={metric.unit === 'paisa'}
       withheld={buckets.filter((bucket) => bucket.suppressed).length}
       emptyMessage={emptyMessage}
       // Internal, and applied only to values this component converted itself.
       format={(value) => value.toFixed(2)}
+      t={translate}
     />
   );
 }

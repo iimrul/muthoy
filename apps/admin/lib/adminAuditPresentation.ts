@@ -47,10 +47,32 @@ export function auditActionWord(action: string, t: Translate): AuditWord {
       return known(t('Session ended: account turned off'));
     case 'session.sessions_revoked':
       return known(t('Session ended: signed out everywhere'));
+    // Migration 50: a session of an admin added from the panel.
+    case 'session.account_missing':
+      return known(t('Session ended: account not found'));
+    case 'session.account_role_invalid':
+      return known(t('Session ended: role not allowed'));
+    case 'session.account_conflict':
+      return known(t('Session ended: name belongs to a server admin'));
+    case 'session.account_store_unavailable':
+      return known(t('Admin accounts could not be read'));
     case 'admins.assign_role':
       return known(t('Admin role changed'));
     case 'admins.revoke_sessions':
       return known(t('Admin signed out everywhere'));
+    // Migration 50: admins added from the panel.
+    case 'admins.create_account':
+      return known(t('Admin added'));
+    case 'admins.reset_password':
+      return known(t('New password made for an added admin'));
+    case 'admins.change_account_role':
+      return known(t('Role changed for an added admin'));
+    case 'admins.set_account_active':
+      return known(t('Added admin turned on or off'));
+    case 'admins.revoke_account_sessions':
+      return known(t('Added admin signed out everywhere'));
+    case 'admins.change_own_password':
+      return known(t('Admin chose a new password'));
     case 'settings.update':
       return known(t('Setting changed'));
     case 'subscription.grant_plan':

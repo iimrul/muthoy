@@ -15,6 +15,12 @@ export const dashboard: Record<string, string> = {
   // ── the tiles: one short sentence under each figure ──
   'Deleted pharmacies are not counted.': 'মুছে ফেলা ফার্মেসি গোনা হয়নি।',
   '{count} new in the last {days} days': 'গত {days} দিনে নতুন {count}টি',
+  // 2026-12-15: how many owners those pharmacies belong to.
+  'These pharmacies belong to 1 owner.': 'এই ফার্মেসিগুলোর মালিক 1 জন।',
+  'These pharmacies belong to {count} owners.': 'এই ফার্মেসিগুলোর মালিক {count} জন।',
+  // ...and how many of them no owner account is linked to yet.
+  '1 pharmacy has no owner account yet.': '1টি ফার্মেসির এখনো মালিকের অ্যাকাউন্ট নেই।',
+  '{count} pharmacies have no owner account yet.': '{count}টি ফার্মেসির এখনো মালিকের অ্যাকাউন্ট নেই।',
   'Shown once 5 or more pharmacies have sold today.':
     'আজ 5টি বা তার বেশি ফার্মেসি বিক্রি করলে এটি দেখানো হবে।',
   'Pharmacies that sold something today.': 'আজ যেসব ফার্মেসি অন্তত একটি বিক্রি করেছে।',
@@ -24,8 +30,9 @@ export const dashboard: Record<string, string> = {
     'অন্তত একবার পেমেন্ট করেছে। এখন পেমেন্ট না-ও করতে পারে।',
   'Paid-plan features are on. {count} were given free by an admin.':
     'পেইড প্ল্যানের সুবিধা চালু আছে। এর মধ্যে {count}টি অ্যাডমিন বিনা পেমেন্টে দিয়েছেন।',
-  'Accounts with paid-plan features switched on now.':
-    'যেসব অ্যাকাউন্টে এখন পেইড প্ল্যানের সুবিধা চালু আছে।',
+  // The owners-on-a-paid-plan tile counts owner accounts, not pharmacies.
+  'Counted once per owner, however many pharmacies they have.':
+    'মালিকের যতগুলো ফার্মেসিই থাকুক, একজন মালিককে একবারই গোনা হয়।',
   'What Muthoy expects to earn each month from subscriptions.':
     'সাবস্ক্রিপশন থেকে Muthoy প্রতি মাসে যে আয় আশা করে।',
   'Not shown yet, to protect the privacy of each pharmacy.':

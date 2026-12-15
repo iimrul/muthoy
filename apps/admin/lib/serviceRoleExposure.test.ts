@@ -72,6 +72,22 @@ describe('service-role key exposure guards', () => {
     // only lib/adminAccountsPresentation.ts (no imports of its own) and
     // components/accounts/PeriodBar.tsx (which imports only that helper).
     'components/accounts/GrantPlanPreview.tsx',
+    // 2026-12-15 (owner pages): the jump to the part an address names on
+    // /accounts/[id] ("#pharmacies", "#give-plan"). The page streams in behind
+    // its loading screen, so the browser's own jump finds nothing; this runs
+    // once the card is on the page and scrolls to it. It is handed a plain id,
+    // imports only React, reads only location.hash, sends and stores nothing,
+    // and decides nothing about access.
+    'components/accounts/ScrollToHash.tsx',
+    // 2026-12-15 (migration 50): "Add an admin" and "Make a new password" on
+    // /admins. The one-time password is made on the server and shown ONCE, so
+    // it is fetched as JSON from the two POST routes under
+    // app/api/admin/accounts/ (which check the Origin, the session,
+    // admins.write and every field) and kept in this component's memory only:
+    // never stored, logged, put in an address or a cookie. It takes strings
+    // only (paths, a username, translated words) and imports only React and
+    // components/ui/Icon.tsx. It decides nothing about access.
+    'components/control/AdminAccountPasswordTools.tsx',
     // 2026-12-08 (admin redesign): the grouped navigation. The layout is not
     // rendered again when a reader changes page, so only the browser knows
     // which entry is current: this reads the address to set aria-current and
@@ -227,6 +243,9 @@ describe('service-role key exposure guards', () => {
     'lib/adminIdentity.ts',
     'lib/adminLogin.ts',
     'lib/adminAuthz.ts',
+    // Migration 50: the only module that reads or writes admin_accounts,
+    // salts and hashes included.
+    'lib/adminAccountStore.ts',
   ])('%s is marked server-only', (expectedPath) => {
     const file = SOURCE_FILES.find((candidate) => candidate.path === expectedPath);
 

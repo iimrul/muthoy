@@ -563,17 +563,17 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
             name, the description, the conversion and the per-point formatting
             all live inside NetSalesTrend, which resolves them from the §5.2
             manifest entry named by the ID. There is no points prop to map
-            over, no format prop to falsify and no heading prop to swap. */}
-        {/* English by design (a gated money component, see above): on a
-            Bengali page the whole panel is marked as an English passage. */}
-        <div lang={fine}>
-          <NetSalesTrend
-            metricId="pharmacy_sales_net"
-            buckets={salesBuckets}
-            grain="month"
-            emptyMessage="No sale has been recorded in this range, so there is no sales series."
-          />
-        </div>
+            over, no format prop to falsify and no heading prop to swap.
+            2026-12-15 (founder): it reads in the page's language. `t` only
+            picks WHICH genuine translator speaks; a hand-written one gives the
+            English words, so the page still chooses none of them. */}
+        <NetSalesTrend
+          metricId="pharmacy_sales_net"
+          buckets={salesBuckets}
+          grain="month"
+          emptyMessage={t('No sale has been recorded in this range, so there is no sales series.')}
+          t={t}
+        />
 
         <ChartPanel
           heading="Pharmacy sales volume, by month"

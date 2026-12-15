@@ -18,6 +18,16 @@ import { randomUUID } from 'node:crypto';
 const OPERATORS = new Set(['eq', 'neq', 'in', 'is', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike']);
 const RESERVED_PARAMS = new Set(['select', 'order', 'limit', 'offset', 'on_conflict', 'columns']);
 
+// Migration 50 (admin_accounts), the two table rules the panel relies on:
+//   - the table grants NO DELETE (turning an account off is the panel's delete),
+//     so a DELETE is refused the way Postgres refuses it (42501);
+//   - `username` is the primary key, so a second row with the same name is
+//     refused the way PostgREST reports it (409, 23505), which the store reads
+//     as "username taken".
+// The table starts EMPTY in every fixture (CLAUDE.md rule 9: no demo data).
+const NO_DELETE_TABLES = new Set(['admin_accounts']);
+const UNIQUE_KEYS = Object.freeze({ admin_accounts: 'username' });
+
 function parseFilter(raw) {
   const negated = raw.startsWith('not.');
   const body = negated ? raw.slice(4) : raw;
@@ -26,7 +36,9 @@ function parseFilter(raw) {
   const op = body.slice(0, dot);
   if (!OPERATORS.has(op)) return null;
   let value = body.slice(dot + 1);
-  if ((op === 'like' || op === 'ilike') && value.startsWith('"') && value.endsWith('"')) {
+  // PostgREST strips the double quotes that protect a value's punctuation, for
+  // every operator: lib/adminAccountStore.ts quotes a timestamp inside `or`.
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
     try { value = JSON.parse(value); } catch { return null; }
   }
   return { op, value, negated };
@@ -197,6 +209,16 @@ export function startMockSupabase(options) {
 
     if (req.method === 'POST') {
       const incoming = Array.isArray(body) ? body : [body ?? {}];
+      const key = UNIQUE_KEYS[name];
+      if (key !== undefined) {
+        const taken = new Set(rows.map((row) => String(row[key])));
+        for (const row of incoming) {
+          if (taken.has(String(row[key]))) {
+            return json(res, 409, { code: '23505', message: `mock: duplicate key value violates unique constraint "${name}_pkey"` });
+          }
+          taken.add(String(row[key]));
+        }
+      }
       const created = incoming.map((row) => ({
         id: randomUUID(),
         created_at: new Date().toISOString(),
@@ -220,6 +242,9 @@ export function startMockSupabase(options) {
     }
 
     if (req.method === 'DELETE') {
+      if (NO_DELETE_TABLES.has(name)) {
+        return json(res, 403, { code: '42501', message: `mock: permission denied for table ${name}` });
+      }
       const targets = new Set(applyFilters(rows, url.searchParams));
       tables.set(name, rows.filter((row) => !targets.has(row)));
       return json(res, wantsRepresentation ? 200 : 204, wantsRepresentation ? [...targets] : undefined);

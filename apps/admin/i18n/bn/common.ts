@@ -57,6 +57,17 @@ export const common: Record<string, string> = {
   Period: 'সময়কাল',
   'Nothing to draw yet: every value in this period is hidden.':
     'এখনো আঁকার মতো কিছু নেই: এই সময়ের সব মান গোপনীয়তার জন্য লুকানো।',
+  // A MONEY chart's note on its hidden periods; its reason follows it (the
+  // "Withheld: …" sentences below). A "bucket" is one row of the chart's table.
+  '1 bucket was withheld.': '1টি সময়কালের হিসাব লুকানো আছে।',
+  '{count} buckets were withheld.': '{count}টি সময়কালের হিসাব লুকানো আছে।',
+  // Its floor reasons, and the title on a hidden cell. They reach `t` through
+  // a variable once publication is revision-safe (until then the money reason
+  // is the fixed "Withheld: this figure could change…" below), so
+  // lib/netSalesProvenance.test.tsx reads them from ChartPanel.tsx and pins them here.
+  'Fewer than five pharmacies contributed to it.': 'এই হিসাবে 5টির কম ফার্মেসি অংশ নিয়েছে।',
+  'Fewer than five pharmacies contributed to them.': 'এই হিসাবগুলোতে 5টির কম ফার্মেসি অংশ নিয়েছে।',
+  'Withheld: fewer than five pharmacies contributed.': 'দেখানো হচ্ছে না: এতে 5টির কম ফার্মেসি অংশ নিয়েছে।',
 
   // ── filter row, table and pager ──
   Filters: 'ফিল্টার',
@@ -154,7 +165,7 @@ export const common: Record<string, string> = {
   // ── metric captions (lib/adminMetrics.ts). The family rule holds in Bengali
   //    too: a pharmacy-sales caption says বিক্রি and never আয় or সাবস্ক্রিপশন;
   //    a subscription caption never says বিক্রি. ──
-  'Monthly recurring run rate': 'মাসিক সাবস্ক্রিপশন আয়ের হার',
+  'Subscription income each month now': 'এখন প্রতি মাসে সাবস্ক্রিপশন আয়',
   'Collected subscription payments': 'আদায় হওয়া সাবস্ক্রিপশন পেমেন্ট',
   'Collected subscription payments, by month': 'মাস অনুযায়ী আদায় হওয়া সাবস্ক্রিপশন পেমেন্ট',
   'Pharmacy sales, net of refunds': 'ফার্মেসির বিক্রি, ফেরত বাদ দিয়ে',
@@ -164,16 +175,30 @@ export const common: Record<string, string> = {
   'Active subscriptions': 'সক্রিয় সাবস্ক্রিপশন',
   'Trial subscriptions': 'ট্রায়াল সাবস্ক্রিপশন',
   'Accounts that have ever paid': 'যেসব অ্যাকাউন্ট কখনো পেমেন্ট করেছে',
-  'Currently paid entitlements': 'এখন চালু পেইড প্ল্যান',
+  'Owners on a paid plan now, including admin-given plans': 'এখন পেইড প্ল্যানে থাকা মালিক, অ্যাডমিনের দেওয়া প্ল্যানসহ',
   'Trial to paid conversion': 'ট্রায়াল থেকে পেইড হওয়ার হার',
   'Recorded cancellations': 'রেকর্ড হওয়া বাতিল',
   'Expired without cancellation': 'বাতিল না করেই মেয়াদ শেষ',
+
+  // ── components/NetSalesCard and the words the dashboard hands it. The
+  //    "Withheld: …" sentences reach `t` through a variable (lib/adminSuppression.ts
+  //    and app/page.tsx), so lib/netSalesProvenance.test.tsx pins them here.
+  'This figure is unavailable: the value reaching this card was not produced by the refund-net calculation, so it is not shown. This is a defect, not an empty state — please report it.':
+    'এই হিসাবটি দেখানো যাচ্ছে না: এই কার্ডে যে সংখ্যা এসেছে, তা ফেরত বাদ দেওয়ার হিসাব থেকে তৈরি হয়নি, তাই দেখানো হচ্ছে না। এটি একটি ত্রুটি, খালি অবস্থা নয় — দয়া করে জানিয়ে দিন।',
+  'Withheld: this figure could change as offline pharmacies sync, and a changed figure would disclose the difference. Publication needs immutable snapshots.':
+    'দেখানো হচ্ছে না: অফলাইনে থাকা ফার্মেসিগুলো সিঙ্ক করলে এই হিসাব বদলাতে পারে, আর হিসাব বদলালে সেই পার্থক্যটুকু প্রকাশ পেয়ে যাবে। দেখাতে হলে হিসাবের এমন একটি কপি রাখতে হবে, যা পরে আর বদলাবে না।',
+  'Withheld: fewer than five pharmacies recorded a sale on this business date.':
+    'দেখানো হচ্ছে না: এই দিনে 5টির কম ফার্মেসি বিক্রি রেকর্ড করেছে।',
+  'Withheld: fewer than five pharmacies recorded a refund on this business date.':
+    'দেখানো হচ্ছে না: এই দিনে 5টির কম ফার্মেসি ফেরত রেকর্ড করেছে।',
+  'All shops · {date} (Asia/Dhaka) · {reason}': 'সব ফার্মেসি · {date} (বাংলাদেশ সময়) · {reason}',
+  'All shops · {date} (Asia/Dhaka) · gross {gross} less refunds {refunds}':
+    'সব ফার্মেসি · {date} (বাংলাদেশ সময়) · মোট বিক্রি {gross}, ফেরত {refunds} বাদ দিয়ে',
 
   // ── loading: "Loading the dashboard…" -> "ড্যাশবোর্ড লোড হচ্ছে…" ──
   'Loading {label}…': '{label} লোড হচ্ছে…',
   'the dashboard': 'ড্যাশবোর্ড',
   'the pharmacy list': 'ফার্মেসির তালিকা',
-  'the accounts': 'অ্যাকাউন্টের তালিকা',
   'the subscriptions': 'সাবস্ক্রিপশন',
   'the payment orders': 'পেমেন্টের তালিকা',
   'the billing figures': 'বিলিংয়ের হিসাব',

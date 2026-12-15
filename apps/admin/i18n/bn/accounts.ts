@@ -6,13 +6,14 @@
 // live in ./common.ts: do not repeat them here.
 
 export const accounts: Record<string, string> = {
-  // Loading label (app/accounts/[id]/loading.tsx).
+  // Loading labels (app/accounts/loading.tsx, app/accounts/[id]/loading.tsx).
+  'the owners': 'মালিকদের তালিকা',
   'this account': 'এই অ্যাকাউন্ট',
 
   // The list (app/accounts/page.tsx).
   'Owner accounts and plans': 'মালিকের অ্যাকাউন্ট ও প্ল্যান',
-  'One line for each shop owner. Open one to see their plan or give more days.':
-    'প্রতিটি মালিকের জন্য একটি লাইন। প্ল্যান দেখতে বা মেয়াদ বাড়াতে একটি খুলুন।',
+  'One line for each owner, with all of their pharmacies. Open one to see their plan or give more days.':
+    'প্রতিটি মালিকের জন্য একটি লাইন, তাঁর সব ফার্মেসিসহ। প্ল্যান দেখতে বা মেয়াদ বাড়াতে একটি খুলুন।',
   'Owner accounts': 'মালিকের অ্যাকাউন্ট',
   'One for each owner.': 'প্রতিটি মালিকের একটি।',
   'On a paid plan': 'পেইড প্ল্যানে আছে',
@@ -32,15 +33,34 @@ export const accounts: Record<string, string> = {
   'Show accounts': 'অ্যাকাউন্ট দেখান',
   All: 'সব',
   'Search owner accounts': 'মালিকের অ্যাকাউন্ট খুঁজুন',
-  'Main shop name': 'প্রধান দোকানের নাম',
+  'Pharmacy name': 'ফার্মেসির নাম',
   'No account matches this view.': 'এই ফিল্টারে কোনো অ্যাকাউন্ট মেলেনি।',
   'Show all': 'সব দেখুন',
-  'Owner’s main shop': 'মালিকের প্রধান দোকান',
   'Works until': 'যতদিন চলবে',
   Joined: 'যোগ দিয়েছে',
-  'Account without a shop name': 'দোকানের নাম ছাড়া অ্যাকাউন্ট',
-  'Shops: {shops} · People: {people}': 'দোকান: {shops} · ব্যবহারকারী: {people}',
+  'Owner without a main pharmacy': 'প্রধান ফার্মেসি নেই এমন মালিক',
   'Give or extend plan': 'প্ল্যান দিন বা মেয়াদ বাড়ান',
+
+  // One owner, all of their pharmacies (2026-12-15): the owner row of the list
+  // (app/accounts/page.tsx, components/accounts/OwnerPharmacyList.tsx) and the
+  // owner page's list (components/accounts/AccountRecords.tsx).
+  'Owner of {pharmacy}': '{pharmacy}-এর মালিক',
+  // When the main pharmacy's name is blank.
+  'Owner of a pharmacy without a name': 'নাম ছাড়া একটি ফার্মেসির মালিক',
+  'Pharmacies: {pharmacies} · People: {people}': 'ফার্মেসি: {pharmacies} · ব্যবহারকারী: {people}',
+  'Pharmacy without a name': 'নাম ছাড়া ফার্মেসি',
+  '+1 more pharmacy': 'আরও 1টি ফার্মেসি',
+  '+{count} more pharmacies': 'আরও {count}টি ফার্মেসি',
+  'This owner’s pharmacies': 'এই মালিকের ফার্মেসি',
+  'No pharmacy is linked to this owner yet.': 'এই মালিকের সাথে এখনো কোনো ফার্মেসি যুক্ত নেই।',
+  '1 pharmacy.': '1টি ফার্মেসি।',
+  '{count} pharmacies. The main one is first.': '{count}টি ফার্মেসি। প্রধানটি সবার আগে।',
+  // When the main pharmacy is not first (missing, or closed).
+  '{count} pharmacies.': '{count}টি ফার্মেসি।',
+  // After the name of a closed pharmacy.
+  '(closed)': '(বন্ধ)',
+  'Main pharmacy': 'প্রধান ফার্মেসি',
+  'Open the main pharmacy': 'প্রধান ফার্মেসি খুলুন',
 
   // One account (app/accounts/[id]/page.tsx and components/accounts/).
   'Owner account': 'মালিকের অ্যাকাউন্ট',
@@ -56,7 +76,8 @@ export const accounts: Record<string, string> = {
     'নিচের তারিখগুলো নতুন। দোকানের ফোন পরেরবার অনলাইনে এলে এগুলো দেখা যাবে।',
   'Done. Limits re-checked.': 'হয়ে গেছে। সীমা আবার মিলিয়ে নেওয়া হয়েছে।',
 
-  'What can this pharmacy use right now?': 'এই ফার্মেসি এখন কী ব্যবহার করতে পারে?',
+  // The plan belongs to the owner's account, not to one pharmacy.
+  'What can this owner use right now?': 'এই মালিক এখন কী ব্যবহার করতে পারেন?',
   'The paid plan is on.': 'পেইড প্ল্যান চালু আছে।',
   'The free trial is running.': 'ফ্রি ট্রায়াল চলছে।',
   'The payment is late. The plan is still on for now.': 'পেমেন্ট বকেয়া। প্ল্যান আপাতত চালু আছে।',
@@ -64,7 +85,6 @@ export const accounts: Record<string, string> = {
   'The plan was cancelled.': 'প্ল্যান বাতিল হয়েছে।',
   'The plan has ended.': 'প্ল্যানের মেয়াদ শেষ।',
   'No plan has been set up for this owner yet.': 'এই মালিকের জন্য এখনো কোনো প্ল্যান সেট হয়নি।',
-  Shops: 'দোকান',
   'People using it': 'ব্যবহারকারী (জন)',
   'Last checked by the shop’s phone': 'দোকানের ফোন সর্বশেষ যাচাই করেছে',
   'Account opened': 'অ্যাকাউন্ট খোলা হয়েছে',
@@ -118,8 +138,6 @@ export const accounts: Record<string, string> = {
   'The shop’s phone checks its plan whenever it goes online. There is nothing to press for that.':
     'দোকানের ফোন অনলাইনে এলেই প্ল্যান যাচাই করে নেয়। এর জন্য এখানে কিছু চাপতে হবে না।',
 
-  'Shops on this account': 'এই অ্যাকাউন্টের দোকান',
-  'No shop is linked to this owner.': 'এই মালিকের সাথে কোনো দোকান যুক্ত নেই।',
   'Shop access': 'দোকানের অবস্থা',
   'Plan history': 'প্ল্যানের ইতিহাস',
   'Newest first.': 'নতুনগুলো আগে।',

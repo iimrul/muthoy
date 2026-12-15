@@ -1,5 +1,7 @@
-// Batch 3 §11 — the per-route contract. Each of the eleven pages is INVOKED,
-// awaited, and rendered with `react-dom/server`.
+// Batch 3 §11 — the per-route contract. Each of the brief's eleven pages is
+// INVOKED, awaited, and rendered with `react-dom/server`. The menu has twelve
+// entries since 2026-12-15; the twelfth, "Owners" (/accounts), is rendered by
+// its own block below.
 //
 // WHY THIS FILE LIVES UNDER apps/admin/. It resolves `react-dom` only from
 // inside this workspace under pnpm; a root-level file fails with
@@ -194,7 +196,8 @@ const SECRET = 'a'.repeat(32);
 const MIGRATIONS_DIR = join(process.cwd(), 'backend/supabase/migrations');
 
 /**
- * The eleven pages, each with the permission it must demand and — where one
+ * The brief's eleven pages (the twelfth menu entry, /accounts, has its own
+ * block below), each with the permission it must demand and — where one
  * exists — a REAL role that does not hold it.
  *
  * `read_only` holds every `*.read` except `revenue.read` and `admins.read`, so
@@ -289,11 +292,15 @@ async function drawPage(build: () => Promise<unknown>): Promise<string> {
  *                           compute the effective permission set, so it is
  *                           touched before the decision rather than after it;
  *   admin_audit_log         the denial's own audit entry. §8.9c expects it, and
- *                           a denial that recorded nothing would be worse.
+ *                           a denial that recorded nothing would be worse;
+ *   admin_accounts          migration 50: IS the gate for a panel-made
+ *                           account, read on EVERY request of such a session
+ *                           (lib/adminAuthz.ts), and the admin directory's
+ *                           own list on /admins. It holds admins, not shops.
  *
  * Every other table is business data, and a denied request must reach none.
  */
-const ADMIN_INFRASTRUCTURE_TABLES = ['admin_role_assignments', 'admin_audit_log'] as const;
+const ADMIN_INFRASTRUCTURE_TABLES = ['admin_role_assignments', 'admin_audit_log', 'admin_accounts'] as const;
 
 function businessCalls(): { table: string; columns: string }[] {
   return clientBox.calls.filter(
@@ -319,6 +326,7 @@ describe('every route refuses an unauthorized role before it reads anything', ()
     expect([...ADMIN_INFRASTRUCTURE_TABLES]).toEqual([
       'admin_role_assignments',
       'admin_audit_log',
+      'admin_accounts',
     ]);
     for (const table of ['shops', 'sales', 'sale_refunds', 'payment_orders',
       'billing_subscriptions', 'billing_accounts', 'entitlement_snapshots',
@@ -951,7 +959,7 @@ function seedPlatform(): void {
  * value and names the other two in its note.
  */
 function entitlementFigures(html: string): { trial: number; paid: number; entitled: number } {
-  const paid = /Currently paid entitlements<\/p>[\s\S]*?tabular-nums[^>]*>(\d+)</.exec(html);
+  const paid = /Owners on a paid plan now, including admin-given plans<\/p>[\s\S]*?tabular-nums[^>]*>(\d+)</.exec(html);
   const note = /(\d+) trialing, (\d+) entitled in total/.exec(html);
   if (paid === null || note === null) {
     throw new Error('the Dashboard did not render the entitlement figures at all');
@@ -1170,8 +1178,8 @@ describe('§8.1 the Dashboard renders its nine figures and all five alerts', () 
       'Active subscriptions',
       'Trial subscriptions',
       'Accounts that have ever paid',
-      'Currently paid entitlements',
-      'Monthly recurring run rate',
+      'Owners on a paid plan now, including admin-given plans',
+      'Subscription income each month now',
       // §6i: this caption now comes from the MANIFEST rather than from a
       // hand-written string on the page. It reads "Pharmacy sales today, net
       // of refunds" because that is `pharmacy_sales_net_today`'s label, and
@@ -1211,7 +1219,7 @@ describe('§8.1 the Dashboard renders its nine figures and all five alerts', () 
     const html = await render('./page');
 
     expect(html).toContain('Registered pharmacies');
-    expect(html).not.toContain('Monthly recurring run rate');
+    expect(html).not.toContain('Subscription income each month now');
     expect(html).toContain('does not hold the permission');
   });
 });
@@ -1476,13 +1484,14 @@ describe('the Dashboard is the reference page of the redesign', () => {
     expect(count(html, '<details')).toBe(13);
 
     const leftover = readableText(html)
-      // Names, not sentences: the brand, the fixture's pharmacy, and the ONE
-      // caption NetSalesCard owns and prints in English (it takes no words
-      // from the page by design; translating it is a gated change).
-      .replace(/Pharmacy sales today, net of refunds/g, ' ')
+      // Names, not sentences: the brand and the fixture's pharmacy. The
+      // pharmacies' card reads in Bengali too now (founder, 2026-12-15): its
+      // caption is the dictionary entry, through the genuine translator only.
       .replace(/Banani Pharmacy|Muthoy/g, ' ')
       .match(/[A-Za-z]{2,}/g);
     expect(leftover ?? []).toEqual([]);
+    expect(html).toContain('>আজ ফার্মেসির বিক্রি, ফেরত বাদ দিয়ে</h2>');
+    expect(html).not.toContain('Pharmacy sales today, net of refunds');
 
     // Bengali words, Latin digits (CLAUDE.md rule 6), and never "profit".
     expect(html).toContain('ড্যাশবোর্ড');
@@ -2411,9 +2420,9 @@ describe('the pharmacy pages read plainly, in English and in Bengali', () => {
   });
 });
 
-// 2026-12-14 (admin redesign): the two owner-account pages. They are not in
-// ROUTES (not in the navigation, on purpose), so until now only source scans
-// covered them, although /accounts/[id] holds the only plan-granting form.
+// 2026-12-14 (admin redesign): the two owner-account pages. Not in ROUTES (the
+// brief's eleven), but /accounts IS in the navigation ("Owners", 2026-12-15);
+// this block renders both, and /accounts/[id] holds the only plan grant form.
 describe('the owner-account pages: list, one account, the grant form and its preview', () => {
   const OWNER_ACCOUNT = 'ba000000-0000-4000-8000-0000000000a1';
   const OWNER_SHOP = '7b000000-0000-4000-8000-0000000000a1';
@@ -2491,14 +2500,16 @@ describe('the owner-account pages: list, one account, the grant form and its pre
     expect(businessCalls()).toEqual([]);
   });
 
-  test('the list: hero with a way back, four counts, the plan split with its table, one row per owner', async () => {
+  test('the list: hero, four counts, the plan split with its table, one row per owner', async () => {
     await signInAs('founder', 'super_admin');
 
     const html = await render('./accounts/page');
 
     expect(count(html, '<h1')).toBe(1);
     expect(html).toContain('Owner accounts and plans');
-    expect(html).toContain('href="/pharmacies"');
+    // 2026-12-15: "Owners" is in the menu, so the hero has no way back.
+    expect(html).not.toContain('admin-hero-back');
+    expect(html).not.toContain('href="/pharmacies"');
     expect(html).toContain('href="/subscriptions"');
     expect(count(html, 'class="admin-metric"')).toBe(4);
     expect(html).toContain('aria-labelledby="chart-owner-accounts-by-plan"');
@@ -2526,7 +2537,7 @@ describe('the owner-account pages: list, one account, the grant form and its pre
 
     const html = await renderAccount();
 
-    const now = html.indexOf('What can this pharmacy use right now?');
+    const now = html.indexOf('What can this owner use right now?');
     const until = html.indexOf('Until when?');
     const act = html.indexOf('What can I do?');
     expect(now).toBeGreaterThan(0);
@@ -2579,7 +2590,7 @@ describe('the owner-account pages: list, one account, the grant form and its pre
 
     const html = await renderAccount();
 
-    expect(html).toContain('What can this pharmacy use right now?');
+    expect(html).toContain('What can this owner use right now?');
     expect(html).toContain('Your role can view this page but cannot change plans.');
     expect(html).not.toContain('grant-plan');
     expect(html).not.toContain('reconcile-limits');
@@ -2637,17 +2648,6 @@ function insightPanel(html: string, id: string): string {
   const start = html.indexOf('aria-labelledby="' + id + '"');
   expect(start, 'no panel ' + id).toBeGreaterThan(-1);
   return html.slice(start, html.indexOf('</section>', start));
-}
-
-/**
- * The page without the pharmacy-sales chart. NetSalesTrend owns its heading,
- * description and series name and prints them in English by design (it takes
- * no words from the page; translating it is a gated money change).
- */
-function withoutSalesChart(html: string): string {
-  const start = html.indexOf('aria-labelledby="chart-pharmacy-sales-net-of-refunds-by-month"');
-  expect(start, 'the pharmacy-sales chart is missing').toBeGreaterThan(-1);
-  return html.slice(0, start) + html.slice(html.indexOf('</section>', start));
 }
 
 describe('the insight pages (analytics, maps) in the redesign', () => {
@@ -2729,13 +2729,29 @@ describe('the insight pages (analytics, maps) in the redesign', () => {
     const html = await render('./analytics/page');
 
     expect(html).toContain('aria-labelledby="chart-pharmacy-sales-volume-by-month"');
-    const leftover = readableText(withoutSalesChart(html))
+    // Every chart, the pharmacies' sales chart included (founder, 2026-12-15).
+    const leftover = readableText(html)
       .replace(/Banani Pharmacy|Muthoy/g, ' ')
       .match(/[A-Za-z]{2,}/g);
     expect(leftover ?? []).toEqual([]);
     expect(html).toContain('বিশ্লেষণ');
     expect(html).not.toMatch(/[০-৯]/);
     expect(html).not.toMatch(/লাভ|মুনাফা/);
+
+    // That chart: its Bengali heading under the same English id, its empty
+    // sentence in Bengali, and none of its English sentences left on the page,
+    // not even as marked fine print.
+    const sales = insightPanel(html, 'chart-pharmacy-sales-net-of-refunds-by-month');
+    expect(sales).toContain('class="admin-card-title">মাস অনুযায়ী ফার্মেসির বিক্রি, ফেরত বাদ দিয়ে</h2>');
+    expect(sales).toContain('এই সময়ে কোনো বিক্রি রেকর্ড হয়নি, তাই চার্টে দেখানোর কিছু নেই।');
+    expect(sales).not.toContain('lang="en"');
+    for (const english of [
+      'Pharmacy sales, net of refunds',
+      'Refund-subtracted takings across pharmacies',
+      'No sale has been recorded in this range',
+    ]) {
+      expect(html, english).not.toContain(english);
+    }
   });
 
   test('maps: the shipped state explains itself, keeps the gate in fine print, and plots nothing', async () => {
@@ -2988,9 +3004,107 @@ describe('the money pages (revenue, reports) in the redesign', () => {
 
     const html = await render('./revenue/page');
 
-    const card = html.slice(html.indexOf('id="income-what-if"'));
+    const card = whatIfCard(html);
     expect(card).toContain('Nothing to project yet');
+    // The founder's wording: nobody pays RIGHT NOW (a plan that lapsed was
+    // paid once), and given plans are not counted. The plan chart agrees.
+    expect(card).toContain(
+      'Nobody pays for a plan right now, so there is nothing to work from. Plans an admin gave for free are not counted.',
+    );
+    expect(html).toContain('Nobody pays for a plan right now, so there is no split to show.');
+    expect(html).not.toContain('Nobody pays for a plan yet');
     expect(card).not.toContain('type="range"');
+  });
+
+  // THE WORKING WHAT-IF. The shared seed's one subscription was paid up to
+  // 2026-11-01, so on today's clock it has lapsed, the run rate is ৳0.00 and
+  // the card above is all any test used to see. These tests move ONLY that
+  // row's paid_through to a month from now (the shared seed is unchanged), so
+  // one Pro owner on the seeded ৳500.00 monthly offering is paying.
+  function payingTodaySeed(): void {
+    const [subscription] = clientBox.rowsByTable.billing_subscriptions ?? [];
+    expect(subscription, 'the seed has no subscription row').toBeDefined();
+    clientBox.rowsByTable.billing_subscriptions = [
+      { ...subscription, paid_through: new Date(Date.now() + 30 * DAY_MS).toISOString() },
+    ];
+  }
+
+  /** The what-if card alone: from its <section> to the section's end. */
+  function whatIfCard(html: string): string {
+    const start = html.lastIndexOf('<section', html.indexOf('id="income-what-if"'));
+    expect(start, 'the what-if card is missing').toBeGreaterThan(-1);
+    return html.slice(start, html.indexOf('</section>', start));
+  }
+
+  test('revenue: the working what-if, for one owner paying ৳500.00 a month', async () => {
+    payingTodaySeed();
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./revenue/page');
+    const card = whatIfCard(html);
+
+    // The controls exist, and each label points at its own input.
+    expect(card).toContain('type="range"');
+    expect(card).toContain('type="number"');
+    const fors = [...card.matchAll(/<label[^>]*\bfor="([^"]+)"/g)].map((match) => match[1] ?? '');
+    expect(fors).toHaveLength(2);
+    for (const target of fors) {
+      expect(card, target).toMatch(new RegExp('<input[^>]*\\bid="' + target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"'));
+    }
+
+    // Owners, not pharmacies; the run rate's own name; the founder's notes.
+    // PAYING owners: the dashboard's "Owners on a paid plan now, including
+    // admin-given plans" counts grants, which this card leaves out.
+    expect(card).toContain('What if more owners paid?');
+    expect(card).toContain('<dt>Owners paying for a plan now</dt><dd>1</dd>');
+    expect(card).not.toContain('Owners on a paid plan now');
+    expect(card).toContain('<dt>Subscription income each month now</dt><dd class="font-mono">৳500.00</dd>');
+    expect(card).toContain('Average each owner pays a month');
+    expect(card).toContain('One owner’s plan can cover several pharmacies.');
+    expect(card).toContain('Plans an admin gave for free are not counted.');
+    expect(card).toContain('Or type how many more owners (0 to 200)');
+    expect(card).toContain('Today:');
+    expect(card).toContain('Each month (estimate)');
+    expect(card).toContain('Each year (estimate)');
+    // One owner at ৳500.00 a month: today's month and year.
+    expect(card).toMatch(/<span class="font-mono[^"]*">৳500\.00<\/span>/);
+    expect(card).toMatch(/<span class="font-mono[^"]*">৳6,000\.00<\/span>/);
+
+    // CLAUDE.md rule 6: every taka amount sits in the money face, and the
+    // owner count and the "+0" bar label do not.
+    const taka = card.match(/৳[\d,.]+/g) ?? [];
+    const inMoneyFace = card.match(/class="font-mono[^"]*">৳[\d,.]+</g) ?? [];
+    expect(taka.length).toBeGreaterThanOrEqual(4);
+    expect(inMoneyFace).toHaveLength(taka.length);
+    expect(card).toContain('<span class="tabular-nums">+0</span>');
+    expect(card).not.toMatch(/font-mono[^"]*">\+0</);
+    expect(card).not.toMatch(/font-mono[^"]*">1</);
+
+    // Every placeholder was filled.
+    expect(card).not.toMatch(/\{(count|max)\}/);
+    expect(card).not.toContain('Nothing to project yet');
+  });
+
+  test('revenue: the working what-if reads in Bengali, with Latin digits and no English left', async () => {
+    payingTodaySeed();
+    cookieStore.locale = 'bn';
+    await signInAs('founder', 'super_admin');
+
+    const html = await render('./revenue/page');
+    const card = whatIfCard(html);
+
+    expect(card).toContain('type="range"');
+    expect(card).toContain('আরও মালিক টাকা দিলে কত আয় হবে?');
+    expect(card).toContain('<dt>এখন প্ল্যানের জন্য টাকা দিচ্ছেন এমন মালিক</dt><dd>1</dd>');
+    expect(card).toContain('আজ:');
+    expect(card).toContain('প্রতি মাসে (আনুমানিক)');
+    expect(card).toContain('প্রতি বছরে (আনুমানিক)');
+    expect(card).toMatch(/<span class="font-mono[^"]*">৳6,000\.00<\/span>/);
+    expect(card).not.toMatch(/\{(count|max)\}/);
+    const leftover = readableText(html).replace(/Banani Pharmacy|Muthoy/g, ' ').match(/[A-Za-z]{2,}/g);
+    expect(leftover ?? []).toEqual([]);
+    expect(html).not.toMatch(/[০-৯]/);
+    expect(html).not.toMatch(/লাভ|মুনাফা/);
   });
 
   test('revenue: in Bengali no primary sentence is left in English', async () => {
@@ -3000,12 +3114,14 @@ describe('the money pages (revenue, reports) in the redesign', () => {
     const html = await render('./revenue/page');
 
     const leftover = readableText(html)
-      // The ONE caption NetSalesCard owns and prints in English, and names.
-      .replace(/Pharmacy sales, net of refunds/g, ' ')
+      // Names only. The pharmacies' card reads in Bengali too now (founder,
+      // 2026-12-15), its folded line included.
       .replace(/Banani Pharmacy|Muthoy/g, ' ')
       .match(/[A-Za-z]{2,}/g);
     expect(leftover ?? []).toEqual([]);
     expect(html).toContain('আয় ও বিলিং');
+    expect(html).toContain('>ফার্মেসির বিক্রি, ফেরত বাদ দিয়ে</h2>');
+    expect(html).not.toContain('Pharmacy sales, net of refunds');
     expect(html).not.toMatch(/[০-৯]/);
     expect(html).not.toMatch(/লাভ|মুনাফা/);
   });
@@ -3172,9 +3288,10 @@ describe('the control pages (admins, settings) in the redesign', () => {
       expect(html).toContain('id="' + id + '"');
       expect(html).toContain('group-has-[#' + id + ':checked]:block');
     }
-    // Super admin opens all eleven; read only opens eight.
-    expect(html).toContain('Opens 11 of 11 pages in the menu.');
-    expect(html).toContain('Opens 8 of 11 pages in the menu.');
+    // Super admin opens all twelve; read only opens nine (2026-12-15: "Owners"
+    // joined the menu, and read only holds accounts.read).
+    expect(html).toContain('Opens 12 of 12 pages in the menu.');
+    expect(html).toContain('Opens 9 of 12 pages in the menu.');
     // The permission codes stay, as fine print inside a closed disclosure.
     const simulator = html.slice(html.indexOf('id="access-simulator"'), html.indexOf('id="security-history"'));
     expect(simulator).toContain('<details');
@@ -3182,18 +3299,26 @@ describe('the control pages (admins, settings) in the redesign', () => {
     expect(simulator).toContain('Rendered from ROLE_PERMISSIONS itself');
   });
 
-  test('admins: "Add a new admin" explains, offers no form, and keeps the setting names in fine print', async () => {
+  test('admins: "Add an admin" offers the three panel roles, asks for no password, and keeps the setting names in fine print', async () => {
+    // Migration 50 (2026-12-15): the explainer became the form it promised.
+    // Its words and the password box are pinned in adminAccounts.contract.test.tsx.
+    const { ADMIN_ACCOUNT_PATHS } = await import('../lib/adminAccountRules');
     setEnvironment({ founder: 'super_admin' });
     await signInAs('founder', 'super_admin');
 
     const html = await render('./admins/page');
 
-    const card = html.slice(html.indexOf('id="add-admin"'));
-    expect(card).toContain('This panel cannot create accounts yet.');
-    expect(card).toContain('The panel gives a one-time password.');
-    expect(card).not.toContain('<form');
-    expect(card).not.toContain('<input');
-    expect(card).not.toContain('<button');
+    const start = html.indexOf('id="add-admin"');
+    expect(start, 'no "Add an admin" card').toBeGreaterThan(-1);
+    const card = html.slice(start, html.indexOf('id="change-access"', start));
+    expect(card).toContain('action="' + ADMIN_ACCOUNT_PATHS.create + '"');
+    for (const field of ['name="username"', 'name="displayName"', 'name="role"']) expect(card).toContain(field);
+    for (const value of ['value="billing"', 'value="support"', 'value="read_only"']) expect(card).toContain(value);
+    // super_admin is never made here: it stays in the server settings.
+    expect(card).not.toContain('value="super_admin"');
+    // The server makes the one-time password: nobody types one, and none is shown yet.
+    expect(card).not.toContain('type="password"');
+    expect(card).not.toContain('data-one-time-password');
     const technical = card.slice(card.indexOf('<details'));
     expect(technical).toContain('ADMIN_ACCOUNTS and ADMIN_ROLES');
     // Before the disclosure, the card names no setting.
@@ -3302,6 +3427,9 @@ const EVERY_PAGE = [
   { name: 'one account', draw: () => renderWithParams('./accounts/[id]/page', { id: ACCOUNT_ID }) },
   { name: 'one pharmacy', draw: () => renderWithParams('./shops/[id]/page', { id: SHOP_ID }) },
   { name: 'sign-in', draw: () => render('./login/page', { error: 'invalid', signedOut: '1' }) },
+  // Migration 50: every signed-in admin may open it. These sessions are the
+  // server's admins, so the page tells them where their password lives.
+  { name: 'change password', draw: () => render('./account/password/page') },
   { name: 'not found', draw: () => drawPage(async () => (await import('./not-found')).default()) },
 ] as const;
 
@@ -3334,12 +3462,11 @@ describe('every route in Bengali asks the dictionary only for sentences it has',
 
         seedPlatform();
         const html = await page.draw();
-        // Text that is not a sentence of ours, or that a gated component
-        // prints in English by design: names from the fixture, the brand, the
-        // file formats, the clock's am/pm, and the pharmacy-sales caption of
-        // NetSalesCard / NetSalesTrend (translating those is a money change).
-        const leftover = readableText(page.name === 'analytics' ? withoutSalesChart(html) : html)
-          .replace(/Pharmacy sales(?: today)?, net of refunds/g, ' ')
+        // Text that is not a sentence of ours: names from the fixture, the
+        // brand, the file formats and the clock's am/pm. NetSalesCard and
+        // NetSalesTrend read in Bengali too (founder, 2026-12-15), so nothing
+        // is set aside.
+        const leftover = readableText(html)
           .replace(/Banani Pharmacy|Banani|Dhaka|Muthoy|founder|ops|helper|viewer|CSV|PDF|\d\s?[ap]m\b/g, ' ')
           .match(/[A-Za-z]{2,}/g);
         expect(leftover ?? [], page.name + ' as ' + role).toEqual([]);
@@ -3397,6 +3524,8 @@ const ROUTE_PERMISSION: readonly (readonly [RegExp, readonly string[]])[] = [
   [/^\/reports$/, ['reports.read']],
   [/^\/settings$/, ['settings.read']],
   [/^\/login$/, []],
+  // Migration 50: any signed-in admin; the page's gate is the session itself.
+  [/^\/account\/password$/, []],
   [/^\/api\/reports\/export$/, ['reports.export']],
   [/^\/api\/audit\/export$/, ['audit.export']],
 ];

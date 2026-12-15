@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { daysLeftSentence } from '../../components/accounts/AccountOverview';
+import OwnerPharmacyList, { ownerTitle } from '../../components/accounts/OwnerPharmacyList';
 import ChartPanel from '../../components/charts/ChartPanel';
 import ErrorNotice from '../../components/ErrorNotice';
 import StatCard from '../../components/StatCard';
@@ -26,15 +27,20 @@ import { requireAdminPermission } from '../../lib/adminAuthz';
 import { getTranslator } from '../../lib/adminLocale';
 import { formatHumanDate } from '../../lib/adminPresentation';
 import { listAccountSummaries } from '../../lib/adminQueries';
-import { EMPTY_VALUE, formatCount, type AccountSummary } from '../../lib/adminViews';
+import { formatCount, type AccountSummary } from '../../lib/adminViews';
 import { toDisplayMessage } from '../../lib/errors';
 
 // Read on every request: a newly registered account must appear without a
 // redeploy.
 export const dynamic = 'force-dynamic';
 
-// Not in the navigation on purpose (the role matrix pins eleven entries): this
-// page is reached from Pharmacies and Subscriptions, and links back to them.
+// 2026-12-15, founder: one owner with several pharmacies (Ultra) is ONE row
+// here, naming every pharmacy, instead of the panel showing each shop as if it
+// stood alone. This page is the "Owners" entry of the navigation (right after
+// Dashboard, for every role holding accounts.read), and it is still reached
+// from Pharmacies and Subscriptions too. Being in the menu, its hero has no
+// "back" link. The pharmacies of a row come from the shop rows
+// lib/adminQueries.ts already reads: no extra query.
 
 interface AccountsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -63,9 +69,13 @@ function AccountsTable({ rows, nowMs, mayWrite, t }: {
 }) {
   return (
     <TableShell label={t('Owner accounts')}>
+      {/* In Bengali on a wide screen the rows are a little tighter and the
+          action may take two lines, so the table fits its card at 1440px
+          (app/globals.css, admin-dense-bn and admin-wrap-bn). */}
       <thead>
-        <tr>
-          <th scope="col">{t('Owner’s main shop')}</th>
+        <tr className="admin-dense-bn">
+          <th scope="col">{t('Owner')}</th>
+          <th scope="col">{t('Pharmacies')}</th>
           <th scope="col">{t('Plan')}</th>
           <th scope="col">{t('Status')}</th>
           <th scope="col">{t('Works until')}</th>
@@ -77,26 +87,34 @@ function AccountsTable({ rows, nowMs, mayWrite, t }: {
         {rows.map((account) => {
           const left = daysLeftSentence(calendarDaysFrom(nowMs, toMs(account.accessEndsAt)), t);
           return (
-            <tr key={account.id}>
+            <tr key={account.id} className="admin-dense-bn">
               <th scope="row">
+                {/* The owner is named by the main pharmacy: the owner's own
+                    name is not in the rows this page reads. A main pharmacy
+                    with a blank name still gives the title words. */}
                 <PrimaryCell
-                  title={account.primaryShopName === EMPTY_VALUE ? t('Account without a shop name') : account.primaryShopName}
-                  sub={t('Shops: {shops} · People: {people}', {
-                    shops: formatCount(account.shopCount),
+                  title={ownerTitle(account.primaryShopName, t)}
+                  sub={t('Pharmacies: {pharmacies} · People: {people}', {
+                    pharmacies: formatCount(account.shopCount),
                     people: formatCount(account.activeMemberCount),
                   })}
                   href={`/accounts/${account.id}`}
                 />
               </th>
+              <td>
+                <OwnerPharmacyList accountId={account.id} pharmacies={account.pharmacies} t={t} />
+              </td>
               <td><PlanBadge tier={account.tier} t={t} /></td>
               <td><StatusBadge status={account.status} t={t} /></td>
               <td className="admin-nowrap">
                 {formatHumanDate(account.accessEndsAt, t)}
-                {left === null ? null : <span className="admin-cell-sub">{left}</span>}
+                {/* Not admin-cell-sub: inside a table that one holds a name
+                    column 10rem wide, which a date does not need. */}
+                {left === null ? null : <span className="mt-0.5 block text-xs text-midGray">{left}</span>}
               </td>
               <td className="admin-nowrap">{formatHumanDate(account.createdAt, t)}</td>
               {mayWrite ? (
-                <td className="admin-nowrap">
+                <td className="admin-nowrap admin-wrap-bn">
                   <Link href={`/accounts/${account.id}#give-plan`} className="admin-link">
                     {t('Give or extend plan')}
                     <Icon name="arrow-right" size={16} />
@@ -127,8 +145,7 @@ export default async function AccountsPage({ searchParams }: AccountsPageProps) 
     <PageHero
       eyebrow={t('Business')}
       title={t('Owner accounts and plans')}
-      lead={t('One line for each shop owner. Open one to see their plan or give more days.')}
-      back={{ href: '/pharmacies', label: t('Pharmacies') }}
+      lead={t('One line for each owner, with all of their pharmacies. Open one to see their plan or give more days.')}
       actions={
         <Link href="/subscriptions" className="admin-button" data-variant="ghost">
           <Icon name="subscriptions" size={18} />
@@ -231,7 +248,7 @@ export default async function AccountsPage({ searchParams }: AccountsPageProps) 
             />
             <FilterBar label={t('Search owner accounts')} hidden={view === 'all' ? {} : { view }}>
               <FilterField label={t('Search')} wide>
-                <input type="search" name="q" defaultValue={search} maxLength={120} placeholder={t('Main shop name')} />
+                <input type="search" name="q" defaultValue={search} maxLength={120} placeholder={t('Pharmacy name')} />
               </FilterField>
               <FilterActions t={t} clearHref={listHref(view, '')} />
             </FilterBar>

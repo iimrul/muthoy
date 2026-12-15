@@ -22,7 +22,9 @@
 //
 //   - the CAPTION comes from the §5.2 manifest entry, never from a prop. A
 //     caller cannot relabel the figure, and cannot caption a different figure
-//     as net;
+//     as net. In Bengali it is that entry's dictionary sentence, looked up
+//     through the GENUINE translator (`canonicalTranslator`), so a hand-written
+//     function passed as `t` cannot put its own words over the figure either;
 //   - the FORMATTING happens inside, after verification. A caller cannot pass
 //     a formatted string at all, which is what closes reproduction C
 //     structurally rather than by inspection;
@@ -38,10 +40,13 @@
 // dash, or to the caller's value: each of those would put a plausible number
 // under the caption, which is the outcome this whole exercise exists to stop.
 
+import type { ReactNode } from 'react';
 import { formatMoney, isNetSales, netSalesAmount, type NetSales } from '@muthoy/utils';
+import { canonicalTranslator, translatorLocale, type Translate } from '../i18n/translate';
 import { requirePharmacySalesMetric, type NetSalesMetricId } from '../lib/adminMetrics';
 import Disclosure from './ui/Disclosure';
 import Icon, { type IconName } from './ui/Icon';
+import { isPresent } from './ui/present';
 
 interface NetSalesCardProps {
   /**
@@ -53,7 +58,7 @@ interface NetSalesCardProps {
    * subscription caption with
    *
    *   metric={{ ...requirePharmacySalesMetric('pharmacy_sales_net_today'),
-   *             label: 'Monthly recurring run rate' }}
+   *             label: <the subscription run-rate caption> }}
    *
    * which compiled cleanly and passed the amount check. Assigning a different
    * family's entry over a props object did the same.
@@ -82,8 +87,13 @@ interface NetSalesCardProps {
    * Composition, for the reader who needs to know why the number moved: the
    * gross and refund sides, already formatted, plus the business date. It is
    * deliberately NOT the figure itself — nothing here can become the headline.
+   *
+   * A node rather than a string since 2026-12-15 (CLAUDE.md rule 6): a line
+   * that carries amounts hands them over as `MoneySentence` spans, so each
+   * amount is in the money face and the words and the date are not. It is
+   * still placed only in the note below the figure, never as the figure.
    */
-  composition?: string;
+  composition?: ReactNode;
   /** Rendered instead of the amount when k-anonymity withheld it. */
   withheld?: boolean;
   // ── 2026-12-08 redesign: LOOK ONLY. The four props below add furniture
@@ -107,6 +117,13 @@ interface NetSalesCardProps {
    * page's HTML either way.
    */
   detailsSummary?: string;
+  /**
+   * The page's translator, for the caption and the card's own fixed sentence.
+   * Only the genuine translator counts: anything else gives the English
+   * manifest words. A page passing the Bengali one passes the composition in
+   * Bengali too; without it, every word on the card is English.
+   */
+  t?: Translate;
 }
 
 /**
@@ -116,14 +133,14 @@ interface NetSalesCardProps {
  * too. An operator seeing this is seeing a real defect: some code path put a
  * value into a net field that the refund-net calculation did not produce.
  */
-function ProvenanceFailure({ label }: { label: string }) {
+function ProvenanceFailure({ label, translate }: { label: string; translate: Translate }) {
   return (
     <section className="rounded-card border border-error/40 bg-errorBg p-5">
       <h2 className="text-sm font-medium text-richBlack">{label}</h2>
       <p role="alert" className="mt-2 text-sm text-richBlack">
-        This figure is unavailable: the value reaching this card was not produced by the
-        refund-net calculation, so it is not shown. This is a defect, not an empty state —
-        please report it.
+        {translate(
+          'This figure is unavailable: the value reaching this card was not produced by the refund-net calculation, so it is not shown. This is a defect, not an empty state — please report it.',
+        )}
       </p>
     </section>
   );
@@ -138,11 +155,17 @@ export default function NetSalesCard({
   lead,
   hiddenText,
   detailsSummary,
+  t,
 }: NetSalesCardProps) {
   // Resolved HERE, from the manifest, so the caption cannot be supplied or
   // edited by a caller. `requirePharmacySalesMetric` throws if the id is not
   // in the manifest or is not in the pharmacy-takings family.
   const metric = requirePharmacySalesMetric(metricId);
+  // The words, through the GENUINE translator behind `t` and never through `t`
+  // itself: the caption is the manifest's sentence or its dictionary Bengali,
+  // and nothing a caller wrote.
+  const translate = canonicalTranslator(t);
+  const caption = translate(metric.label);
 
   // The runtime half. Reproduction A reaches exactly here: the field was
   // overwritten with a gross number, the types never saw it, and this is what
@@ -152,7 +175,7 @@ export default function NetSalesCard({
   // become, and a policy withholding must not raise a provenance alert at the
   // operator. An amount that is absent or unauthentic while NOT withheld is
   // still the alert, which is the case this guard exists for.
-  if (!withheld && !isNetSales(amount)) return <ProvenanceFailure label={metric.label} />;
+  if (!withheld && !isNetSales(amount)) return <ProvenanceFailure label={caption} translate={translate} />;
 
   // CLAUDE.md rule 6: money in the DM Mono variable. Decided here from the
   // metric's own unit, not from a caller's flag.
@@ -164,7 +187,13 @@ export default function NetSalesCard({
   //
   // The optional furniture (icon, lock phrase, plain sentence, disclosure) is
   // placed AROUND those three, never between the caption and the figure.
-  const isFolded = detailsSummary !== undefined && composition !== undefined;
+  // A node now (see the prop), so an empty one (null, false, '') is no line at
+  // all rather than an empty paragraph.
+  const hasComposition = isPresent(composition);
+  const isFolded = detailsSummary !== undefined && hasComposition;
+  // The folded composition is marked English unless the page is Bengali, in
+  // which case the page passed it in Bengali (see `t` above).
+  const compositionLang = translatorLocale(t) === 'bn' ? undefined : 'en';
 
   return (
     <section className="admin-metric">
@@ -174,7 +203,7 @@ export default function NetSalesCard({
             <Icon name={icon} />
           </span>
         )}
-        <h2 className="admin-metric-caption text-sm text-midGray">{metric.label}</h2>
+        <h2 className="admin-metric-caption text-sm text-midGray">{caption}</h2>
         <p className={'admin-metric-value ' + (isMoney ? 'font-mono' : 'font-sans')}>
           {/* `amount === null` cannot reach here unwithheld: the guard above
               returns the provenance alert for it. The check is written out
@@ -189,13 +218,13 @@ export default function NetSalesCard({
           </p>
         ) : null}
         {lead === undefined ? null : <p className="admin-metric-note">{lead}</p>}
-        {composition === undefined || isFolded ? null : (
+        {!hasComposition || isFolded ? null : (
           <p className="admin-metric-note">{composition}</p>
         )}
       </div>
       {isFolded ? (
         <Disclosure summary={detailsSummary} variant="plain">
-          <p className="admin-metric-note" lang="en">
+          <p className="admin-metric-note" lang={compositionLang}>
             {composition}
           </p>
         </Disclosure>

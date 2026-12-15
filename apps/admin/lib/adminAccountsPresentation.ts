@@ -181,7 +181,34 @@ export function readListSearch(raw: string | string[] | undefined): string {
 interface ListedAccount {
   tier: string;
   primaryShopName: string;
+  /** Every pharmacy of the owner (lib/adminViews.ts). The search matches any of their names. */
+  pharmacies?: readonly { name: string }[];
   accessEndsAt: string | null;
+}
+
+/** How many pharmacy names one owner row shows before "+N more". */
+export const OWNER_ROW_PHARMACY_LIMIT = 3;
+
+/**
+ * The first `limit` items and how many are left for "+N more". The items keep
+ * the order given (an owner's pharmacies come ordered from lib/adminViews.ts),
+ * so the same owner shows the same names on every visit. A limit below 1
+ * shows nothing and counts every item as more.
+ */
+export function previewList<Item>(
+  items: readonly Item[],
+  limit: number = OWNER_ROW_PHARMACY_LIMIT,
+): { shown: Item[]; moreCount: number } {
+  const size = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+  const shown = items.slice(0, size);
+  return { shown, moreCount: items.length - shown.length };
+}
+
+/** Whether the search text is in the main shop name or in any pharmacy name of the owner. */
+function matchesSearch(account: ListedAccount, needle: string): boolean {
+  if (needle === '') return true;
+  const names = [account.primaryShopName, ...(account.pharmacies ?? []).map((pharmacy) => pharmacy.name)];
+  return names.some((name) => name.toLocaleLowerCase().includes(needle));
 }
 
 /** Whether an account's last day falls today or within the next ENDING_SOON_DAYS days. */
@@ -199,7 +226,7 @@ export function filterAccountList<Account extends ListedAccount>(
 ): Account[] {
   const needle = search.toLocaleLowerCase();
   return accounts.filter((account) => {
-    if (needle !== '' && !account.primaryShopName.toLocaleLowerCase().includes(needle)) return false;
+    if (!matchesSearch(account, needle)) return false;
     if (view === 'ending') return isEndingSoon(nowMs, account.accessEndsAt);
     if (view === 'all') return true;
     return account.tier === view;

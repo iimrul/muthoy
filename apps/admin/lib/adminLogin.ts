@@ -35,11 +35,47 @@ import 'server-only';
 // HONEST LIMIT: both throttles are per-instance module state, so a
 // multi-instance deployment multiplies both allowances by the instance count.
 // The real rate limit belongs at the edge/host layer and is an external gate.
+//
+// MIGRATION 50 (founder 2026-12-15) — panel-made accounts. EVERY attempt reads
+// `admin_accounts` (lib/adminAccountStore.ts) exactly ONCE, BEFORE the
+// environment is consulted, so an environment name and any other name pay the
+// same round trip; then EXACTLY ONE KDF runs, against the environment
+// account, the row, or the same dummy. For an environment name the read's
+// answer and any failure of it are IGNORED, so environment sign-in keeps
+// working while the table is missing (before migration 50 is applied). For
+// any other name, unknown, turned off, wrong password, a one-time password
+// older than ONE_TIME_PASSWORD_LIFETIME_HOURS and an unreadable table ALL
+// answer the same "invalid"; the reason is in the audit log and stderr only.
+// A panel name that exists is a KNOWN name for the per-username throttle. A
+// successful panel sign-in mints a 'db' session and stamps last_sign_in_at,
+// and an account still on its one-time password goes to the password page.
+// That session is bound to the password it was signed in with (S1): it carries
+// the mark of the row the password was checked against (`pwc`), so if the
+// password changes while this sign-in is still under way, the Node gate
+// refuses the session on its first request instead of honouring it for 8 h.
+//
+// A name that cannot be a panel account (the store's username pattern) is
+// answered null by the store WITHOUT a query. That skip is no oracle: the
+// pattern is public and is the same for every name, so it says nothing about
+// whether a name belongs to the environment.
 
 import { pbkdf2Sync } from 'node:crypto';
 import { constantTimeEquals } from './basicAuth';
 import { recordAdminAction, type AdminAuditSink } from './adminAudit';
 import { durableAuditSinks, recordAdminActionDurably } from './adminAuditStore';
+import {
+  ACCOUNT_PASSWORD_PAGE,
+  accountSessionIssuedAt,
+  isOneTimePasswordExpired,
+  passwordChangeMark,
+} from './adminAccountRules';
+import {
+  findAdminAccountForSignIn,
+  recordAdminAccountSignIn,
+  revokeAdminAccountSessions,
+  type AdminAccountRecord,
+  type AdminAccountStoreDeps,
+} from './adminAccountStore';
 import { loadAdminIdentity, type AdminAccount } from './adminIdentity';
 import { clientSource, hasAllowedOrigin } from './adminOrigin';
 import { parseAdminRoles } from './adminRoles';
@@ -120,6 +156,15 @@ export function createLoginThrottles(): LoginThrottles {
 
 const moduleThrottles = createLoginThrottles();
 
+/**
+ * The throttles sign-in uses. The password page counts a wrong CURRENT
+ * password against the same per-username lockout, so guessing there is no
+ * cheaper than guessing here.
+ */
+export function sharedLoginThrottles(): LoginThrottles {
+  return moduleThrottles;
+}
+
 export interface LoginDeps {
   env?: AdminEnvironment;
   now?: () => number;
@@ -129,6 +174,15 @@ export interface LoginDeps {
   sinks?: readonly AdminAuditSink[];
   /** Logout uses the same monotonic cutoff store as administrator revocation. */
   identityStore?: AdminIdentityStoreDeps;
+  /**
+   * Migration 50: the one read that returns a panel account's salt and hash.
+   * Called exactly once for EVERY sign-in attempt, environment names included.
+   */
+  findAccount?: (username: string) => Promise<AdminAccountRecord | null>;
+  /** Stamps last_sign_in_at after a panel account signs in. */
+  recordSignIn?: (username: string) => Promise<unknown>;
+  /** Where a panel account's logout writes its revocation point. */
+  accountStore?: AdminAccountStoreDeps;
 }
 
 export function derivePasswordHash(password: string, saltHex: string): string {
@@ -162,14 +216,14 @@ function consumeSourceBudget(throttles: LoginThrottles, source: string, now: num
   return bucket.count <= SOURCE_BUDGET;
 }
 
-function usernameAttemptAllowed(throttles: LoginThrottles, username: string, now: number): boolean {
+export function usernameAttemptAllowed(throttles: LoginThrottles, username: string, now: number): boolean {
   const state = throttles.byUsername.get(username);
   if (!state) return true;
   if (now < state.lockedUntil) return false;
   return now >= state.nextAttemptAt;
 }
 
-function recordUsernameFailure(throttles: LoginThrottles, username: string, now: number): void {
+export function recordUsernameFailure(throttles: LoginThrottles, username: string, now: number): void {
   const state = throttles.byUsername.get(username)
     ?? { failures: 0, nextAttemptAt: 0, lockedUntil: 0 };
   const failures = state.failures + 1;
@@ -192,8 +246,24 @@ function serializeCookie(name: string, value: string, options: SessionCookieOpti
   ].join('; ');
 }
 
+/** An expired session cookie: what every sign-out, and a password change, answers with. */
+export function expiredSessionCookie(): string {
+  return serializeCookie(ADMIN_SESSION_COOKIE, '', EXPIRED_SESSION_COOKIE_OPTIONS);
+}
+
 /** Every failure answers with these exact bytes. No field distinguishes the cause. */
 export const LOGIN_FAILURE_LOCATION = '/login?error=invalid';
+
+/**
+ * A panel account whose password MATCHED but which cannot be given a session
+ * yet: its revocation point is further ahead than the allowed clock skew
+ * (accountSessionIssuedAt). It is reached only after the right password, so
+ * it tells nothing to anyone who does not hold that password. An unreadable
+ * table is NOT this answer: it answers LOGIN_FAILURE_LOCATION, like every
+ * other failure, because answering it differently for some names than for
+ * others would tell an environment name from the rest.
+ */
+export const LOGIN_UNAVAILABLE_LOCATION = '/login?error=unavailable';
 
 function redirect(location: string, cookie?: string): Response {
   const headers = new Headers({
@@ -304,6 +374,137 @@ async function verifiedActor(
   }
 }
 
+/** What the one sign-in read of `admin_accounts` found. */
+interface PanelAccountRead {
+  record: AdminAccountRecord | null;
+  /** The read threw. Ignored for an environment name; "invalid" for any other. */
+  failed: boolean;
+}
+
+/**
+ * The ONE read of `admin_accounts` a sign-in makes, for EVERY attempt and
+ * before the environment is consulted, so whether a name belongs to the
+ * environment changes neither the cost nor the answer.
+ *
+ * The store answers null WITHOUT a query for a name that fails the panel
+ * username pattern. That is no oracle: the pattern is public and applies to
+ * every name alike, whatever the environment holds.
+ */
+async function readPanelAccount(username: string, deps: LoginDeps): Promise<PanelAccountRead> {
+  try {
+    return { record: await (deps.findAccount ?? findAdminAccountForSignIn)(username), failed: false };
+  } catch (error: unknown) {
+    // The name of the error only: the store has logged its driver code, and
+    // nothing here may echo a row.
+    console.error('[admin] panel account sign-in read failed: ' + (error instanceof Error ? error.name : 'unknown'));
+    return { record: null, failed: true };
+  }
+}
+
+interface PanelSignIn {
+  /** Already bounded to MAX_FIELD_LENGTH. */
+  password: string;
+  fieldsValid: boolean;
+  now: number;
+  source: string;
+  secret: string;
+  epoch: number;
+  derive: (password: string, saltHex: string) => string;
+  throttles: LoginThrottles;
+  sinks: readonly AdminAuditSink[] | undefined;
+  deps: LoginDeps;
+  /** The attempt's one read, made before the environment was consulted. */
+  read: PanelAccountRead;
+}
+
+/** Why a panel sign-in failed. Recorded in the audit log only; the answer is always the same. */
+function panelFailureReason(
+  record: AdminAccountRecord | null,
+  checks: { attemptAllowed: boolean; credentialOk: boolean },
+): string {
+  if (record === null) return 'unknown_username';
+  if (!checks.attemptAllowed) return 'throttled';
+  if (!checks.credentialOk) return 'bad_password';
+  if (!record.isActive) return 'account_disabled';
+  // The only failure left: a one-time password past its lifetime.
+  return 'one_time_password_expired';
+}
+
+/**
+ * Sign-in for any name the environment does not hold (migration 50).
+ *
+ * EXACTLY ONE KDF, against the row or the dummy, before anything is decided,
+ * the failed read included. Every failure, the failed read included, answers
+ * LOGIN_FAILURE_LOCATION: the same bytes as a wrong password.
+ */
+async function signInPanelAccount(input: PanelSignIn): Promise<Response> {
+  const { password, fieldsValid, now, source, derive, throttles, sinks, deps, read } = input;
+  const { record } = read;
+
+  const derived = derive(password, record?.passwordSalt ?? DUMMY_ACCOUNT.salt);
+  const passwordMatches = constantTimeEquals(derived, record?.passwordHash ?? DUMMY_ACCOUNT.hash);
+
+  if (read.failed) {
+    audit({ actor: 'unknown', action: 'login', outcome: 'failure', now, meta: { source, reason: 'account_store_unavailable' } }, sinks);
+    return redirect(LOGIN_FAILURE_LOCATION);
+  }
+
+  const attemptAllowed = record === null ? true : usernameAttemptAllowed(throttles, record.username, now);
+  const credentialOk = fieldsValid && passwordMatches;
+  // A one-time password older than its lifetime is refused like a wrong one.
+  const expired = record !== null && isOneTimePasswordExpired(record, now);
+  if (record === null || !credentialOk || !attemptAllowed || !record.isActive || expired) {
+    if (record !== null) recordUsernameFailure(throttles, record.username, now);
+    audit({
+      actor: record?.username ?? 'unknown',
+      action: 'login',
+      outcome: 'failure',
+      now,
+      meta: { source, reason: panelFailureReason(record, { attemptAllowed, credentialOk }) },
+    }, sinks);
+    return redirect(LOGIN_FAILURE_LOCATION);
+  }
+
+  // Strictly after the row's revocation point, so the sign-in that follows a
+  // password change is never refused for landing in the same millisecond.
+  const issuedAt = accountSessionIssuedAt(now, record.sessionsRevokedAtMs);
+  if (issuedAt === null) {
+    audit({ actor: record.username, action: 'login', outcome: 'failure', now, meta: { source, reason: 'revocation_ahead' } }, sinks);
+    return redirect(LOGIN_UNAVAILABLE_LOCATION);
+  }
+  // The password this session belongs to: the row just checked. A row whose
+  // password time cannot be a mark could never pass the gate, so it gets no
+  // session; it answers like any other broken row.
+  const passwordMark = passwordChangeMark(record.passwordChangedAt);
+  if (passwordMark === null) {
+    audit({ actor: record.username, action: 'login', outcome: 'failure', now, meta: { source, reason: 'password_time_unusable' } }, sinks);
+    return redirect(LOGIN_FAILURE_LOCATION);
+  }
+
+  throttles.byUsername.delete(record.username);
+  const payload = newSessionPayload({
+    sub: record.username,
+    role: record.role,
+    epoch: input.epoch,
+    now: issuedAt,
+    kind: 'db',
+    mustChangePassword: record.mustChangePassword,
+    pwc: passwordMark,
+  });
+  const token = await signAdminSession(payload, input.secret);
+  try {
+    await (deps.recordSignIn ?? recordAdminAccountSignIn)(record.username);
+  } catch {
+    // The sign-in itself is sound; only its time is missing from the row.
+    console.error('[admin] a panel account sign-in time could not be recorded');
+  }
+  audit({ actor: record.username, role: record.role, action: 'login', outcome: 'success', now, meta: { source } }, sinks);
+  return redirect(
+    record.mustChangePassword ? ACCOUNT_PASSWORD_PAGE : '/',
+    serializeCookie(ADMIN_SESSION_COOKIE, token, sessionCookieOptions(payload, now)),
+  );
+}
+
 export async function handleAdminSessionRequest(
   request: Request,
   deps: LoginDeps = {},
@@ -339,7 +540,19 @@ export async function handleAdminSessionRequest(
     const session = await verifiedActor(request, env, now);
     const actor = session?.sub ?? null;
     let confirmed = true;
-    if (session) {
+    if (session?.kind === 'db') {
+      // A panel account: the same cutoff, in its own row. The point is this
+      // cookie's issued-at (revokeAt), as below, so this session and older
+      // copies end and a newer sign-in on another device survives. The row's
+      // updated_at is the store's own clock, never the cookie's time. No such
+      // row means no session it could hold, which is a sign-out already.
+      try {
+        await revokeAdminAccountSessions(session.sub, deps.accountStore, new Date(session.iat));
+      } catch {
+        confirmed = false;
+        console.error('[admin] logout session revocation could not be confirmed');
+      }
+    } else if (session) {
       try {
         const standingRole = parseAdminRoles(env.ADMIN_ROLES).get(session.sub);
         if (!standingRole) throw new AdminConfigError('Logout subject has no environment role');
@@ -402,29 +615,37 @@ export async function handleAdminSessionRequest(
   // Bound KDF work without authenticating a truncated credential as the full
   // submitted password. Invalid lengths still pay exactly one KDF.
   const password = suppliedPassword.slice(0, MAX_FIELD_LENGTH);
+
+  // Migration 50: the one table read, for EVERY attempt, BEFORE the
+  // environment is consulted (see readPanelAccount).
+  const read = await readPanelAccount(username, deps);
   const account = username.length > 0 ? identity.accounts.get(username) ?? null : null;
-  const record = account ?? DUMMY_ACCOUNT;
+
+  // A name the environment does not hold may be a panel-made account.
+  // Everything from here on for such a name is in signInPanelAccount, which
+  // keeps the same single KDF, the same answer and the same throttles.
+  if (account === null) {
+    return signInPanelAccount({
+      password, fieldsValid, now, source, secret, epoch, derive, throttles, sinks, deps, read,
+    });
+  }
+
+  // An environment name: the read above is IGNORED, its answer and any
+  // failure alike, so this path works with the table missing.
 
   // 4. ALWAYS exactly one KDF run, whatever happens next.
-  const derived = derive(password, record.salt);
-  const passwordMatches = constantTimeEquals(derived, record.hash);
-  const attemptAllowed = account === null
-    ? true
-    : usernameAttemptAllowed(throttles, account.username, now);
+  const derived = derive(password, account.salt);
+  const passwordMatches = constantTimeEquals(derived, account.hash);
+  const attemptAllowed = usernameAttemptAllowed(throttles, account.username, now);
 
-  if (!fieldsValid || account === null || !passwordMatches || !attemptAllowed) {
-    if (account !== null) recordUsernameFailure(throttles, account.username, now);
+  if (!fieldsValid || !passwordMatches || !attemptAllowed) {
+    recordUsernameFailure(throttles, account.username, now);
     audit({
-      actor: account?.username ?? 'unknown',
+      actor: account.username,
       action: 'login',
       outcome: 'failure',
       now,
-      meta: {
-        source,
-        reason: account === null
-          ? 'unknown_username'
-          : !attemptAllowed ? 'throttled' : 'bad_password',
-      },
+      meta: { source, reason: !attemptAllowed ? 'throttled' : 'bad_password' },
     }, sinks);
     return redirect(LOGIN_FAILURE_LOCATION);
   }

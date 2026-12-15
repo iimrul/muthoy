@@ -1,5 +1,5 @@
 // The records behind one owner account, from what the page already loaded:
-// the shops on it, the plan history (as a timeline, newest first), the people
+// the owner's pharmacies, the plan history (as a timeline, newest first), the people
 // with access (counted by role, never listed by id), and the ids for whoever
 // needs them, behind "Technical details". A synchronous server component.
 
@@ -17,12 +17,16 @@ import {
   billingCycleLabel,
   formatCount,
   isAdminGrantCycle,
+  orderOwnerPharmacies,
   statusLabel,
   tierLabel,
   type MembershipRow,
   type ShopRow,
   type SubscriptionRow,
 } from '../../lib/adminViews';
+import { formatPhone } from '../../lib/platformStats';
+import { OWNER_PHARMACIES_ID, ownerPharmacyLabel } from './OwnerPharmacyList';
+import ScrollToHash from './ScrollToHash';
 
 interface AccountRecordsProps {
   accountId: string;
@@ -34,17 +38,47 @@ interface AccountRecordsProps {
   t: Translate;
 }
 
-function ShopsCard({ shops, t }: AccountRecordsProps) {
+/**
+ * 2026-12-15, founder: every pharmacy of this owner, together, in the owner's
+ * order (the open ones first, the main one leading them, then by the day each
+ * joined; a closed one after them, marked "(closed)"). The owner list links
+ * here with "+N more", so the card's heading carries `id="pharmacies"`.
+ * The page streams in behind its loading screen, which made the browser miss
+ * that jump: ScrollToHash, inside the card, makes it once the card is here.
+ * District and area are not in the shop rows this page reads, so they are not
+ * shown here; each pharmacy's own page has them.
+ */
+function ShopsCard({ shops, primaryShopId, t }: AccountRecordsProps) {
+  const title = t('This owner’s pharmacies');
   if (shops.length === 0) {
     return (
-      <Card icon="store" title={t('Shops on this account')}>
-        <EmptyState message={t('No shop is linked to this owner.')} />
+      <Card id={OWNER_PHARMACIES_ID} icon="store" title={title}>
+        <ScrollToHash targetId={OWNER_PHARMACIES_ID} />
+        <EmptyState message={t('No pharmacy is linked to this owner yet.')} />
       </Card>
     );
   }
+  const ordered = orderOwnerPharmacies(shops, primaryShopId);
+  // "The main one is first" only when it really is: the main pharmacy may be
+  // missing from the rows, or closed and so listed after the open ones.
+  const mainIsFirst = ordered[0]?.id === primaryShopId;
+  const count = formatCount(shops.length);
+  const description =
+    shops.length === 1
+      ? t('1 pharmacy.')
+      : mainIsFirst
+        ? t('{count} pharmacies. The main one is first.', { count })
+        : t('{count} pharmacies.', { count });
   return (
-    <Card icon="store" title={t('Shops on this account')} flush>
-      <TableShell label={t('Shops on this account')}>
+    <Card
+      id={OWNER_PHARMACIES_ID}
+      icon="store"
+      title={title}
+      description={description}
+      flush
+    >
+      <ScrollToHash targetId={OWNER_PHARMACIES_ID} />
+      <TableShell label={title}>
         <thead>
           <tr>
             <th scope="col">{t('Pharmacy')}</th>
@@ -54,10 +88,18 @@ function ShopsCard({ shops, t }: AccountRecordsProps) {
           </tr>
         </thead>
         <tbody>
-          {shops.map((shop) => (
+          {ordered.map((shop) => (
             <tr key={shop.id}>
               <th scope="row">
-                <PrimaryCell title={shop.name} sub={shop.phone} href={`/shops/${shop.id}`} />
+                <PrimaryCell
+                  title={ownerPharmacyLabel(shop, t)}
+                  sub={
+                    shop.id === primaryShopId
+                      ? t('Main pharmacy') + ' · ' + formatPhone(shop.phone)
+                      : formatPhone(shop.phone)
+                  }
+                  href={`/shops/${shop.id}`}
+                />
               </th>
               <td><PlanBadge tier={shop.plan} t={t} /></td>
               <td><StatusBadge status={shop.commercialStatus} t={t} /></td>

@@ -3,7 +3,7 @@
 Next.js 16 admin panel. Batch 3 built out Volume 5's P1 scope, so this is no
 longer the two-page P0 console.
 
-**Eleven pages, all CODE-COMPLETE, none PRODUCTION-VERIFIED.** The per-page
+**Twelve pages, all CODE-COMPLETE, none PRODUCTION-VERIFIED.** The per-page
 acceptance record — what each page does, the tests that prove it, and what is
 still missing — is `docs/plans/admin-architecture-rbac.md`. Read that before
 trusting any page.
@@ -11,6 +11,7 @@ trusting any page.
 | Route | Page | Permission |
 | --- | --- | --- |
 | `/` | Dashboard — headline tiles, five computed checks, 30-day charts, the newest pharmacies | `shops.read` |
+| `/accounts`, `/accounts/[id]` | Owners — one row per owner with all of their pharmacies, and each owner's plan | `accounts.read` / `subscriptions.write` to give a plan |
 | `/pharmacies`, `/shops/[id]` | Pharmacy Management, with the drill-down | `shops.read` |
 | `/subscriptions` | Subscriptions, with next billing and renewal history | `subscriptions.read` |
 | `/revenue` | Revenue & Billing, plus W4-04's separately-labelled pharmacy section | `revenue.read` |
@@ -22,9 +23,10 @@ trusting any page.
 | `/reports`, `/api/reports/export` | Reports, CSV and PDF | `reports.read` / `reports.export` |
 | `/settings` | Settings — flags editable, templates read-only | `settings.read` / `settings.write` |
 
-`/accounts`, `/accounts/[id]` and `/payments` are not in the top navigation and
-**lost no functionality**: `/payments` is linked from Revenue & Billing, and
-`/accounts/[id]` from the drill-down.
+`/payments` is not in the top navigation and **lost no functionality**: it is
+linked from Revenue & Billing. `/accounts` was out of it too until 2026-12-15,
+when the founder asked for one owner's pharmacies to show together; it is now
+the "Owners" entry, right after Dashboard.
 
 ## Dependencies Batch 3 added
 
@@ -150,6 +152,90 @@ Honest limits, all three per-instance or environment-bound:
 - the `/audit` view is in-memory and per-instance. **stderr is the record of
   account** until the Batch 3 table exists.
 
+## Admin accounts (migration 50, 2026-12-15)
+
+A super_admin can give a new person access from the panel. Nobody else can.
+
+**Apply migration 50 on DEV before running this build; apply it on PROD only
+with the founder's approval**
+(`backend/supabase/migrations/20261215000000_admin_accounts.sql`). Until it is
+applied, a panel-made account cannot sign in (it gets "Those credentials were
+not accepted.", like a wrong password), /admins says the accounts could not be
+loaded, and the admins in `ADMIN_ACCOUNTS` / `ADMIN_ROLES` sign in exactly as
+before. The server log then notes, on each sign-in, that the account table
+could not be read; that note is expected until the migration is applied.
+
+**Add an admin** (/admins, "Add an admin"): a username (3 to 32 small letters,
+digits, `.`, `_` or `-`, starting with a letter), an optional name to show, and
+one role:
+
+| Role | Can |
+| --- | --- |
+| billing | plans and money pages |
+| support | pharmacies and support notes |
+| read_only | only look; cannot change anything |
+
+super_admin is never made here: it stays in the server settings, and a
+username that exists there cannot be used for a panel account. Each account
+records who added it (`created_by`): the adding super_admin's name exactly as
+the server settings spell it, capitals included (for example `Founder`).
+
+**The one-time password.** The server makes it: 16 characters from 31 symbols
+with no look-alikes (no 0, O, 1, l, I or L), shown as four groups of four, for
+example `ABCD-EFGH-JKMN-PQRS`. It is hashed like every admin password
+(PBKDF2-SHA256, 600,000 iterations, a fresh 16-byte salt) and shown **once**,
+with a Copy button. It is never logged, recorded in the audit log, put in an
+address, a cookie or a redirect, or stored as text. Copy it and give it to the
+person yourself. Lost it? "Make a new password" on that account makes a new
+one and signs the person out everywhere.
+
+A one-time password works for **72 hours** from when it was made
+(`ONE_TIME_PASSWORD_LIFETIME_HOURS` in `lib/adminAccountRules.ts`; the founder
+may change this number). After that, sign-in refuses it like a wrong password
+and /admins shows "Expired: make a new password" on that account. Making a new
+one starts a fresh 72 hours. A password the person chose never expires.
+
+**First sign-in.** With the one-time password the person can open nothing but
+/account/password until they choose their own: 12 to 128 characters, not
+containing their username, different from the current one. A wrong current
+password counts toward the same lockout as sign-in. After any password change
+every session of that account ends, and they sign in again. That includes a
+sign-in that was still in progress with the old password at the moment of the
+change: each session remembers which password it was signed in with (the
+account's password-change time, signed into the session cookie), every page
+and action compares it with the account, and a session from an older password
+is ended on its next request instead of lasting up to 8 hours. The activity
+log records that as "Session ended: signed out everywhere".
+
+**On each account:** change role, turn off / on, sign out everywhere, make a
+new password. All need `admins.write` (super_admin only) and are recorded in
+the audit log: who, what, which account, the old and new role, never a
+password. A role change applies on that person's next page: the account row
+is read on every request of its session. Turning an account off signs that
+person out everywhere at once and stops them signing in; nothing is deleted.
+Turning it on again lets them sign in with their password; no old session
+comes back. A new account's sign-out point starts at the moment it is made, so
+if an account is ever deleted outside the panel and made again under the same
+username, no session from the old account counts.
+
+**Failed sign-ins all look the same.** Every sign-in attempt, for any name,
+reads the account table once and checks one password, then answers. A wrong
+name, a wrong password, a turned-off account, an expired one-time password and
+an unreadable account table all get the same answer ("Those credentials were
+not accepted."). The reason is written only to the audit log and the server
+log. "Sign-in is unavailable right now" appears only after a right password,
+when a session cannot be given yet because a clock is ahead; it says nothing
+to someone who does not know the password.
+
+**Admins set on the server** are listed as "Set on the server; change it
+there", with no buttons. Their passwords change on the server
+(`scripts/admin-hash-password.mjs`); every admin's "Change password" link says
+so.
+
+A name that could never be a panel account (it breaks the username rule
+above) is answered without a database query. That tells nobody whether the
+name belongs to a server admin: the rule is public and the same for every name.
+
 ## Environment
 
 Copy `.env.example` to `.env.local` for local work; set the real values in
@@ -226,8 +312,9 @@ Day 14 P0 code is complete. Still outstanding before Day 14 counts as verified:
   with `frame-ancestors 'none'`, Permissions-Policy, Cross-Origin-Opener and
   -Resource-Policy, `X-Robots-Tag: noindex`). They are fixed at `next build`:
   changing `ADMIN_MAP_TILE_URL` needs a rebuild.
-- **Held for approval (CLAUDE.md rule 10):** the income what-if on `/revenue`
-  (commit `896a03d` removed it; reverting that commit brings it back).
+- **Income what-if on `/revenue`: on.** The founder approved it on 2026-12-15
+  (CLAUDE.md rule 10). Commit `896a03d` had held it back; commit `4f7d2db`
+  turned it back on.
 
 ## Conventions
 

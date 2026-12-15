@@ -39,13 +39,35 @@ function limitReasonText(reason: string | null, t: Translate, fineLang?: string)
   return <span lang={fineLang}>{humanizeKey(reason ?? '')}</span>;
 }
 
-function aboutItems({ detail, nowMs, t }: ShopProfileCardsProps): KeyValueItem[] {
+/**
+ * The owner's name, as a link to the owner's page when there is one to open.
+ *
+ * 2026-12-15, founder: one owner's pharmacies belong together. The owner page
+ * (/accounts/<id>) lists every pharmacy of this pharmacy's owner account, so
+ * the name leads there. A null name means the row could not be read or does
+ * not exist; either way there is no name to show, which is not the same as
+ * "no owner", so the link then reads "See this owner".
+ */
+function ownerValue({ detail, mayOpenAccount, t }: ShopProfileCardsProps) {
+  if (detail.accountId === null || !mayOpenAccount) {
+    return detail.ownerName ?? t('Not available right now');
+  }
+  // A blank name would leave the link with no words to read out.
+  const hasName = (detail.ownerName ?? '').trim() !== '';
+  return (
+    <Link href={`/accounts/${detail.accountId}`} className="admin-link">
+      {hasName ? detail.ownerName : t('See this owner')}
+      <Icon name="arrow-right" size={16} />
+    </Link>
+  );
+}
+
+function aboutItems(props: ShopProfileCardsProps): KeyValueItem[] {
+  const { detail, nowMs, t } = props;
   const { shop } = detail;
   const items: KeyValueItem[] = [
     { id: 'phone', label: t('Phone'), value: formatPhone(shop.phone) },
-    // A null owner means the row could not be read or does not exist; either
-    // way there is nothing to show, which is not the same as "no owner".
-    { id: 'owner', label: t('Owner'), value: detail.ownerName ?? t('Not available right now') },
+    { id: 'owner', label: t('Owner'), value: ownerValue(props) },
     {
       id: 'owner-phone',
       label: t('Owner phone'),
@@ -120,9 +142,10 @@ export default function ShopProfileCards(props: ShopProfileCardsProps) {
         title={t('Plan and billing')}
         icon="subscriptions"
         action={
+          // 2026-12-15: the owner's page, in the words every other link to it uses.
           detail.accountId !== null && mayOpenAccount ? (
             <Link href={`/accounts/${detail.accountId}`} className="admin-link">
-              {t('Open billing account')}
+              {t('Open the owner’s page')}
               <Icon name="arrow-right" size={16} />
             </Link>
           ) : null
@@ -130,8 +153,8 @@ export default function ShopProfileCards(props: ShopProfileCardsProps) {
       >
         <KeyValueList items={planItems(props)} columns={1} />
         {detail.accountId === null ? (
-          <Callout tone="attention" title={t('No billing account yet')}>
-            {t('This pharmacy is not linked to a billing account yet.')}
+          <Callout tone="attention" title={t('No owner account yet')}>
+            {t('This pharmacy is not linked to an owner account yet.')}
           </Callout>
         ) : null}
         <Disclosure summary={t('What counts here?')} variant="plain">

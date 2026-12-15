@@ -1,8 +1,9 @@
 // The first two questions on one owner account, answered from what the page
 // already loaded (no read of its own):
-//   1. "What can this pharmacy use right now?" — the plan and status ON
-//      RECORD (the entitlement snapshot the shop's phone also reads), in plain
-//      words with a badge;
+//   1. "What can this owner use right now?" — the plan and status ON RECORD
+//      (the entitlement snapshot the shop's phone also reads), in plain words
+//      with a badge. The plan belongs to the owner's account and covers every
+//      one of the owner's pharmacies, so the question is about the owner;
 //   2. "Until when?" — a timeline drawn on the server: today, the trial end or
 //      the paid-until date, and the end of the 7 days of extra time.
 // It states dates; it does not re-derive the entitlement verdict (that rule
@@ -67,7 +68,7 @@ function NowCard({ account, entitlement, fineLang, t }: AccountOverviewProps) {
   return (
     <Card
       icon="shield"
-      title={t('What can this pharmacy use right now?')}
+      title={t('What can this owner use right now?')}
       action={<StatusBadge status={account.status} t={t} />}
     >
       <div className="grid gap-4">
@@ -77,7 +78,7 @@ function NowCard({ account, entitlement, fineLang, t }: AccountOverviewProps) {
         </p>
         <KeyValueList
           items={[
-            { id: 'shops', label: t('Shops'), value: formatCount(account.shopCount) },
+            { id: 'shops', label: t('Pharmacies'), value: formatCount(account.shopCount) },
             { id: 'people', label: t('People using it'), value: formatCount(account.activeMemberCount) },
             {
               id: 'checked',

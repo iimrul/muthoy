@@ -179,10 +179,28 @@ export interface OfferingRow {
 
 // ---------------------------------------------------------------- joins
 
+/** One of an owner's pharmacies, as the owner pages name it. */
+export interface OwnerPharmacy {
+  id: string;
+  name: string;
+  /**
+   * When the pharmacy was closed (`shops.archived_at`), or null while it is
+   * open. From the shop rows already read: no query of its own.
+   */
+  archivedAt: string | null;
+}
+
 export interface AccountSummary {
   id: string;
   primaryShopId: string;
   primaryShopName: string;
+  /**
+   * 2026-12-15 (founder: one owner's pharmacies belong together, not one row
+   * per shop). Every pharmacy whose `billing_account_id` is this account, in
+   * the order `orderOwnerPharmacies` gives. Built from the shop rows already
+   * read for `shopCount`, so it costs no query, and `shopCount` is its length.
+   */
+  pharmacies: readonly OwnerPharmacy[];
   shopCount: number;
   activeMemberCount: number;
   tier: string;
@@ -199,6 +217,85 @@ export function accessEndsAt(entitlement: EntitlementRow | undefined): string | 
   return entitlement.graceEndsAt ?? entitlement.paidThrough ?? null;
 }
 
+/** Code-unit order: the same answer on every machine, whatever its locale. */
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+/** Earliest first; a date that does not parse goes after every one that does. */
+function compareJoined(left: string, right: string): number {
+  const leftMs = Date.parse(left);
+  const rightMs = Date.parse(right);
+  const leftReadable = Number.isFinite(leftMs);
+  const rightReadable = Number.isFinite(rightMs);
+  if (leftReadable && rightReadable) return Math.sign(leftMs - rightMs);
+  if (leftReadable !== rightReadable) return leftReadable ? -1 : 1;
+  return compareText(left, right);
+}
+
+/**
+ * One owner's pharmacies in ONE fixed order, whatever order the rows arrived
+ * in: the open ones first, then the closed ones (`archived_at` set). Within
+ * each, the main pharmacy (`billing_accounts.primary_shop_id`) first, then the
+ * others by the day each joined, oldest first, then by id. So a CLOSED main
+ * pharmacy comes after every open one. The shop read is newest first, and a
+ * list that reshuffled between two visits would make "the first three" on the
+ * owner list a different three each time.
+ */
+export function orderOwnerPharmacies<Shop extends Pick<ShopRow, 'id' | 'createdAt' | 'archivedAt'>>(
+  shops: readonly Shop[],
+  primaryShopId: string | null,
+): Shop[] {
+  return [...shops].sort((left, right) => {
+    const leftIsClosed = left.archivedAt !== null;
+    const rightIsClosed = right.archivedAt !== null;
+    if (leftIsClosed !== rightIsClosed) return leftIsClosed ? 1 : -1;
+    const leftIsMain = left.id === primaryShopId;
+    const rightIsMain = right.id === primaryShopId;
+    if (leftIsMain !== rightIsMain) return leftIsMain ? -1 : 1;
+    return compareJoined(left.createdAt, right.createdAt) || compareText(left.id, right.id);
+  });
+}
+
+/**
+ * The shops of each owner account, keyed by `billing_account_id`, in the order
+ * given. A shop not linked to an owner account yet (`billing_account_id` null,
+ * the pre-B4 state) is in no group: it is counted against nobody.
+ */
+export function groupShopsByOwner<Shop extends Pick<ShopRow, 'billingAccountId'>>(
+  shops: readonly Shop[],
+): Map<string, Shop[]> {
+  const groups = new Map<string, Shop[]>();
+  for (const shop of shops) {
+    if (shop.billingAccountId === null) continue;
+    const group = groups.get(shop.billingAccountId) ?? [];
+    group.push(shop);
+    groups.set(shop.billingAccountId, group);
+  }
+  return groups;
+}
+
+/**
+ * How many owners the given pharmacies belong to: the distinct
+ * `billing_account_id`s among them. A pharmacy with no owner account adds
+ * nobody. Read from shop rows a page already holds, so it costs no query.
+ */
+export function countOwners(shops: readonly Pick<ShopRow, 'billingAccountId'>[]): number {
+  return groupShopsByOwner(shops).size;
+}
+
+/**
+ * How many of the given pharmacies are linked to no owner account yet
+ * (`billing_account_id` null, the pre-B4 state): exactly the ones
+ * `countOwners` leaves out. A page that says how many owners its pharmacies
+ * belong to says this too, or "N owners" would read as covering every
+ * pharmacy. From the same rows, so it costs no query.
+ */
+export function countShopsWithoutOwner(shops: readonly Pick<ShopRow, 'billingAccountId'>[]): number {
+  return shops.filter((shop) => shop.billingAccountId === null).length;
+}
+
 export function summarizeAccounts(input: {
   accounts: readonly AccountRow[];
   shops: readonly ShopRow[];
@@ -209,12 +306,9 @@ export function summarizeAccounts(input: {
   const entitlementByAccount = new Map(
     input.entitlements.map((entitlement) => [entitlement.billingAccountId, entitlement]),
   );
-
-  const shopCounts = new Map<string, number>();
-  for (const shop of input.shops) {
-    if (shop.billingAccountId === null) continue;
-    shopCounts.set(shop.billingAccountId, (shopCounts.get(shop.billingAccountId) ?? 0) + 1);
-  }
+  // One pass over the shops: an owner's pharmacies AND their count come from
+  // the same group, so the row's list and its number cannot disagree.
+  const shopsByOwner = groupShopsByOwner(input.shops);
 
   const memberCounts = new Map<string, number>();
   for (const membership of input.memberships) {
@@ -228,11 +322,15 @@ export function summarizeAccounts(input: {
   return input.accounts
     .map((account) => {
       const entitlement = entitlementByAccount.get(account.id);
+      const pharmacies = orderOwnerPharmacies(shopsByOwner.get(account.id) ?? [], account.primaryShopId).map(
+        (shop): OwnerPharmacy => ({ id: shop.id, name: shop.name, archivedAt: shop.archivedAt }),
+      );
       return {
         id: account.id,
         primaryShopId: account.primaryShopId,
         primaryShopName: shopsById.get(account.primaryShopId)?.name ?? EMPTY_VALUE,
-        shopCount: shopCounts.get(account.id) ?? 0,
+        pharmacies,
+        shopCount: pharmacies.length,
         activeMemberCount: memberCounts.get(account.id) ?? 0,
         tier: entitlement?.tier ?? 'free',
         status: entitlement?.status ?? 'unknown',

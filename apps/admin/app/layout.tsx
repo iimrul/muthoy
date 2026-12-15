@@ -72,19 +72,20 @@ export const metadata: Metadata = {
 // hasPermission(role). Asking the role would show a narrowed account links its
 // assignment row has already taken away — every one of which the page would
 // then refuse, which is a worse experience than not offering them.
-// Batch 3 §8: EXACTLY ELEVEN entries, one per page the brief names.
+// Batch 3 §8 set EXACTLY ELEVEN entries, one per page the brief names, and
+// kept `/accounts` and `/payments` out on purpose.
 //
-// `/accounts` and `/payments` are deliberately NOT here. Both remain real,
-// reachable routes and neither lost any functionality — `/payments` is the
-// order-level view linked from Revenue & Billing (§8.4) and `/accounts/[id]`
-// is linked from the pharmacy drill-down. They leave the top-level nav because
-// the brief asks for eleven pages, and a nav of thirteen would make two of them
-// look like pages the acceptance matrix had forgotten.
+// 2026-12-15, FOUNDER'S INSTRUCTION: one owner's pharmacies must show
+// together, not as separate shops. So `/accounts` is now in the menu as
+// "Owners", right after Dashboard, for every role holding accounts.read:
+// TWELVE entries. This reverses the Batch 3 §8 decision for `/accounts` only
+// (CLAUDE.md rule 11). `/payments` stays out: it is a real route that lost no
+// functionality, the order-level view linked from Revenue & Billing (§8.4).
 //
-// 2026-12-08 redesign: the same eleven, in five groups, each with a line icon.
+// 2026-12-08 redesign: the entries in five groups, each with a line icon.
 // `alsoCurrentFor` only decides which entry is HIGHLIGHTED while a reader is on
-// a page that has no entry of its own (a pharmacy's drill-down, an account, the
-// payment orders). It adds no link and grants nothing.
+// a page that has no entry of its own (a pharmacy's drill-down, the payment
+// orders). It adds no link and grants nothing.
 type NavGroupId = 'home' | 'business' | 'insight' | 'help' | 'control';
 
 interface NavLinkDefinition {
@@ -98,8 +99,9 @@ interface NavLinkDefinition {
 
 const NAV_LINKS = [
   { href: '/', label: 'Dashboard', permission: 'shops.read', group: 'home', icon: 'dashboard' },
+  { href: '/accounts', label: 'Owners', permission: 'accounts.read', group: 'business', icon: 'users' },
   { href: '/pharmacies', label: 'Pharmacies', permission: 'shops.read', group: 'business', icon: 'pharmacies', alsoCurrentFor: ['/shops'] },
-  { href: '/subscriptions', label: 'Subscriptions', permission: 'subscriptions.read', group: 'business', icon: 'subscriptions', alsoCurrentFor: ['/accounts'] },
+  { href: '/subscriptions', label: 'Subscriptions', permission: 'subscriptions.read', group: 'business', icon: 'subscriptions' },
   { href: '/revenue', label: 'Revenue', permission: 'revenue.read', group: 'business', icon: 'income', alsoCurrentFor: ['/payments'] },
   { href: '/analytics', label: 'Analytics', permission: 'analytics.read', group: 'insight', icon: 'analytics' },
   { href: '/maps', label: 'Maps', permission: 'maps.read', group: 'insight', icon: 'maps' },
@@ -187,6 +189,9 @@ function AccountBlock({ signedIn, t }: AccountBlockProps) {
         <span className="admin-account-text">
           <span className="admin-account-name">{signedIn.username}</span>
           <span className="admin-account-role">{t(roleLabel(signedIn.role))}</span>
+          <Link href="/account/password" prefetch={false} className="admin-link text-xs">
+            {t('Change password')}
+          </Link>
         </span>
       </div>
       <form method="post" action="/api/admin/session">

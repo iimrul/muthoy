@@ -1,6 +1,6 @@
 'use client';
 
-// The eleven destinations, grouped, each with a line icon and its word.
+// The twelve destinations, grouped, each with a line icon and its word.
 //
 // WHY THIS IS A CLIENT COMPONENT. The layout is not rendered again when a
 // reader moves from one page to another, so only the browser knows which page

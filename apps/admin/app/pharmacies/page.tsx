@@ -116,7 +116,7 @@ export default async function PharmaciesPage({ searchParams }: PharmaciesPagePro
         permissions.includes('accounts.read') ? (
           <Link href="/accounts" className="admin-button" data-variant="ghost">
             <Icon name="users" size={18} />
-            {t('Owner accounts')}
+            {t('Owners')}
           </Link>
         ) : null
       }
@@ -218,7 +218,12 @@ export default async function PharmaciesPage({ searchParams }: PharmaciesPagePro
         >
           {rows.length > 0 ? (
             <>
-              <PharmacyListTable rows={rows} nowMs={result.nowMs} t={t} />
+              <PharmacyListTable
+                rows={rows}
+                nowMs={result.nowMs}
+                mayOpenOwner={permissions.includes('accounts.read')}
+                t={t}
+              />
               <Pager meta={meta} params={params} noun={t('pharmacies')} t={t} />
             </>
           ) : meta.isPastEnd ? (

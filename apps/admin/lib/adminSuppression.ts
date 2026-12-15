@@ -163,7 +163,13 @@ export function moneyWithholdingReason(floorReason: string): string {
   return PUBLICATION_IS_REVISION_SAFE ? floorReason : REVISABLE_WITHHOLDING;
 }
 
-/** The sentence a figure withheld for revisability gets, everywhere. */
+/**
+ * The sentence a figure withheld for revisability gets, everywhere.
+ *
+ * Also a DICTIONARY KEY: pages translate it with `t(…)` (i18n/bn/common.ts holds
+ * its Bengali, pinned by lib/netSalesProvenance.test.tsx), so a change to a
+ * single word here needs the Bengali entry changed with it.
+ */
 export const REVISABLE_WITHHOLDING =
   'Withheld: this figure could change as offline pharmacies sync, and a changed '
   + 'figure would disclose the difference. Publication needs immutable snapshots.';

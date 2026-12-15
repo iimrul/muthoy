@@ -76,9 +76,12 @@ export function permissionWord(permission: string, t: Translate): string {
 export type AccessGroupId = 'home' | 'business' | 'insight' | 'help' | 'control';
 
 /**
- * The eleven destinations of the navigation, in its order, with the permission
+ * The twelve destinations of the navigation, in its order, with the permission
  * each one requires. `label` is the navigation's own English word (translated
  * with `t(label)` by the caller; every one is in i18n/bn/shell.ts or common.ts).
+ *
+ * 2026-12-15, founder: "Owners" (/accounts, accounts.read) joined the menu
+ * right after Dashboard, so one owner's pharmacies are found together.
  */
 export const ACCESS_DESTINATIONS: readonly {
   href: string;
@@ -87,6 +90,7 @@ export const ACCESS_DESTINATIONS: readonly {
   group: AccessGroupId;
 }[] = [
   { href: '/', label: 'Dashboard', permission: 'shops.read', group: 'home' },
+  { href: '/accounts', label: 'Owners', permission: 'accounts.read', group: 'business' },
   { href: '/pharmacies', label: 'Pharmacies', permission: 'shops.read', group: 'business' },
   { href: '/subscriptions', label: 'Subscriptions', permission: 'subscriptions.read', group: 'business' },
   { href: '/revenue', label: 'Revenue', permission: 'revenue.read', group: 'business' },

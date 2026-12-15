@@ -303,6 +303,14 @@ describe('admin write power is bounded at the source', () => {
       table: 'admin_platform_settings',
       operations: ['insert', 'update'],
     },
+    // Migration 50: admin sign-in accounts made in the panel. The update grant
+    // is column-level and leaves out `username`, `created_by` and `created_at`,
+    // and there is no delete: an account is disabled, never removed.
+    {
+      module: 'lib/adminAccountStore.ts',
+      table: 'admin_accounts',
+      operations: ['insert', 'update'],
+    },
   ];
 
   /** The one module whose single update carries the stale-order guards. */

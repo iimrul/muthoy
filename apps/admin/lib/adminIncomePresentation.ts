@@ -5,14 +5,24 @@
 //
 // THE WHAT-IF IS AN ILLUSTRATION. It is never stored, never sent anywhere and
 // never called a forecast. It starts from two figures the page already shows
-// (the monthly run rate and how many priced subscriptions make it up) and
-// assumes each extra paying pharmacy pays today's AVERAGE. No shared constant
-// holds an authoritative plan price, so the average is the honest basis and
-// the page says so.
+// (the monthly run rate and how many owners' priced subscriptions make it up)
+// and assumes each extra owner pays today's AVERAGE.
+//
+// Why the average, when plan_offerings does hold every plan's price: an extra
+// owner could take any plan on any billing cycle, so no single price is the
+// right one, and today's average is the mix owners actually chose. It also
+// keeps the card to figures the page already holds: no second read and no
+// second pricing of the run rate. A plan an admin gave for free is not in the
+// run rate, so it is not in the average either.
+//
+// NO IMPORTS, on purpose: the client half (components/money/IncomeWhatIf.tsx)
+// imports `clampIndex`, `typedIndex` and `whatIfLead` from here, and a client
+// file must not reach the translator or the dictionary.
 
-import type { Translate } from '../i18n/translate';
+/** A translator, as far as `formatMonthLabel` needs one: English in, words out. */
+type WordTranslator = (english: string) => string;
 
-/** The largest "more pharmacies" a reader can choose on the slider. */
+/** The largest "more owners" a reader can choose on the slider. */
 export const WHAT_IF_MAX_MORE = 200;
 
 const MONTHS_PER_YEAR = 12;
@@ -22,12 +32,12 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export interface WhatIfInput {
   /** Today's monthly run rate, in paisa. */
   monthlyPaisa: number;
-  /** How many priced subscriptions make up that run rate. */
+  /** How many priced subscriptions make up that run rate: one per owner. */
   pricedCount: number;
 }
 
 export interface WhatIfResult {
-  /** The average a paying pharmacy pays a month today, in whole paisa. */
+  /** The average an owner on a paid plan pays a month today, in whole paisa. */
   averagePaisa: number;
   /** The illustrated monthly figure with `more` extra payers, in whole paisa. */
   monthlyPaisa: number;
@@ -42,8 +52,48 @@ export function clampMore(more: number, max: number = WHAT_IF_MAX_MORE): number 
 }
 
 /**
- * The illustrated income with `more` extra paying pharmacies, or null when
- * there is nothing to project from (no priced subscription, or no figure).
+ * The text of the slider or the number box as a slider position: blank or not
+ * a number is 0, a fraction is rounded down, a negative is 0 and anything past
+ * `max` is `max`.
+ */
+export function clampIndex(text: string, max: number = WHAT_IF_MAX_MORE): number {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return 0;
+  return clampMore(Number(trimmed), max);
+}
+
+/**
+ * What the number box holds, as a slider position, or null while it is blank
+ * or not a number yet. Null means "keep the figures where they are": clearing
+ * the box to type a new number must not snap them back to today.
+ */
+export function typedIndex(text: string, max: number = WHAT_IF_MAX_MORE): number | null {
+  const trimmed = text.trim();
+  if (trimmed.length === 0 || !Number.isFinite(Number(trimmed))) return null;
+  return clampIndex(trimmed, max);
+}
+
+/** The sentence before the figures, already translated, for each case. */
+export interface WhatIfLeadWords {
+  /** No extra owner: the figures are today's. */
+  today: string;
+  /** Exactly one extra owner. */
+  one: string;
+  /** Two or more; holds `{count}` where the number goes. */
+  many: string;
+}
+
+/** The sentence before the figures for `more` extra owners. */
+export function whatIfLead(more: number, words: WhatIfLeadWords): string {
+  const count = clampMore(more, Number.MAX_SAFE_INTEGER);
+  if (count === 0) return words.today;
+  if (count === 1) return words.one;
+  return words.many.split('{count}').join(String(count));
+}
+
+/**
+ * The illustrated income with `more` extra owners on a paid plan, or null when
+ * there is nothing to work from (nobody pays for a plan, or no figure).
  */
 export function incomeWhatIf(input: WhatIfInput, more: number): WhatIfResult | null {
   const { monthlyPaisa, pricedCount } = input;
@@ -61,7 +111,28 @@ export function incomeWhatIf(input: WhatIfInput, more: number): WhatIfResult | n
   };
 }
 
-/** One result per slider position, 0 to `max` extra payers. Empty when there is nothing to project. */
+/**
+ * True when owners do pay, but not one of their plans matched a price, so
+ * nothing is counted for a reason other than "nobody pays". The revenue page
+ * then says the plans have no price, because "nobody pays" would be untrue.
+ * `counted` and `unpriced` are the run rate's own two counts.
+ */
+export function hasOnlyUnpricedPlans(counted: number, unpriced: number): boolean {
+  return unpriced > 0 && !(counted >= 1);
+}
+
+/**
+ * True when owners pay for priced plans AND for plans with no price. The
+ * what-if then works from the priced ones alone, so its "owners paying" figure
+ * is the priced count, and the card says how many paid plans are left out:
+ * without that it reads as fewer owners paying than really do. The run rate's
+ * own two counts again; never true together with `hasOnlyUnpricedPlans`.
+ */
+export function hasSomeUnpricedPlans(counted: number, unpriced: number): boolean {
+  return unpriced > 0 && counted >= 1;
+}
+
+/** One result per slider position, 0 to `max` extra owners. Empty when there is nothing to work from. */
 export function whatIfSteps(input: WhatIfInput, max: number = WHAT_IF_MAX_MORE): WhatIfResult[] {
   if (incomeWhatIf(input, 0) === null) return [];
   const steps: WhatIfResult[] = [];
@@ -73,7 +144,7 @@ export function whatIfSteps(input: WhatIfInput, max: number = WHAT_IF_MAX_MORE):
 }
 
 /** "2026-09" -> "Sep 2026" (Bengali month through `t`). Anything else is returned unchanged. */
-export function formatMonthLabel(month: string, t?: Translate): string {
+export function formatMonthLabel(month: string, t?: WordTranslator): string {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
   if (match === null) return month;
   const name = MONTHS[Number(match[2]) - 1];

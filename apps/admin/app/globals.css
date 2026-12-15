@@ -47,14 +47,15 @@
 
   :focus-visible { outline: 2px solid rgb(var(--admin-accent)); outline-offset: 2px; }
 
-  input:not([type='hidden']):not([type='checkbox']):not([type='radio']), select, textarea {
+  /* A slider (type=range) is not a text box: no border, padding or white fill. */
+  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea {
     @apply min-h-11 max-w-full rounded-control border border-black/15 bg-white px-3 py-2 text-base text-richBlack;
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
-  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):hover, select:hover, textarea:hover {
+  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='range']):hover, select:hover, textarea:hover {
     border-color: rgb(var(--admin-line) / 0.32);
   }
-  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):focus-visible, select:focus-visible, textarea:focus-visible {
+  input:not([type='hidden']):not([type='checkbox']):not([type='radio']):not([type='range']):focus-visible, select:focus-visible, textarea:focus-visible {
     border-color: rgb(var(--admin-green));
     box-shadow: 0 0 0 4px rgb(var(--admin-green) / 0.16);
     outline-offset: 0;
@@ -88,7 +89,7 @@
   .admin-sidebar > .admin-brand { @apply mx-2 mt-2 px-3 py-1.5; }
 
   .admin-navigation { @apply flex flex-col gap-4; }
-  /* On a short screen the eleven links scroll between the brand and the
+  /* On a short screen the twelve links scroll between the brand and the
      account block, which both stay put. The two soft edge shadows appear only
      while there is more to scroll to (the covers travel with the content, the
      shadows stay with the box), so a hidden link is never a surprise. */
@@ -230,6 +231,10 @@
   .admin-card-head { @apply mb-4 flex min-w-0 flex-wrap items-start gap-3; }
   .admin-card-heading { @apply min-w-0; flex: 1 1 12rem; }
   .admin-card-title { @apply text-base font-semibold leading-snug text-richBlack; }
+  /* A card a link jumps to (/accounts/<id>#pharmacies) lands with its top in
+     view and its heading clear of the window's edge, not flush against it.
+     2.5rem also covers the 8px the card is still rising (admin-rise). */
+  .admin-card-title[id] { scroll-margin-top: 2.5rem; }
   .admin-card-sub { @apply mt-1 text-small text-midGray; }
   .admin-card-action { @apply shrink-0; }
   /* A link in a card head is a 44px target without pushing the head taller. */
@@ -418,7 +423,8 @@
 
   .admin-form { @apply grid gap-4; }
   .admin-field { @apply flex min-w-0 max-w-full flex-col gap-1.5 text-small font-semibold text-richBlack; }
-  .admin-field input, .admin-field select, .admin-field textarea { @apply w-full font-normal; }
+  /* A radio or a checkbox keeps its own size: full width pushed its words aside. */
+  .admin-field input:not([type='checkbox']):not([type='radio']), .admin-field select, .admin-field textarea { @apply w-full font-normal; }
   .admin-field-hint { @apply text-xs font-normal text-midGray; }
 
   .admin-confirm { @apply min-w-0; }
@@ -486,6 +492,22 @@
      to a letter per line. The table scrolls sideways instead (2026-12-14). */
   .admin-table-scroll .admin-cell-primary,
   .admin-table-scroll .admin-cell-sub { min-width: 10rem; overflow-wrap: break-word; }
+  /* The open-arrow of a table whose whole row is a link (/pharmacies): the
+     cell before it has its own padding, so none on its left. */
+  .admin-table-scroll .admin-row-arrow { padding-left: 0; }
+  /* In Bengali (17px root) the eight columns of /pharmacies were wider than
+     their card at 1440px, so the open-arrow needed a sideways scroll
+     (2026-12-15); /accounts, with its pharmacy list 10rem wide, is as tight.
+     On a wide screen, in Bengali only, a row marked admin-dense-bn has
+     slightly tighter cells and a cell marked admin-wrap-bn (an owner link,
+     the longest header, an action) may take two lines. English and phones
+     are unchanged. */
+  @media (min-width: 1024px) {
+    .admin-table-scroll .admin-wrap-bn:lang(bn) { white-space: normal; }
+    .admin-table-scroll .admin-dense-bn > :lang(bn) { padding-inline: 0.75rem; }
+    .admin-table-scroll .admin-dense-bn > :first-child:lang(bn) { padding-left: 1rem; }
+    .admin-table-scroll .admin-dense-bn > .admin-row-arrow { padding-left: 0; }
+  }
 
   /* ── charts ── (components/charts/*) */
   /* The panel: title, one plain sentence, the figure, then the numbers

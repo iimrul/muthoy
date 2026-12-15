@@ -675,6 +675,11 @@ export default defineConfig({
       // apps/admin/ — pnpm resolves react-dom from that workspace, and a
       // root-level file fails with ERR_MODULE_NOT_FOUND.
       "apps/admin/app/adminRoutes.contract.test.tsx",
+      // Admin redesign (founder 2026-12-15): admin accounts made in the panel,
+      // one owner's shops shown together, and the sales and what-if pages.
+      "apps/admin/app/adminAccounts.contract.test.tsx",
+      "apps/admin/app/ownerGrouping.contract.test.tsx",
+      "apps/admin/app/salesAndWhatIf.contract.test.tsx",
       // Batch 3 §6i. The financial-provenance evidence suite: the three round-9
       // substitutions against the real rendering path, the compile-negative
       // cases through the real TypeScript compiler, and the forgery /

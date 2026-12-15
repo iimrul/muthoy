@@ -27,8 +27,11 @@ export const revenue: Record<string, string> = {
   'Which plans the monthly figure comes from.': 'মাসিক হিসাবটি কোন কোন প্ল্যান থেকে আসে।',
   '{plan} brings in the most: {amount} a month.': 'সবচেয়ে বেশি আসে {plan} থেকে: মাসে {amount}।',
   'Taka a month': 'মাসে টাকা',
-  'No subscription has a price today, so there is no split to show.':
-    'আজ কোনো সাবস্ক্রিপশনের দাম নেই, তাই ভাগ করে দেখানোর কিছু নেই।',
+  'Nobody pays for a plan right now, so there is no split to show.':
+    'এখন কোনো মালিক প্ল্যানের জন্য টাকা দিচ্ছেন না, তাই ভাগ করে দেখানোর কিছু নেই।',
+  // Shared with the what-if card below: owners pay, but no plan of theirs has a price.
+  'Some paid plans have no price, so there is nothing to work from.':
+    'কিছু পেইড প্ল্যানের কোনো দাম নেই, তাই হিসাব করার কিছু নেই।',
   'No month-by-month history of the monthly figure yet': 'মাসিক হিসাবের মাসওয়ারি ইতিহাস এখনো নেই',
   'The chart above shows money received, which is a different figure.':
     'উপরের চার্টে পাওয়া টাকা দেখানো হয়েছে, যা আলাদা একটি হিসাব।',
@@ -42,6 +45,13 @@ export const revenue: Record<string, string> = {
   'This is what the pharmacies sold. It is their money, not Muthoy’s, and it is never added to the figures above.':
     'এটি ফার্মেসিগুলোর বিক্রি। এটি তাদের টাকা, Muthoy-এর নয়, আর উপরের হিসাবের সঙ্গে কখনো যোগ করা হয় না।',
   'What the pharmacies sold in total, after refunds.': 'ফেরত বাদ দিয়ে ফার্মেসিগুলোর মোট বিক্রি।',
+  // The pharmacies' card (NetSalesCard), its folded line. The withheld one
+  // reaches `t` through `moneyWithholdingReason`, a variable; pinned by
+  // lib/netSalesProvenance.test.tsx.
+  '{count} contributing pharmacies, all time. Their money, not Muthoy’s.':
+    'শুরু থেকে এখন পর্যন্ত {count}টি ফার্মেসির বিক্রি মিলিয়ে এই হিসাব। এটি তাদের টাকা, Muthoy-এর নয়।',
+  'Withheld: fewer than five pharmacies contributed, so the total would be those pharmacies’ own takings.':
+    'দেখানো হচ্ছে না: 5টির কম ফার্মেসি থেকে এই মোট এসেছে, তাই এটি সেই ফার্মেসিগুলোর নিজের বিক্রিই বলে দিত।',
   'Online payment is not switched on yet.': 'অনলাইন পেমেন্ট এখনো চালু হয়নি।',
 
   // ── components/money/BillingExceptions
@@ -61,23 +71,31 @@ export const revenue: Record<string, string> = {
     'সার্ভার একটি পেমেন্ট-বার্তা গ্রহণ করেনি, তাই সেটি কাজে লাগানো হয়নি।',
   'Payments that were started and did not go through.': 'যেসব পেমেন্ট শুরু হয়েছিল কিন্তু সম্পন্ন হয়নি।',
 
-  // ── components/money/IncomeWhatIfCard + IncomeWhatIf
-  'What if more pharmacies paid?': 'আরও ফার্মেসি পেমেন্ট করলে কী হতো?',
+  // ── components/money/IncomeWhatIfCard + IncomeWhatIf. The unit is the OWNER
+  //    (one plan can cover several pharmacies). "Subscription income each
+  //    month now" is the run-rate caption, so it lives in ./common.ts.
+  'What if more owners paid?': 'আরও মালিক টাকা দিলে কত আয় হবে?',
   'An illustration only. Nothing is saved, and it is not a forecast.':
     'এটি শুধু একটি উদাহরণ। কিছুই সেভ হয় না, আর এটি কোনো পূর্বাভাস নয়।',
   'Nothing to project yet': 'হিসাব করার মতো এখনো কিছু নেই',
-  'No subscription has a price today. The illustration starts once one does.':
-    'আজ কোনো সাবস্ক্রিপশনের দাম নেই। দাম থাকলে এই উদাহরণ দেখা যাবে।',
-  'Paying pharmacies today': 'আজ পেমেন্ট করা ফার্মেসি',
-  'Each month today': 'আজকের হিসাবে প্রতি মাসে',
-  'Average per paying pharmacy': 'প্রতি পেমেন্ট করা ফার্মেসির গড়',
-  'Each extra pharmacy is counted at today’s average price.':
-    'প্রতিটি বাড়তি ফার্মেসিকে আজকের গড় দামে ধরা হয়েছে।',
-  'More paying pharmacies': 'আরও পেমেন্ট করা ফার্মেসি',
-  'Or type a number': 'অথবা সংখ্যা লিখুন',
-  'Each month': 'প্রতি মাসে',
-  'Each year': 'প্রতি বছরে',
-  'With {count} more paying pharmacies:': 'আরও {count}টি ফার্মেসি পেমেন্ট করলে:',
+  'Nobody pays for a plan right now, so there is nothing to work from. Plans an admin gave for free are not counted.':
+    'এখন কোনো মালিক প্ল্যানের জন্য টাকা দিচ্ছেন না, তাই হিসাব করার কিছু নেই। অ্যাডমিনের দেওয়া ফ্রি প্ল্যান এখানে ধরা হয় না।',
+  'Owners paying for a plan now': 'এখন প্ল্যানের জন্য টাকা দিচ্ছেন এমন মালিক',
+  // Under that count, when some paid plans have a price and others do not.
+  '1 more paid plan has no price and is not counted.': 'আরও 1টি পেইড প্ল্যানের কোনো দাম নেই, তাই সেটি গোনা হয়নি।',
+  '{count} more paid plans have no price and are not counted.':
+    'আরও {count}টি পেইড প্ল্যানের কোনো দাম নেই, তাই সেগুলো গোনা হয়নি।',
+  'Average each owner pays a month': 'একজন মালিক গড়ে মাসে যা দেন',
+  'One owner’s plan can cover several pharmacies.': 'একজন মালিকের একটি প্ল্যানে একাধিক ফার্মেসি চলতে পারে।',
+  'Each extra owner is counted at today’s average.': 'প্রত্যেক বাড়তি মালিককে আজকের গড় হারে ধরা হয়েছে।',
+  'Plans an admin gave for free are not counted.': 'অ্যাডমিনের দেওয়া ফ্রি প্ল্যান এখানে ধরা হয় না।',
+  'More paying owners': 'আরও কতজন মালিক টাকা দেবেন',
+  'Or type how many more owners (0 to {max})': 'অথবা আরও কতজন মালিক, তা লিখুন (0 থেকে {max})',
+  'Each month (estimate)': 'প্রতি মাসে (আনুমানিক)',
+  'Each year (estimate)': 'প্রতি বছরে (আনুমানিক)',
+  'Today:': 'আজ:',
+  'If 1 more owner paid:': 'আরও 1 জন মালিক টাকা দিলে:',
+  'If {count} more owners paid:': 'আরও {count} জন মালিক টাকা দিলে:',
 
   // ── app/reports + components/money/Report*
   'Pick a report, check it here, then download it.': 'একটি রিপোর্ট বেছে নিন, এখানে দেখে নিন, তারপর ডাউনলোড করুন।',

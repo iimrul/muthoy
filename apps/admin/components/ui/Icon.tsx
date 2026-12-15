@@ -12,7 +12,7 @@
 // shell (navigation, appearance) can render it too.
 
 const ICON_PATHS = {
-  // ── the eleven destinations ──
+  // ── the twelve destinations (Owners uses `users`, under people) ──
   dashboard: [
     'M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
     'M15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',

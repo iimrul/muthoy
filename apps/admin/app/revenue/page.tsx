@@ -14,7 +14,7 @@ import MoneySentence, { MONEY_SLOT } from '../../components/ui/MoneySentence';
 import PageHero from '../../components/ui/PageHero';
 import { requireAdminPermission } from '../../lib/adminAuthz';
 import { summarizeSeries } from '../../lib/adminChartGeometry';
-import { formatMonthLabel, planSeries } from '../../lib/adminIncomePresentation';
+import { formatMonthLabel, hasOnlyUnpricedPlans, planSeries } from '../../lib/adminIncomePresentation';
 import { PAYMENT_STATE_ORDER, paymentStateSeries, statusCounts } from '../../lib/adminBillingPresentation';
 import { getTranslator } from '../../lib/adminLocale';
 import { requireMetric } from '../../lib/adminMetrics';
@@ -365,6 +365,7 @@ export default async function RevenuePage() {
         <IncomeWhatIfCard
           monthlyPaisa={Number(runRate.totalPaisa)}
           pricedCount={runRate.countedSubscriptions}
+          unpricedCount={runRate.unpricedSubscriptions}
           t={t}
         />
 
@@ -419,7 +420,12 @@ export default async function RevenuePage() {
             periodLabel={t('Plan')}
             isMoney
             icon="coins"
-            emptyMessage={t('No subscription has a price today, so there is no split to show.')}
+            // Owners who pay for plans with no price are not "nobody pays".
+            emptyMessage={
+              hasOnlyUnpricedPlans(runRate.countedSubscriptions, runRate.unpricedSubscriptions)
+                ? t('Some paid plans have no price, so there is nothing to work from.')
+                : t('Nobody pays for a plan right now, so there is no split to show.')
+            }
             // Display only: the value is whole paisa ÷ 100, so fromTaka gives the
             // stored amount back exactly and the legend reads like the takeaway.
             format={(value) => formatMoney(fromTaka(value))}
@@ -477,13 +483,17 @@ export default async function RevenuePage() {
               metricId="pharmacy_sales_net"
               amount={pharmacyNetSales}
               withheld={pharmacySales.suppressed}
+              // The same sentences as before, now in the reader's language. The
+              // withheld one is a shared constant chosen by `moneyWithholdingReason`
+              // (its Bengali is in i18n/bn/common.ts and pinned by a test).
               composition={
                 pharmacySales.suppressed
-                  ? moneyWithholdingReason(
+                  ? t(moneyWithholdingReason(
                     'Withheld: fewer than five pharmacies contributed, so the total would be those pharmacies’ own takings.',
-                  )
-                  : formatCount(pharmacySales.contributorCount)
-                    + ' contributing pharmacies, all time. Their money, not Muthoy’s.'
+                  ))
+                  : t('{count} contributing pharmacies, all time. Their money, not Muthoy’s.', {
+                    count: formatCount(pharmacySales.contributorCount),
+                  })
               }
               // LOOK ONLY: a constant chosen by the same boolean as `withheld`.
               icon="store"
@@ -494,6 +504,7 @@ export default async function RevenuePage() {
                   : t('What the pharmacies sold in total, after refunds.')
               }
               detailsSummary={t('What counts here?')}
+              t={t}
             />
           </div>
           <Disclosure summary={t('Technical details')} variant="plain">

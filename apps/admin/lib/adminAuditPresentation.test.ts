@@ -1,6 +1,9 @@
 // lib/adminAuditPresentation.ts — the plain words of the activity log
 // (redesign 2026-12-14).
 
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 import { collectMissingTranslations, createTranslator, ENGLISH } from '../i18n/translate';
 import {
@@ -13,22 +16,82 @@ import {
   shopActionText,
 } from './adminAuditPresentation';
 import { AUDIT_OUTCOMES } from './adminAuditViews';
+import { ADMIN_PERMISSIONS } from './adminRoles';
 
 const BENGALI = createTranslator('bn');
+const ADMIN_ROOT = join(import.meta.dirname, '..');
 
 // Every action name the panel's own code records today (lib/adminLogin.ts,
 // lib/adminAuthz.ts, lib/adminActions.ts, lib/adminIdentityActions.ts,
-// lib/adminSettingsActions.ts, lib/adminSupportActions.ts,
-// lib/publicationWriter.ts, lib/adminFormRoute.ts, app/api/audit/export).
+// lib/adminAccountActions.ts, lib/adminSettingsActions.ts,
+// lib/adminSupportActions.ts, lib/publicationWriter.ts, lib/adminFormRoute.ts,
+// app/api/audit/export).
 const KNOWN_ACTIONS = [
   'login', 'logout', 'login.throttled', 'login.oversized', 'login.bad_origin', 'authz.denied',
   'session.role_store_unavailable', 'session.role_mismatch', 'session.role_revoked',
   'session.account_disabled', 'session.sessions_revoked', 'admins.assign_role', 'admins.revoke_sessions',
+  'session.account_missing', 'session.account_role_invalid', 'session.account_conflict',
+  'session.account_store_unavailable', 'admins.create_account', 'admins.reset_password',
+  'admins.change_account_role', 'admins.set_account_active', 'admins.revoke_account_sessions',
+  'admins.change_own_password',
   'settings.update', 'subscription.grant_plan', 'subscription.reconcile_limits',
   'payment.expire_stale_order', 'support.case_open', 'support.case_update', 'support.note_add',
   'audit.export', 'publication.publish', 'publication.refused', 'admin_form.bad_origin',
   'admin_form.oversized',
 ];
+
+// Migration 50 (founder 2026-12-15): the panel-made accounts' actions. Each
+// must read as its own plain words, never "Other action".
+const ACCOUNT_ACTIONS = [
+  'admins.create_account', 'admins.reset_password', 'admins.change_account_role', 'admins.set_account_active',
+  'admins.revoke_account_sessions', 'admins.change_own_password', 'session.account_missing',
+  'session.account_disabled', 'session.account_role_invalid', 'session.account_conflict',
+  'session.account_store_unavailable',
+];
+
+/** Every non-test source file under a folder of the admin app, `/`-separated. */
+function listSources(relativeDirectory: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(join(ADMIN_ROOT, relativeDirectory), { withFileTypes: true })) {
+    const path = relativeDirectory + '/' + entry.name;
+    if (entry.isDirectory()) {
+      if (!['node_modules', '.next', '.turbo'].includes(entry.name)) found.push(...listSources(path));
+    } else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
+      found.push(path);
+    }
+  }
+  return found;
+}
+
+/**
+ * Every 'admins.*' and 'session.*' string in the panel's code, read with the
+ * TypeScript parser (so comments do not count), minus the permission names
+ * and this module's own words: the actions the code records.
+ */
+function recordedAdminsAndSessionActions(): string[] {
+  const permissions = new Set<string>(ADMIN_PERMISSIONS);
+  const found = new Set<string>();
+  const files = [...listSources('lib'), ...listSources('app'), 'middleware.ts']
+    .filter((path) => path !== 'lib/adminAuditPresentation.ts');
+  for (const path of files) {
+    const source = ts.createSourceFile(
+      path,
+      readFileSync(join(ADMIN_ROOT, path), 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+      path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    );
+    const visit = (node: ts.Node): void => {
+      if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
+        && /^(admins|session)\.[a-z_]+$/.test(node.text) && !permissions.has(node.text)) {
+        found.add(node.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return [...found].sort();
+}
 
 const FAMILIES = ['login', 'logout', 'authz.', 'session.', 'admins.', 'settings.', 'subscription.',
   'payment.', 'support.', 'audit.', 'publication.', 'admin_form.'];
@@ -69,6 +132,29 @@ describe('audit action words', () => {
       ...AUDIT_OUTCOMES.map((outcome) => auditOutcomeWord(outcome, BENGALI)),
     ]);
     expect(missing).toEqual([]);
+  });
+});
+
+describe('every admins.* and session.* action the code records has its words', () => {
+  const recorded = recordedAdminsAndSessionActions();
+
+  test('the scan finds every panel-account action', () => {
+    expect(recorded).toEqual(expect.arrayContaining(ACCOUNT_ACTIONS));
+  });
+
+  test('none reads as "Other action", in English or in Bengali', () => {
+    for (const action of recorded) {
+      const word = auditActionWord(action, ENGLISH);
+      expect(word.isKnown, action).toBe(true);
+      expect(word.text, action).not.toBe('Other action');
+      expect(auditActionWord(action, BENGALI).isKnown, action).toBe(true);
+    }
+    const { missing } = collectMissingTranslations(() => recorded.map((action) => auditActionWord(action, BENGALI)));
+    expect(missing).toEqual([]);
+  });
+
+  test('each is in the hand-written list above, so its words are checked to be distinct', () => {
+    expect(KNOWN_ACTIONS).toEqual(expect.arrayContaining(recorded));
   });
 });
 
