@@ -2,11 +2,62 @@ import { describe, expect, test } from 'vitest';
 import { BN_DICTIONARY } from '../i18n/bn';
 import { ADMIN_REPORT_DEFINITIONS, moneyColumnIndexes } from './adminReports';
 import {
+  WHAT_IF_MAX_MORE,
+  clampMore,
   formatMonthLabel,
+  incomeWhatIf,
   numericColumnIndexes,
   planSeries,
   reportCellNumber,
+  whatIfSteps,
 } from './adminIncomePresentation';
+
+describe('the subscription-income what-if', () => {
+  test('with zero priced subscriptions there is nothing to project', () => {
+    expect(incomeWhatIf({ monthlyPaisa: 0, pricedCount: 0 }, 5)).toBeNull();
+    expect(incomeWhatIf({ monthlyPaisa: 50_000, pricedCount: 0 }, 5)).toBeNull();
+    expect(incomeWhatIf({ monthlyPaisa: 0, pricedCount: 3 }, 5)).toBeNull();
+    expect(incomeWhatIf({ monthlyPaisa: Number.NaN, pricedCount: 3 }, 5)).toBeNull();
+    expect(whatIfSteps({ monthlyPaisa: 0, pricedCount: 0 })).toEqual([]);
+  });
+
+  test('no extra payer gives back today’s figure', () => {
+    expect(incomeWhatIf({ monthlyPaisa: 150_000, pricedCount: 3 }, 0)).toEqual({
+      averagePaisa: 50_000,
+      monthlyPaisa: 150_000,
+      yearlyPaisa: 1_800_000,
+    });
+  });
+
+  test('each extra payer adds the current average, rounded once', () => {
+    // 100 000 paisa over 3 subscriptions: the average is 33 333.33...
+    const result = incomeWhatIf({ monthlyPaisa: 100_000, pricedCount: 3 }, 3);
+    expect(result?.monthlyPaisa).toBe(200_000);
+    expect(result?.yearlyPaisa).toBe(2_400_000);
+    expect(result?.averagePaisa).toBe(33_333);
+  });
+
+  test('large numbers stay exact whole paisa', () => {
+    const result = incomeWhatIf({ monthlyPaisa: 9_999_999_900, pricedCount: 10_000 }, WHAT_IF_MAX_MORE);
+    expect(result?.monthlyPaisa).toBe(10_199_999_898);
+    expect(Number.isSafeInteger(result?.yearlyPaisa)).toBe(true);
+    expect(result?.yearlyPaisa).toBe(10_199_999_898 * 12);
+  });
+
+  test('a negative, fractional or impossible "more" is clamped', () => {
+    expect(clampMore(-4)).toBe(0);
+    expect(clampMore(Number.NaN)).toBe(0);
+    expect(clampMore(2.9)).toBe(2);
+    expect(clampMore(1_000_000)).toBe(WHAT_IF_MAX_MORE);
+    expect(incomeWhatIf({ monthlyPaisa: 1_000, pricedCount: 1 }, -10)?.monthlyPaisa).toBe(1_000);
+  });
+
+  test('one step per slider position, starting at today', () => {
+    const steps = whatIfSteps({ monthlyPaisa: 1_000, pricedCount: 2 }, 4);
+    expect(steps.map((step) => step.monthlyPaisa)).toEqual([1_000, 1_500, 2_000, 2_500, 3_000]);
+    expect(whatIfSteps({ monthlyPaisa: 1_000, pricedCount: 2 })).toHaveLength(WHAT_IF_MAX_MORE + 1);
+  });
+});
 
 describe('labels and cells', () => {
   test('a month key reads as a month', () => {
