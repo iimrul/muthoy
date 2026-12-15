@@ -1,7 +1,8 @@
 // components/sync/undeliveredText.ts — the words for what did not reach the
 // server: "1 sale and 1 activity record didn't reach the server" /
 // "১টি বিক্রয় ও ১টি কার্যকলাপের রেকর্ড সার্ভারে যায়নি" (founder request
-// 2026-11-25). Pure: it takes the translator, so it follows the language toggle.
+// 2026-11-25; বিক্রয় reads বিক্রি since the founder's 2026-12-15
+// glossary). Pure: it takes the translator, so it follows the language toggle.
 
 import type { CatalogKey } from "../../i18n/catalog";
 import { fillTemplate } from "../../i18n/display";

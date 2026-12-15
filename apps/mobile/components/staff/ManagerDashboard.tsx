@@ -540,7 +540,7 @@ export function ManagerDashboard() {
                 onPress={confirmEndShift}
                 className="flex-1 items-center rounded-xl bg-error py-3"
               >
-                <Text className="text-white">{t("logout")}</Text>
+                <Text className="text-white">{t("endShift")}</Text>
               </Pressable>
             </View>
           </Pressable>
