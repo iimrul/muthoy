@@ -98,8 +98,8 @@ describe('B3 Groups 4-6 live locale switching', () => {
 
     act(() => useLocaleStore.getState().setLocale('bn'));
 
-    expect(await screen.findByText('বাকির খাতা')).toBeTruthy();
-    expect(screen.getByText('এখনও কারো বাকি নেই')).toBeTruthy();
+    expect(await screen.findByText('বাকি বিক্রয়')).toBeTruthy();
+    expect(screen.getByText('এখনও কোনো বাকি গ্রাহক নেই')).toBeTruthy();
   });
 
   it('updates the Group 5 Supplier screen without remounting', async () => {
@@ -109,8 +109,8 @@ describe('B3 Groups 4-6 live locale switching', () => {
 
     act(() => useLocaleStore.getState().setLocale('bn'));
 
-    expect(await screen.findByText('সাপ্লায়ার')).toBeTruthy();
-    expect(screen.getByText('এখনও কোনো সাপ্লায়ার নেই')).toBeTruthy();
+    expect(await screen.findByText('সাপ্লাইয়ার')).toBeTruthy();
+    expect(screen.getByText('এখনও কোনো সাপ্লাইয়ার নেই')).toBeTruthy();
   });
 
   it('updates Group 6 step labels and digits without remounting', async () => {

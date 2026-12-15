@@ -22,7 +22,6 @@ import { resolvePermission, type Permission } from "../../domain/permissions";
 import type { CatalogKey } from "../../i18n/catalog";
 import { captureSessionFor } from "../../state/sessionGuard";
 import { useI18n } from "../../state/localeStore";
-import { salePaymentTypeLabel } from "../../i18n/display";
 import { useSessionStore } from "../../state/sessionStore";
 import { LogoutConfirmSheet } from "../../components/auth/LogoutConfirmSheet";
 import { endShiftToPinPad } from "../../navigation/endShift";
@@ -409,7 +408,7 @@ export default function StaffHomeScreen() {
                       {item.medicineNames}
                     </Text>
                     <Text className="mt-0.5 font-sans text-[11px] text-auth-placeholder">
-                      {formatTime(item.createdAt)} · {salePaymentTypeLabel(item.paymentType, t)}
+                      {formatTime(item.createdAt)} · {item.paymentType}
                     </Text>
                   </View>
                   <Text className="font-mono-medium text-sm text-auth-heroEnd">{formatMoney(item.total)}</Text>
@@ -496,7 +495,7 @@ export default function StaffHomeScreen() {
                 accessibilityRole="button"
                 className="h-12 flex-1 items-center justify-center rounded-xl bg-error active:opacity-90"
               >
-                <Text className="font-sans-bold text-white">{t("endShift")}</Text>
+                <Text className="font-sans-bold text-white">{t("logout")}</Text>
               </Pressable>
             </View>
           </Pressable>

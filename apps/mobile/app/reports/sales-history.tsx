@@ -25,9 +25,23 @@ import { captureSessionFor } from "../../state/sessionGuard";
 import { useSessionStore } from "../../state/sessionStore";
 import { usePermission } from "../../state/usePermission";
 import { useI18n } from "../../state/localeStore";
-import { ownKey, salePaymentTypeLabel, userFacingError } from "../../i18n/display";
+import { ownKey, userFacingError } from "../../i18n/display";
 import type { CatalogKey } from "../../i18n/catalog";
 import { showToast } from "../../components/ui/Toast";
+
+/**
+ * The payment type as the owner reads it, not as the column stores it.
+ *
+ * `sales.payment_type` is an enum slug (`cash`/`credit`/`split`/`free`) and a
+ * held draft has none at all. Rendering the slug raw was D9's defect: a
+ * Bangla-first screen showing "credit" is the same bug as showing "Credit".
+ */
+const PAYMENT_TYPE_KEYS: Record<string, CatalogKey> = {
+  cash: "paymentTypeCash",
+  credit: "paymentTypeCredit",
+  split: "paymentTypeSplit",
+  free: "paymentTypeFree",
+};
 
 /**
  * db/refunds.ts answers ineligibility with English prose, not a code.
@@ -74,7 +88,7 @@ const REFUND_REASON_KEYS: Record<string, CatalogKey> = {
 export default function SalesHistoryScreen() {
   const { t } = useI18n();
   const paymentLabel = (type: string | null | undefined): string =>
-    salePaymentTypeLabel(type, t);
+    t((type ? ownKey(PAYMENT_TYPE_KEYS, type) : undefined) ?? "paymentTypeDraft");
   const unitLabel = (unit: string | null | undefined): string => {
     if (!unit) return "";
     const key = ownKey(SYSTEM_UNIT_KEYS, unit);

@@ -324,11 +324,11 @@ async function runOverdueCreditCheck(shopId: string, now: Date): Promise<void> {
   if (!shopHasOverdueCredit(shopId, businessDate, creditMaxDays)) return;
   const title = encodeLocalizedText(
     "Overdue credit",
-    "বাকির সময় পার",
+    "মেয়াদোত্তীর্ণ বাকি",
   );
   const body = encodeLocalizedText(
     "One or more customers have an overdue credit balance.",
-    "কয়েকজন ক্রেতার বাকি দেওয়ার সময় পার হয়ে গেছে।",
+    "এক বা একাধিক গ্রাহকের বাকি মেয়াদোত্তীর্ণ হয়েছে।",
   );
   const { created } = await createNotification(
     shopId,
