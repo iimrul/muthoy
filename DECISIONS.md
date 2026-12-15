@@ -7380,3 +7380,45 @@ The founder asked (2026-12-15): "এপের মধ্যে তোমার UI
   prototype's details (all-caps labels, glow shadows, the two-line greeting)
   count as brand or may change. Colours, fonts, the green hero, the white
   cards and the screen layouts stay either way.
+
+## 2026-12-15 — App look and feel: proposed screens drawn, waiting for the founder
+
+The founder asked (2026-12-15): "তুমি ইমুলেটর ওপেন করে UI দেখে নাও। তারপর তুমি
+আমাকে রিটার্ন করবা তুমি কেমন UI করতে চাচ্ছো। JPG দিলেও হবে অথবা তুমি যেভাবে
+চাও। তারপর আমি UI দেখে তারপর তোমার দেওয়া দেখে তোমাকে ডিসিশন জানাবো"
+
+- **Done.** The current staff screens were captured on the Pixel 7 emulator,
+  in the dev app against DEV, with `apps/mobile` as on main `d7d4397`: staff
+  home, the Sale list, the cart, checkout (top, and scrolled to its end) and
+  the end-shift sheet. The proposed screens are drawn on a private Claude
+  design page, "Muthoy অ্যাপের নতুন চেহারা (প্রস্তাব)", each next to the
+  current screen. It shows staff home in ক and খ, the Sale list with English
+  and with Bengali digits, the cart, payment, end shift, and owner home in ক
+  and খ. No app code, database, DEV data or PROD changed. No sale was made,
+  and the test cart was emptied.
+- **Not captured: the owner's current home.** Signing in to the fictional
+  DEV owner account (a fixed-code test number) needed a new PIN. The
+  assistant's safety check blocked setting one, so it was not done. The
+  founder compares the owner proposal with their own phone.
+- **Seen on the real screens, beyond the plan's findings.**
+  - Digits are mixed. Money shows as "৳0.00" in English digits on staff home
+    but "৳৩.০০" in Bengali digits on the Sale list. DM Mono has no Bengali
+    digits, so Bengali money falls back to another font and rule 6 is not
+    met there. Dates show as "2027-01-15 (৩১ দিন)", the shift time as
+    "৮:২০ AM".
+  - Checkout puts its confirm button after the optional prescription fields,
+    so the cashier scrolls to find it.
+  - End shift: the sheet's button says "লগআউট", then a second "are you sure"
+    dialog follows, and the dim backdrop leaves the tab bar bright.
+  - The cart shows each price three times and fits two medicines on screen.
+  - Scan appears three times (tab bar, a staff home tile, the Sale camera
+    button).
+- **Proposed beyond the plan, for approval (arrangement, not just look).**
+  Cart and payment hide the tab bar and keep their main button fixed at the
+  bottom. The Sale list keeps a running cart total in view. Owner home shows
+  all five figures without the side-swipe. End shift takes one step. Primary
+  buttons stay brand green `#059669`; small green text uses `#047857`, which
+  reads better on white.
+- **Waiting for the founder:** ক or খ; digits 123 or ১২৩ (১২৩ needs rule 6
+  changed, as DM Mono has no Bengali digits); the words বিক্রি, বাকি, স্টক,
+  সাপ্লায়ার; and whether the arrangement changes above are fine.
