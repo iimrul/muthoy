@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, View, type ViewStyle } from "react-native";
+import { Pressable, ScrollView, View, type ViewStyle } from "react-native";
 import { Text } from "../../components/ui/Text";
 import { router } from "expo-router";
 import { useFocusRefresh } from "../../navigation/useFocusRefresh";
@@ -9,6 +9,7 @@ import { colors } from "@muthoy/constants";
 import { LanguageToggle } from "../../components/ui/LanguageToggle";
 import { AccessDenied } from "../../components/ui/AccessDenied";
 import { DashboardLoadState } from "../../components/staff/DashboardLoadState";
+import { EndShiftSheet } from "../../components/staff/EndShiftSheet";
 import { ManagerDashboard } from "../../components/staff/ManagerDashboard";
 import {
   getStaffDashboard,
@@ -21,12 +22,12 @@ import {
 } from "../../dev/runtimeDiagnostics";
 import { resolvePermission, type Permission } from "../../domain/permissions";
 import type { CatalogKey } from "../../i18n/catalog";
+import { fillTemplate, salePaymentTypeLabel } from "../../i18n/display";
 import { captureSessionFor } from "../../state/sessionGuard";
 import { useI18n } from "../../state/localeStore";
-import { salePaymentTypeLabel } from "../../i18n/display";
 import { useSessionStore } from "../../state/sessionStore";
-import { LogoutConfirmSheet } from "../../components/auth/LogoutConfirmSheet";
 import { endShiftToPinPad } from "../../navigation/endShift";
+import { useHeldSaleCount } from "../../state/useHeldSaleCount";
 import { useUnreadCount } from "../../state/useUnreadCount";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
@@ -39,14 +40,17 @@ interface Tint {
 }
 
 /**
- * Everything a cashier MAY be granted, in the order a till uses them. The
- * tints are the prototype StaffHome's Quick Access palette, as tokens.
+ * Everything else a cashier MAY be granted, in the order a till uses them.
+ * The stock list and the sales history have their own way in above (the stock
+ * tile and the "সব দেখুন" link), so they are listed here only when those are
+ * not shown. The tints are the prototype StaffHome's Quick Access palette.
  */
 const STAFF_TOOLS = [
   { key: "history", labelKey: "salesHistory", icon: "clock", permission: "sale_history", href: "/reports/sales-history", tint: { background: colors.softGreen, ink: colors.authHeroEnd } },
   { key: "credit", labelKey: "credit", icon: "users", permission: "credit_view", href: "/credit/credit-sales", tint: { background: colors.infoBg, ink: colors.info } },
   { key: "inventory", labelKey: "inventory", icon: "package", permission: "inventory_view", href: "/inventory", tint: { background: colors.warningBg, ink: colors.warning } },
   { key: "expiry", labelKey: "expiry", icon: "calendar", permission: "expiry_manage", href: "/inventory/expiry", tint: { background: colors.errorBg, ink: colors.error } },
+  { key: "cash", labelKey: "cashDrawer", icon: "credit-card", permission: "cash_drawer", href: "/cash-summary", tint: { background: colors.softGreen, ink: colors.brandGreen } },
   { key: "eod", labelKey: "endOfDay", icon: "moon", permission: "cash_drawer", href: "/end-of-day", tint: { background: colors.authNeutralFill, ink: colors.richBlack } },
   { key: "report", labelKey: "report", icon: "bar-chart-2", permission: "reports", href: "/reports/report", tint: { background: colors.accentBg, ink: colors.authOwnerAccent } },
   { key: "staff", labelKey: "staff", icon: "user-check", permission: "staff_manage", href: "/staff/management", tint: { background: colors.softGreen, ink: colors.deepGreen } },
@@ -59,48 +63,40 @@ const STAFF_TOOLS = [
   tint: Tint;
 }[];
 
-const SCAN_TINT: Tint = { background: colors.softGreen, ink: colors.authHeroEnd };
-const CASH_TINT: Tint = { background: colors.softGreen, ink: colors.brandGreen };
+const HELD_TINT: Tint = { background: colors.softGreen, ink: colors.authHeroEnd };
+const STOCK_TINT: Tint = { background: colors.warningBg, ink: colors.warning };
 
-// Module-scope, so no style object is rebuilt per render.
+// Module-scope, so no style object is rebuilt per render. Small neutral
+// shadows only, never a coloured glow (UI polish steps 3 and 5).
 const styles = {
   canvas: { backgroundColor: colors.canvas },
-  summary: {
-    elevation: 6,
+  card: {
+    elevation: 1,
+    shadowColor: colors.richBlack,
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  newSale: {
+    elevation: 1,
     shadowColor: colors.richBlack,
     shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  // A small neutral shadow, never a coloured glow (UI polish step 3).
-  newSale: {
-    elevation: 2,
-    shadowColor: colors.richBlack,
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  endShift: {
-    elevation: 2,
-    shadowColor: colors.richBlack,
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
   },
 } as const satisfies Record<string, ViewStyle>;
 
-/** One figure in the white strip over the hero. Money is DM Mono (rule 6). */
-function SummaryFigure({ label, value, color, isMoney }: { label: string; value: string; color: string; isMoney: boolean }) {
+/** One figure in the white card over the hero. Money is DM Mono (rule 6). */
+function SummaryFigure({ label, value, isMoney, hasDivider }: { label: string; value: string; isMoney: boolean; hasDivider: boolean }) {
   return (
-    <View className="flex-1 px-2">
-      <Text numberOfLines={1} className="font-sans text-xs text-midGray">
+    <View className={`flex-1 gap-[4px] px-[12px] ${hasDivider ? "border-l border-auth-fieldBorder" : ""}`}>
+      <Text numberOfLines={1} className="font-sans text-[14px] text-midGray">
         {label}
       </Text>
       <Text
         numberOfLines={1}
         adjustsFontSizeToFit
-        className={`mt-1 text-base ${isMoney ? "font-mono-medium" : "font-sans-extrabold"}`}
-        style={{ color }}
+        className={isMoney ? "font-mono-medium text-[17px] text-richBlack" : "font-sans-bold text-[18px] text-richBlack"}
       >
         {value}
       </Text>
@@ -108,40 +104,42 @@ function SummaryFigure({ label, value, color, isMoney }: { label: string; value:
   );
 }
 
-function ActionTile({ label, icon, tint, onPress }: { label: string; icon: FeatherIcon; tint: Tint; onPress: () => void }) {
+function ShortcutTile({ title, hint, icon, tint, onPress }: { title: string; hint: string; icon: FeatherIcon; tint: Tint; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
-      className="h-20 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-auth-fieldBorder bg-white active:opacity-80"
+      accessibilityLabel={hint ? `${title}, ${hint}` : title}
+      className="min-w-0 flex-1 flex-row items-center gap-[12px] rounded-xl border border-auth-fieldBorder bg-white p-[14px] active:opacity-70"
     >
-      <View className="h-10 w-10 items-center justify-center rounded-xl" style={{ backgroundColor: tint.background }}>
-        <Feather name={icon} size={18} color={tint.ink} />
+      <View className="h-[40px] w-[40px] items-center justify-center rounded-[10px]" style={{ backgroundColor: tint.background }}>
+        <Feather name={icon} size={20} color={tint.ink} />
       </View>
-      <Text className="font-sans-semibold text-xs text-richBlack">{label}</Text>
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="font-sans-semibold text-[15px] text-richBlack">
+          {title}
+        </Text>
+        {hint ? (
+          <Text numberOfLines={1} className="font-sans text-[13px] text-midGray">
+            {hint}
+          </Text>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
 
-function SectionLabel({ children }: { children: string }) {
+function SectionTitle({ title, action }: { title: string; action?: { label: string; onPress: () => void } }) {
   return (
-    <Text className="mb-2 px-1 font-sans-semibold text-xs text-midGray">
-      {children}
-    </Text>
-  );
-}
-
-function SheetStat({ label, value, isMoney }: { label: string; value: string; isMoney: boolean }) {
-  return (
-    <View className="flex-1 items-center rounded-lg bg-brand-softGreen p-2">
-      <Text className="font-sans text-xs text-auth-heroEnd">{label}</Text>
-      <Text
-        numberOfLines={1}
-        className={`mt-0.5 text-auth-heroEnd ${isMoney ? "font-mono-medium" : "font-sans-extrabold"}`}
-      >
-        {value}
+    <View className="mx-[20px] mb-[8px] mt-[24px] flex-row items-baseline justify-between">
+      <Text accessibilityRole="header" className="font-sans-semibold text-[17px] text-richBlack">
+        {title}
       </Text>
+      {action ? (
+        <Pressable onPress={action.onPress} accessibilityRole="button" accessibilityLabel={action.label} hitSlop={12} className="active:opacity-70">
+          <Text className="font-sans-semibold text-[14px] text-auth-heroEnd">{action.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -157,8 +155,13 @@ export default function StaffHomeScreen() {
   const [data, setData] = useState<StaffDashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [endShiftOpen, setEndShiftOpen] = useState(false);
-  const [logoutOpen, setLogoutOpen] = useState(false);
   const unread = useUnreadCount(session?.shopId, session?.userId);
+  const canSell =
+    session?.role === "staff" &&
+    resolvePermission(session.role, "sale_entry", session.permissions);
+  // Read-only count of this cashier's own held bills, for the tile below.
+  const heldCount = useHeldSaleCount(session?.shopId, session?.userId, canSell);
+  const closeEndShift = useCallback(() => setEndShiftOpen(false), []);
 
   useEffect(() => {
     markRuntimeDiagnosticStep(
@@ -274,49 +277,54 @@ export default function StaffHomeScreen() {
           ? "goodEvening"
           : "goodNight";
   // Founder 2026-11-21: a cashier sees exactly what the owner granted — no
-  // locked tiles, no "ask the owner" teasers. Every tool below is filtered by
-  // the same resolvePermission the route gates use.
-  const tools = STAFF_TOOLS.filter((tool) => can(tool.permission));
-  const canSell = can("sale_entry");
-  const canCash = can("cash_drawer");
+  // locked tiles, no "ask the owner" teasers. Every way in below is filtered
+  // by the same resolvePermission the route gates use.
+  const canSeeStock = can("inventory_view");
+  const canSeeHistory = can("sale_history");
+  const tools = STAFF_TOOLS.filter(
+    (tool) =>
+      can(tool.permission) &&
+      !(tool.key === "inventory" && canSeeStock) &&
+      !(tool.key === "history" && canSeeHistory),
+  );
   const unreadLabel = unread > 0 ? (unread > 9 ? "9+" : formatNumber(unread)) : null;
-  // The shift summary above is the context; the one shared confirmation
-  // (LogoutConfirmSheet) replaces the Alert that asked "Shift Summary".
+  const heldHint =
+    heldCount === null
+      ? ""
+      : fillTemplate(t(heldCount === 1 ? "billCountOne" : "billCountMany"), {
+          count: formatNumber(heldCount),
+        });
+  // One step (founder 2026-12-15): the sheet shows the shift's figures and
+  // its red button ends the shift. No second confirmation after it.
   const finish = () => {
     setEndShiftOpen(false);
-    setLogoutOpen(true);
+    endShiftToPinPad();
   };
 
   return (
     <View className="flex-1" style={styles.canvas}>
-      <ScrollView contentContainerClassName="pb-8">
+      <ScrollView contentContainerClassName="pb-[24px]">
         {/* Brand hero — the owner dashboard's green, rounded at the foot. */}
-        <View className="rounded-b-[18px] bg-auth-heroEnd px-5 pb-20" style={{ paddingTop: topInset + 20 }}>
-          <View className="flex-row items-start justify-between gap-3">
-            <View className="flex-1">
-              <Text className="font-sans text-xs text-white/80">{t("welcomeBack")}</Text>
-              <Text numberOfLines={1} className="mt-0.5 font-sans-bold text-xl text-white">
+        <View className="rounded-b-[18px] bg-auth-heroEnd px-[20px] pb-[64px]" style={{ paddingTop: topInset + 24 }}>
+          <View className="flex-row items-start justify-between gap-[12px]">
+            <View className="min-w-0 flex-1 gap-[4px]">
+              <Text accessibilityRole="header" numberOfLines={1} className="font-sans-bold text-[24px] text-white">
                 {t(greetingKey)}{data?.actorName ? `, ${data.actorName}` : ""}
               </Text>
-              <View className="mt-2 flex-row flex-wrap items-center gap-2">
-                <View className="rounded-full bg-white/20 px-2.5 py-1">
-                  <Text className="font-sans-bold text-xs text-white">{t("cashier")}</Text>
-                </View>
-                <Text className="font-sans text-xs text-white/80">
-                  {t("shiftStarted")} {formatTime(shiftStart)}
-                </Text>
-              </View>
+              <Text numberOfLines={1} className="font-sans text-[15px] text-auth-ringEnd">
+                {t("cashier")} · {t("shiftStarted")} {formatTime(shiftStart)}
+              </Text>
             </View>
-            <View className="flex-row items-center gap-1">
+            <View className="flex-row items-center gap-[8px]">
               <Pressable
                 onPress={() => router.push("/notifications")}
                 accessibilityRole="button"
                 accessibilityLabel={`${t("notifications")}${unreadLabel ? ` ${unreadLabel}` : ""}`}
-                className="h-11 w-11 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
+                className="h-[44px] w-[44px] items-center justify-center rounded-full bg-white/15 active:opacity-70"
               >
-                <Feather name="bell" size={18} color={colors.white} />
+                <Feather name="bell" size={22} color={colors.white} />
                 {unreadLabel ? (
-                  <View className="absolute right-1 top-1 min-w-[18px] items-center rounded-full bg-error px-1">
+                  <View className="absolute right-[3px] top-[3px] h-[18px] min-w-[18px] items-center justify-center rounded-full bg-error px-[4px]">
                     <Text className="font-sans-bold text-xs text-white">{unreadLabel}</Text>
                   </View>
                 ) : null}
@@ -327,190 +335,126 @@ export default function StaffHomeScreen() {
         </View>
 
         {/* Today's figures, lifted over the hero exactly as the owner's cards are. */}
-        <View className="-mt-12 px-4">
-          <View className="flex-row rounded-2xl border border-auth-fieldBorder bg-white py-3" style={styles.summary}>
-            <SummaryFigure label={t("todaysSales")} value={salesValue} color={colors.brandGreen} isMoney />
-            <View className="w-px bg-auth-fieldBorder" />
-            <SummaryFigure label={t("transactions")} value={countValue} color={colors.info} isMoney={false} />
-            <View className="w-px bg-auth-fieldBorder" />
-            <SummaryFigure label={t("averageBill")} value={averageValue} color={colors.authOwnerAccent} isMoney />
-          </View>
+        <View className="mx-[16px] -mt-[44px] flex-row rounded-xl border border-auth-fieldBorder bg-white px-[4px] py-[16px]" style={styles.card}>
+          <SummaryFigure label={t("todaysSales")} value={salesValue} isMoney hasDivider={false} />
+          <SummaryFigure label={t("billsLabel")} value={countValue} isMoney={false} hasDivider />
+          <SummaryFigure label={t("averageBill")} value={averageValue} isMoney hasDivider />
         </View>
 
-        {error ? <Text className="mt-3 px-5 font-sans text-sm text-error">{error}</Text> : null}
+        {error ? <Text className="mx-[20px] mt-[12px] font-sans text-[14px] text-error">{error}</Text> : null}
 
-        {canSell || canCash ? (
-          <View className="mt-5 gap-3 px-4">
+        {canSell ? (
+          <Pressable
+            onPress={() => router.push("/sale")}
+            accessibilityRole="button"
+            accessibilityLabel={t("newSale")}
+            className="mx-[16px] mt-[16px] h-[64px] flex-row items-center justify-center gap-[10px] rounded-xl bg-brand-green active:opacity-70"
+            style={styles.newSale}
+          >
+            <Feather name="shopping-bag" size={24} color={colors.white} />
+            <Text className="font-sans-bold text-[20px] text-white">{t("newSale")}</Text>
+          </Pressable>
+        ) : null}
+
+        {canSell || canSeeStock ? (
+          <View className="mx-[16px] mt-[12px] flex-row gap-[12px]">
             {canSell ? (
-              <Pressable
-                onPress={() => router.push("/sale")}
-                accessibilityRole="button"
-                accessibilityLabel={t("newSale")}
-                className="h-20 flex-row items-center justify-between rounded-2xl bg-brand-green px-5 active:opacity-90"
-                style={styles.newSale}
-              >
-                <View className="flex-row items-center gap-3">
-                  <View className="h-11 w-11 items-center justify-center rounded-xl bg-white/15">
-                    <Feather name="shopping-bag" size={20} color={colors.white} />
-                  </View>
-                  <View>
-                    <Text className="font-sans-bold text-base text-white">{t("newSale")}</Text>
-                    <Text numberOfLines={1} className="font-sans text-xs text-white/80">{t("addItems")}</Text>
-                  </View>
-                </View>
-                <Feather name="arrow-right" size={20} color={colors.white} />
-              </Pressable>
+              <ShortcutTile
+                title={t("staffHeldTileTitle")}
+                hint={heldHint}
+                icon="pause-circle"
+                tint={HELD_TINT}
+                onPress={() => router.push("/sale/held")}
+              />
             ) : null}
-            <View className="flex-row gap-3">
-              {canSell ? (
-                <ActionTile label={t("scan")} icon="maximize" tint={SCAN_TINT} onPress={() => router.push("/scan" as never)} />
-              ) : null}
-              {canCash ? (
-                <ActionTile label={t("cashDrawer")} icon="credit-card" tint={CASH_TINT} onPress={() => router.push("/cash-summary")} />
-              ) : null}
-            </View>
+            {canSeeStock ? (
+              <ShortcutTile
+                title={t("viewStock")}
+                hint={t("staffStockTileHint")}
+                icon="package"
+                tint={STOCK_TINT}
+                onPress={() => router.push("/inventory")}
+              />
+            ) : null}
           </View>
         ) : null}
 
+        <SectionTitle
+          title={t("todaysBills")}
+          action={canSeeHistory ? { label: t("viewAll"), onPress: () => router.push("/reports/sales-history") } : undefined}
+        />
+        <View className="mx-[16px] overflow-hidden rounded-xl border border-auth-fieldBorder bg-white">
+          {data?.recent.length ? (
+            data.recent.map((item, position) => (
+              <View
+                key={item.id}
+                className={`flex-row items-center justify-between gap-[12px] px-[16px] py-[12px] ${position > 0 ? "border-t border-auth-neutralFill" : ""}`}
+              >
+                <View className="min-w-0 flex-1 gap-[2px]">
+                  <Text className="font-mono-medium text-[16px] text-richBlack">{formatMoney(item.total)}</Text>
+                  <Text numberOfLines={1} className="font-sans text-[13px] text-midGray">
+                    {formatTime(item.createdAt)} · {item.medicineNames}
+                  </Text>
+                </View>
+                <View className={`rounded-full px-[10px] py-[3px] ${item.paymentType === "credit" ? "bg-warningBg" : "bg-auth-neutralFill"}`}>
+                  <Text className={`font-sans-semibold text-[13px] ${item.paymentType === "credit" ? "text-auth-warningInk" : "text-auth-label"}`}>
+                    {salePaymentTypeLabel(item.paymentType, t)}
+                  </Text>
+                </View>
+              </View>
+            ))
+          ) : data ? (
+            <View className="items-center gap-[8px] px-[24px] py-[24px]">
+              <Feather name="file-text" size={28} color={colors.fieldBorder} />
+              <Text className="text-center font-sans text-[14px] text-midGray">{t("firstSale")}</Text>
+            </View>
+          ) : null}
+        </View>
+
         {tools.length ? (
-          <View className="mt-6 px-4">
-            <SectionLabel>{t("quickAccess")}</SectionLabel>
-            <View className="overflow-hidden rounded-2xl border border-auth-fieldBorder bg-white">
+          <>
+            <SectionTitle title={t("quickAccess")} />
+            <View className="mx-[16px] overflow-hidden rounded-xl border border-auth-fieldBorder bg-white">
               {tools.map((tool, position) => (
                 <Pressable
                   key={tool.key}
                   onPress={() => router.push(tool.href as never)}
                   accessibilityRole="button"
                   accessibilityLabel={t(tool.labelKey)}
-                  className={`flex-row items-center gap-3 px-4 py-3 active:bg-auth-neutralFill ${position > 0 ? "border-t border-auth-neutralFill" : ""}`}
+                  className={`flex-row items-center gap-[12px] px-[16px] py-[12px] active:opacity-70 ${position > 0 ? "border-t border-auth-neutralFill" : ""}`}
                 >
-                  <View className="h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: tool.tint.background }}>
-                    <Feather name={tool.icon} size={16} color={tool.tint.ink} />
+                  <View className="h-[36px] w-[36px] items-center justify-center rounded-lg" style={{ backgroundColor: tool.tint.background }}>
+                    <Feather name={tool.icon} size={18} color={tool.tint.ink} />
                   </View>
-                  <Text numberOfLines={1} className="flex-1 font-sans-semibold text-sm text-richBlack">
+                  <Text numberOfLines={1} className="flex-1 font-sans-semibold text-[15px] text-richBlack">
                     {t(tool.labelKey)}
                   </Text>
-                  <Feather name="chevron-right" size={16} color={colors.authPlaceholder} />
+                  <Feather name="chevron-right" size={18} color={colors.authPlaceholder} />
                 </Pressable>
               ))}
             </View>
-          </View>
+          </>
         ) : null}
 
-        <View className="mt-6 px-4">
-          <SectionLabel>{t("todaysTransactions")}</SectionLabel>
-          <View className="overflow-hidden rounded-2xl border border-auth-fieldBorder bg-white">
-            {data?.recent.length ? (
-              data.recent.map((item, position) => (
-                <View
-                  key={item.id}
-                  className={`flex-row items-center gap-3 px-4 py-3 ${position > 0 ? "border-t border-auth-neutralFill" : ""}`}
-                >
-                  <View className="flex-1">
-                    <Text numberOfLines={1} className="font-sans-semibold text-sm text-richBlack">
-                      {item.medicineNames}
-                    </Text>
-                    <Text className="mt-0.5 font-sans text-xs text-auth-placeholder">
-                      {formatTime(item.createdAt)} · {salePaymentTypeLabel(item.paymentType, t)}
-                    </Text>
-                  </View>
-                  <Text className="font-mono-medium text-sm text-auth-heroEnd">{formatMoney(item.total)}</Text>
-                </View>
-              ))
-            ) : data ? (
-              <View className="items-center gap-2 px-6 py-6">
-                <Feather name="file-text" size={28} color={colors.fieldBorder} />
-                <Text className="text-center font-sans text-sm text-midGray">{t("firstSale")}</Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        <View className="mt-6 px-4">
-          <Pressable
-            onPress={() => setEndShiftOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t("endShift")}
-            className="h-14 flex-row items-center justify-center gap-2.5 rounded-2xl bg-error active:opacity-90"
-            style={styles.endShift}
-          >
-            <View className="h-7 w-7 items-center justify-center rounded-full bg-white/20">
-              <Feather name="log-out" size={15} color={colors.white} />
-            </View>
-            <Text className="font-sans-bold text-base text-white">{t("endShift")}</Text>
-            <View className="rounded-full bg-white/20 px-2 py-0.5">
-              <Text className="font-sans-bold text-xs text-white">{t("onShift")}</Text>
-            </View>
-          </Pressable>
-        </View>
-      </ScrollView>
-      <Modal
-        visible={endShiftOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setEndShiftOpen(false)}
-      >
         <Pressable
-          onPress={() => setEndShiftOpen(false)}
-          className="flex-1 justify-end bg-black/40"
+          onPress={() => setEndShiftOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t("endShift")}
+          className="mx-[16px] mt-[20px] h-[52px] flex-row items-center justify-center gap-[10px] rounded-xl bg-error active:opacity-70"
         >
-          <Pressable className="gap-4 rounded-t-3xl bg-white p-5">
-            <View className="h-1 w-10 self-center rounded-full bg-auth-fieldBorder" />
-            <View>
-              <Text className="font-sans-bold text-lg text-richBlack">{t("shiftSummary")}</Text>
-              <Text className="mt-1 font-sans text-xs text-midGray">
-                {data?.actorName} · {t("started")} {formatTime(shiftStart)}
-              </Text>
-            </View>
-            <View className="flex-row gap-2">
-              <SheetStat label={t("sales")} value={salesValue} isMoney />
-              <SheetStat label={t("txns")} value={countValue} isMoney={false} />
-              <SheetStat label={t("average")} value={averageValue} isMoney />
-            </View>
-            <View className="rounded-xl bg-auth-neutralFill p-3">
-              {data?.recent.length ? (
-                data.recent.map((item) => (
-                  <View key={item.id} className="flex-row justify-between py-1.5">
-                    <Text className="font-sans text-xs text-midGray">
-                      {formatTime(item.createdAt)}
-                    </Text>
-                    <Text className="font-mono-medium text-xs text-richBlack">
-                      {formatMoney(item.total)}
-                    </Text>
-                  </View>
-                ))
-              ) : (
-                <Text className="py-2 text-center font-sans text-xs text-midGray">
-                  {t("noTransactions")}
-                </Text>
-              )}
-            </View>
-            <View className="flex-row gap-3">
-              <Pressable
-                onPress={() => setEndShiftOpen(false)}
-                accessibilityRole="button"
-                className="h-12 flex-1 items-center justify-center rounded-xl bg-auth-neutralFill active:opacity-80"
-              >
-                <Text className="font-sans-bold text-richBlack">{t("cancel")}</Text>
-              </Pressable>
-              <Pressable
-                onPress={finish}
-                accessibilityRole="button"
-                className="h-12 flex-1 items-center justify-center rounded-xl bg-error active:opacity-90"
-              >
-                <Text className="font-sans-bold text-white">{t("endShift")}</Text>
-              </Pressable>
-            </View>
-          </Pressable>
+          <Feather name="log-out" size={20} color={colors.white} />
+          <Text className="font-sans-bold text-[17px] text-white">{t("endShift")}</Text>
         </Pressable>
-      </Modal>
-      <LogoutConfirmSheet
-        visible={logoutOpen}
-        onCancel={() => setLogoutOpen(false)}
-        onConfirm={() => {
-          setLogoutOpen(false);
-          endShiftToPinPad();
-        }}
+      </ScrollView>
+      <EndShiftSheet
+        visible={endShiftOpen}
+        actorName={data?.actorName}
+        shiftStartLabel={formatTime(shiftStart)}
+        salesValue={salesValue}
+        countValue={countValue}
+        averageValue={averageValue}
+        onClose={closeEndShift}
+        onConfirm={finish}
       />
     </View>
   );

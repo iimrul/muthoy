@@ -1,30 +1,44 @@
-import { memo, useEffect } from "react";
+import { memo, useContext, useEffect, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { Text } from "../../components/ui/Text";
-import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
-import { daysUntilExpiry } from "@muthoy/utils";
+import { colors } from "@muthoy/constants";
+import type { Paisa } from "@muthoy/types";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { DosageFormTag } from "../../components/medicine/DosageFormBadge";
+import {
+  EXPIRY_TONE_CLASS,
+  QuantityStepper,
+  SaleStepHeader,
+  expiryNote,
+} from "../../components/sale/SaleParts";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { StandardHeader } from "../../components/ui/StandardHeader";
 import { getActiveBatchForMedicine } from "../../db/sales";
 import { applyDiscount } from "../../domain/discounts";
 import type { CatalogKey } from "../../i18n/catalog";
+import { fillTemplate } from "../../i18n/display";
+import type { FormatterLocale } from "../../i18n/formatters";
 import { useCartStore, type CartLine } from "../../state/cartStore";
+import { EMPTY_CHECKOUT_SNAPSHOT, holdCurrentSale } from "../../state/holdCurrentSale";
 import { useI18n } from "../../state/localeStore";
 import { useSessionStore } from "../../state/sessionStore";
-import { DosageFormTag } from "../../components/medicine/DosageFormBadge";
 
-const NEAR_EXPIRY_DAYS = 60;
+/** Shown while a quantity is being typed: one tap for the usual strip counts. */
+const QUICK_QUANTITIES = [1, 5, 10, 20] as const;
 
 export default function CartScreen() {
-  const { t, formatNumber, formatMoney } = useI18n();
+  const { t, locale, formatNumber, formatMoney } = useI18n();
+  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const session = useSessionStore((state) => state.session);
   const items = useCartStore((state) => state.items);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
   const updateQuote = useCartStore((state) => state.updateQuote);
+  const clearCart = useCartStore((state) => state.clear);
+  const resumedDraftId = useCartStore((state) => state.resumedDraftId);
   const total = useCartStore((state) => state.total());
+  const [holding, setHolding] = useState(false);
   const medicineIds = items
     .map((item) => item.medicineId)
     .sort()
@@ -54,18 +68,37 @@ export default function CartScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [medicineIds, session?.shopId, updateQuote]);
 
+  const pieces = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtitle = items.length
+    ? `${fillTemplate(t(items.length === 1 ? "cartLinesOne" : "cartLinesMany"), { count: formatNumber(items.length) })} · ${fillTemplate(t(pieces === 1 ? "cartPiecesOne" : "cartPiecesMany"), { count: formatNumber(pieces) })}`
+    : undefined;
+
+  // The same hold the payment screen runs (state/holdCurrentSale.ts), before
+  // any payment detail exists, so the snapshot is the empty one.
+  const hold = async () => {
+    if (!session || holding) return;
+    setHolding(true);
+    try {
+      await holdCurrentSale({
+        session,
+        items,
+        checkoutSnapshot: EMPTY_CHECKOUT_SNAPSHOT,
+        clearCart,
+        t,
+      });
+    } finally {
+      setHolding(false);
+    }
+  };
+
   return (
     <View className="flex-1 bg-canvas">
-      <StandardHeader title={t("cartTitle")} onBackPress={() => router.back()} />
-      {items.length > 0 ? (
-        <Text className="px-4 pt-2 font-sans text-sm text-brand-green/70">
-          {formatNumber(items.length)} {items.length === 1 ? t("itemCountLabel") : t("itemsCountLabel")}
-        </Text>
-      ) : null}
+      <SaleStepHeader title={t("cartTitle")} subtitle={subtitle} onBack={() => router.back()} />
       <FlatList
         data={items}
         keyExtractor={(item) => item.medicineId}
-        contentContainerClassName="flex-grow gap-3 p-4"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="flex-grow px-[16px] pb-[16px] pt-[16px]"
         ListEmptyComponent={
           <EmptyState
             icon="shopping-bag"
@@ -75,57 +108,83 @@ export default function CartScreen() {
             onAction={() => router.dismissTo("/sale")}
           />
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           // Store actions are passed as-is (stable), so a +/− re-renders only
           // the row whose line changed, never every row in the cart.
           <CartRow
             item={item}
+            isFirst={index === 0}
+            isLast={index === items.length - 1}
             t={t}
+            locale={locale}
             formatNumber={formatNumber}
             formatMoney={formatMoney}
             onQuantityChange={updateQuantity}
             onRemove={removeItem}
           />
         )}
+        ListFooterComponent={
+          items.length > 0 ? (
+            <View className="mt-[12px] gap-[8px]">
+              <Pressable
+                onPress={() => router.dismissTo("/sale")}
+                accessibilityRole="button"
+                accessibilityLabel={t("addMoreMedicinesLabel")}
+                className="h-[48px] flex-row items-center justify-center gap-[8px] rounded-xl border border-dashed border-auth-placeholder active:opacity-70"
+              >
+                <Feather name="plus" size={18} color={colors.authHeroEnd} />
+                <Text className="font-sans-semibold text-[16px] text-auth-heroEnd">
+                  {t("addMoreMedicinesLabel")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push("/sale/held")}
+                accessibilityRole="button"
+                accessibilityLabel={t("viewHeldSalesLabel")}
+                hitSlop={8}
+                className="items-center py-[8px] active:opacity-70"
+              >
+                <Text className="font-sans text-[14px] text-midGray">{t("viewHeldSalesLabel")}</Text>
+              </Pressable>
+            </View>
+          ) : null
+        }
       />
       {items.length > 0 ? (
-        <View className="gap-3 border-t border-midGray bg-white p-4">
-          <View className="flex-row items-center justify-between rounded-2xl border-2 border-brand-green/20 bg-brand-softGreen px-4 py-3">
-            <Text className="font-sans-bold text-lg text-richBlack">
-              {t("totalLabel")}
-            </Text>
-            <Text className="font-mono text-3xl text-brand-green">
-              {formatMoney(total)}
-            </Text>
+        // Fixed to the foot of the screen; the tab bar is hidden on this step
+        // (components/navigation/AppNavigationShell.tsx).
+        <View
+          className="gap-[12px] border-t border-auth-fieldBorder bg-white px-[16px] pt-[14px]"
+          style={{ paddingBottom: 14 + bottomInset }}
+        >
+          <View className="flex-row items-baseline justify-between">
+            <Text className="font-sans text-[16px] text-auth-label">{t("totalLabel")}</Text>
+            <Text className="font-mono-medium text-[26px] text-richBlack">{formatMoney(total)}</Text>
           </View>
-          <Pressable
-            onPress={() => router.push("/sale/checkout")}
-            accessibilityRole="button"
-            accessibilityLabel={t("checkoutTitle")}
-            className="items-center rounded-full bg-brand-green py-4 active:opacity-80"
-          >
-            <Text className="font-sans-semibold text-base text-white">
-              {t("proceedToCheckoutLabel")} →
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => router.push("/sale/held")}
-            className="items-center py-2 active:opacity-70"
-          >
-            <Text className="text-sm text-midGray">
-              {t("viewHeldSalesLabel")}
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => router.dismissTo("/sale")}
-            accessibilityRole="button"
-            accessibilityLabel={t("addMoreItemsLabel")}
-            className="items-center py-2 active:opacity-70"
-          >
-            <Text className="font-sans-semibold text-sm text-brand-green">
-              {t("addMoreItemsLabel")}
-            </Text>
-          </Pressable>
+          <View className="flex-row gap-[12px]">
+            {!resumedDraftId ? (
+              <Pressable
+                onPress={() => void hold()}
+                disabled={holding}
+                accessibilityRole="button"
+                accessibilityLabel={t("holdSaleLabel")}
+                className="h-[56px] w-[116px] flex-row items-center justify-center gap-[8px] rounded-xl border border-fieldBorder bg-white px-[8px] active:opacity-70 disabled:opacity-50"
+              >
+                <Feather name="pause-circle" size={18} color={colors.authLabel} />
+                <Text numberOfLines={1} adjustsFontSizeToFit className="font-sans-semibold text-[16px] text-auth-label">
+                  {holding ? t("holdingSaleLabel") : t("holdSaleLabel")}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => router.push("/sale/checkout")}
+              accessibilityRole="button"
+              accessibilityLabel={t("proceedToCheckoutLabel")}
+              className="h-[56px] flex-1 items-center justify-center rounded-xl bg-brand-green active:opacity-70"
+            >
+              <Text className="font-sans-bold text-[19px] text-white">{t("proceedToCheckoutLabel")}</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
     </View>
@@ -134,19 +193,26 @@ export default function CartScreen() {
 
 const CartRow = memo(function CartRow({
   item,
+  isFirst,
+  isLast,
   t,
+  locale,
   formatNumber,
   formatMoney,
   onQuantityChange,
   onRemove,
 }: {
   item: CartLine;
+  isFirst: boolean;
+  isLast: boolean;
   t: (key: CatalogKey) => string;
+  locale: FormatterLocale;
   formatNumber: (value: number) => string;
-  formatMoney: (value: import("@muthoy/types").Paisa) => string;
+  formatMoney: (value: Paisa) => string;
   onQuantityChange: (medicineId: string, quantity: number) => void;
   onRemove: (medicineId: string) => void;
 }) {
+  const [isTyping, setIsTyping] = useState(false);
   const setQuantity = (quantity: number) => onQuantityChange(item.medicineId, quantity);
   const lineTotal = applyDiscount(
     item.unitPrice,
@@ -154,114 +220,65 @@ const CartRow = memo(function CartRow({
     item.discount,
   ).lineTotal;
   const maximum = item.availableQuantity ?? Number.MAX_SAFE_INTEGER;
-  const days = daysUntilExpiry(item.expiryDate ?? null, new Date());
-  const nearExpiry = days !== null && days < NEAR_EXPIRY_DAYS;
+  const expiry = expiryNote(item.expiryDate, { t, locale, formatNumber });
+  // The rows draw one card between them: outer edges in the card border, a
+  // light rule between rows.
+  const edges = `${isFirst ? "rounded-t-xl border-t border-t-auth-fieldBorder" : "border-t border-t-auth-neutralFill"} ${isLast ? "rounded-b-xl border-b border-b-auth-fieldBorder" : ""}`;
   return (
-    <View className="gap-3 rounded-lg bg-white p-4">
-      <View className="flex-row items-start justify-between">
-        <View className="flex-1 pr-3">
-          <Text className="font-sans-medium text-base text-richBlack">
-            {item.medicineName}
-          </Text>
-          <DosageFormTag type={item.dosageForm} strength={item.strength} />
-          <Text className="font-mono text-xs text-midGray">
-            {formatMoney(item.unitPrice)} {t("eachLabel")}
-          </Text>
-          {item.generic || item.manufacturer ? (
-            <Text className="font-sans text-xs text-midGray">
-              {[item.generic, item.manufacturer].filter(Boolean).join(" · ")}
-            </Text>
+    <View className={`gap-[10px] border-x border-auth-fieldBorder bg-white px-[16px] py-[14px] ${edges}`}>
+      <View className="flex-row gap-[12px]">
+        <View className="min-w-0 flex-1 gap-[2px]">
+          <Text className="font-sans-semibold text-[16px] text-richBlack">{item.medicineName}</Text>
+          <View className="flex-row flex-wrap items-center gap-[6px]">
+            {/* Tablet vs capsule of the same name, told apart at a glance. */}
+            <DosageFormTag type={item.dosageForm} strength={item.strength} />
+            <View className="flex-row items-baseline">
+              <Text className="font-mono text-[13px] text-gray-600">{formatMoney(item.unitPrice)}</Text>
+              <Text className="font-sans text-[13px] text-gray-600"> {t("eachLabel")}</Text>
+            </View>
+          </View>
+          {expiry ? (
+            <Text className={`text-[13px] ${EXPIRY_TONE_CLASS[expiry.tone]}`}>{expiry.text}</Text>
           ) : null}
         </View>
-        <View className="items-end gap-2">
-          <Text className="font-mono text-base text-brand-green">
-            {formatMoney(lineTotal)}
-          </Text>
-          <Pressable className="active:opacity-70"
-            onPress={() => onRemove(item.medicineId)}
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${item.medicineName}`}
-            hitSlop={8}
-          >
-            <Feather name="trash-2" size={16} color="#DC2626" />
-          </Pressable>
-        </View>
-      </View>
-      {item.batchNo || item.expiryDate ? (
-        <Text
-          className={`font-sans text-xs ${nearExpiry ? "font-sans-semibold text-error" : "text-midGray"}`}
-        >
-          {item.batchNo ? `${t("batchNumberLabel")} #${item.batchNo}` : t("batchNumberLabel")}
-          {item.expiryDate ? ` · ${t("expiryShortLabel")}: ${item.expiryDate}` : ""}
-          {days !== null ? ` (${formatNumber(days)}${t("dayShortLabel")})` : ""}
-        </Text>
-      ) : null}
-      <View className="flex-row gap-2">
-        {[1, 5, 10, 20].map((quantity) => (
-          <Pressable
-            key={quantity}
-            disabled={quantity > maximum}
-            onPress={() => setQuantity(quantity)}
-            accessibilityRole="button"
-            accessibilityLabel={`Set ${item.medicineName} quantity to ${quantity}`}
-            className={`flex-1 items-center rounded-lg py-2 ${item.quantity === quantity ? "bg-brand-green" : "bg-brand-softGreen"} disabled:opacity-30 active:opacity-70`}
-          >
-            <Text
-              className={`font-mono text-xs ${item.quantity === quantity ? "text-white" : "text-richBlack"}`}
-            >
-              {formatNumber(quantity)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <View className="flex-row items-center justify-between">
-        <View className="flex-row items-center gap-4">
-          <Pressable
-            onPress={() => setQuantity(Math.max(1, item.quantity - 1))}
-            accessibilityRole="button"
-            accessibilityLabel={`Decrease ${item.medicineName} quantity`}
-            className="h-10 w-10 items-center justify-center rounded-lg border border-midGray active:opacity-70"
-          >
-            <Feather name="minus" size={16} color="#1A1A1A" />
-          </Pressable>
-          <TextInput
-            value={String(item.quantity)}
-            onChangeText={(value) => {
-              const parsed = Number.parseInt(value, 10);
-              if (Number.isInteger(parsed) && parsed > 0)
-                setQuantity(parsed);
-            }}
-            onBlur={() => {
-              if (item.quantity < 1) setQuantity(1);
-            }}
-            selectTextOnFocus
-            keyboardType="number-pad"
-            accessibilityLabel={`${item.medicineName} quantity`}
-            className="h-10 w-16 rounded-lg border border-brand-green text-center font-mono text-base text-richBlack"
+        <View className="items-end gap-[8px]">
+          <QuantityStepper
+            name={item.medicineName}
+            quantity={item.quantity}
+            maximum={maximum}
+            onChange={setQuantity}
+            onRemove={() => onRemove(item.medicineId)}
+            onFocus={() => setIsTyping(true)}
+            onBlur={() => setIsTyping(false)}
           />
-          <Pressable
-            onPress={() => setQuantity(item.quantity + 1)}
-            disabled={item.quantity >= maximum}
-            accessibilityRole="button"
-            accessibilityLabel={`Increase ${item.medicineName} quantity`}
-            className="h-10 w-10 items-center justify-center rounded-lg bg-brand-green active:opacity-70 disabled:opacity-30"
-          >
-            <Feather name="plus" size={16} color="#FFFFFF" />
-          </Pressable>
-        </View>
-        <View className="items-end">
-          <Text className="font-sans text-xs text-midGray">
-            {t("subtotalLabel")}
-          </Text>
-          <Text className="font-mono text-xl text-brand-green">
-            {formatMoney(lineTotal)}
-          </Text>
+          <Text className="font-mono-medium text-[16px] text-richBlack">{formatMoney(lineTotal)}</Text>
         </View>
       </View>
+      {isTyping ? (
+        <View className="flex-row gap-[8px]">
+          {QUICK_QUANTITIES.map((quantity) => {
+            const isChosen = item.quantity === quantity;
+            return (
+              <Pressable
+                key={quantity}
+                disabled={quantity > maximum}
+                onPress={() => setQuantity(quantity)}
+                accessibilityRole="button"
+                accessibilityLabel={`Set ${item.medicineName} quantity to ${quantity}`}
+                className={`h-[40px] flex-1 items-center justify-center rounded-[10px] ${isChosen ? "border border-brand-green bg-brand-softGreen" : "bg-auth-neutralFill"} active:opacity-70 disabled:opacity-30`}
+              >
+                <Text className={`font-sans-semibold text-[15px] ${isChosen ? "text-brand-deepGreen" : "text-auth-label"}`}>
+                  {formatNumber(quantity)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
       {item.quantity > maximum ? (
-        <View className="flex-row items-start gap-2 rounded-lg bg-errorBg p-2">
-          <Feather name="alert-triangle" size={13} color="#DC2626" />
-          <Text className="flex-1 font-sans text-xs text-error">
+        <View className="flex-row items-start gap-[8px] rounded-lg bg-errorBg p-[8px]">
+          <Feather name="alert-triangle" size={14} color={colors.error} />
+          <Text className="flex-1 font-sans text-[13px] text-error">
             {t("insufficientStockAvailableLabel")} {formatNumber(maximum)}
           </Text>
         </View>

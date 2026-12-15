@@ -293,7 +293,7 @@ describe('a resumed held draft keeps its durable prescription image', () => {
     render(createElement(CheckoutScreen));
 
     await act(async () => {
-      fireEvent.click(await screen.findByLabelText('Cancel'));
+      fireEvent.click(await screen.findByLabelText('Cancel sale'));
     });
 
     await waitFor(() => expect(deps.cancelSaleDraft).toHaveBeenCalled());
@@ -325,7 +325,7 @@ describe('a resumed held draft keeps its durable prescription image', () => {
       fireEvent.click(await screen.findByLabelText('Capture photo'));
     });
     await act(async () => {
-      fireEvent.click(await screen.findByLabelText('Cancel'));
+      fireEvent.click(await screen.findByLabelText('Cancel sale'));
     });
 
     // The replaced durable file is still there: checkout does not own it, and

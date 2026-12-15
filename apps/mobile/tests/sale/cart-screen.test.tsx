@@ -3,6 +3,9 @@
 // Cart rows get the cart store's own actions (stable) and call them with their
 // own medicineId, so a +/− re-renders one row instead of the whole cart. These
 // tests pin the wiring that change could break: each button acts on ITS line.
+// UI polish step 5 (2026-12-15): the quick-quantity chips show while a
+// quantity is being typed, the bin replaces − at one piece, and Hold goes
+// through the payment screen's own hold path (state/holdCurrentSale.ts).
 
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +26,12 @@ const mmkv = vi.hoisted(() => {
   };
 });
 vi.mock("react-native-mmkv", () => ({ createMMKV: mmkv.createMMKV }));
+
+const hold = vi.hoisted(() => ({
+  holdCurrentSale: vi.fn(async (_input: { items: readonly { medicineId: string }[]; checkoutSnapshot: unknown }) => undefined),
+  EMPTY_CHECKOUT_SNAPSHOT: { paymentType: "cash" },
+}));
+vi.mock("../../state/holdCurrentSale", () => hold);
 
 interface StubProps {
   children?: ReactNode;
@@ -59,9 +68,15 @@ vi.mock("../../components/ui/StandardHeader", () => ({
 vi.mock("../../components/ui/EmptyState", () => ({
   EmptyState: ({ title }: { title: string }) => createElement("p", null, title),
 }));
+interface InputStubProps {
+  value: string;
+  accessibilityLabel?: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
+}
 vi.mock("../../components/ui/AppTextInput", () => ({
-  AppTextInput: ({ value, accessibilityLabel }: { value: string; accessibilityLabel?: string }) =>
-    createElement("input", { value, readOnly: true, "aria-label": accessibilityLabel }),
+  AppTextInput: ({ value, accessibilityLabel, onFocus, onBlur }: InputStubProps) =>
+    createElement("input", { value, readOnly: true, "aria-label": accessibilityLabel, onFocus, onBlur }),
 }));
 vi.mock("../../db/sales", () => ({ getActiveBatchForMedicine: vi.fn(async () => null) }));
 
@@ -92,7 +107,10 @@ beforeEach(() => {
   useCartStore.setState({ items: [line("napa", "Napa", 2), line("flacol", "Flacol", 5)] });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  hold.holdCurrentSale.mockClear();
+});
 
 describe("cart rows act on their own line", () => {
   it("+ and − change only the line they belong to", async () => {
@@ -110,12 +128,41 @@ describe("cart rows act on their own line", () => {
 
   it("a quick-quantity chip sets that line, and the trash removes only that line", async () => {
     render(createElement(CartScreen));
+    // The chips belong to the quantity being typed, so none show until then.
+    expect(screen.queryByLabelText("Set Napa quantity to 10")).toBeNull();
 
+    fireEvent.focus(screen.getByLabelText("Napa quantity"));
     await act(async () => fireEvent.click(screen.getByLabelText("Set Napa quantity to 10")));
     expect(quantityOf("napa")).toBe(10);
 
+    // The bin takes the place of − at one piece.
+    expect(screen.queryByLabelText("Remove Flacol")).toBeNull();
+    fireEvent.focus(screen.getByLabelText("Flacol quantity"));
+    await act(async () => fireEvent.click(screen.getByLabelText("Set Flacol quantity to 1")));
+    expect(screen.queryByLabelText("Decrease Flacol quantity")).toBeNull();
     await act(async () => fireEvent.click(screen.getByLabelText("Remove Flacol")));
     expect(quantityOf("flacol")).toBeUndefined();
     expect(quantityOf("napa")).toBe(10);
+  });
+
+  it("hides the chips again when the quantity is left", async () => {
+    render(createElement(CartScreen));
+    fireEvent.focus(screen.getByLabelText("Napa quantity"));
+    expect(screen.getByLabelText("Set Napa quantity to 5")).toBeTruthy();
+    fireEvent.blur(screen.getByLabelText("Napa quantity"));
+    expect(screen.queryByLabelText("Set Napa quantity to 5")).toBeNull();
+  });
+});
+
+describe("Hold on the cart", () => {
+  it("holds the whole cart through the payment screen's hold path, with nothing paid yet", async () => {
+    render(createElement(CartScreen));
+
+    await act(async () => fireEvent.click(screen.getByLabelText("Hold")));
+
+    expect(hold.holdCurrentSale).toHaveBeenCalledTimes(1);
+    const input = hold.holdCurrentSale.mock.calls[0]?.[0];
+    expect(input?.checkoutSnapshot).toBe(hold.EMPTY_CHECKOUT_SNAPSHOT);
+    expect(input?.items.map((item) => item.medicineId)).toEqual(["napa", "flacol"]);
   });
 });

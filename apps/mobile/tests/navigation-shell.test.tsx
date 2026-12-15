@@ -140,7 +140,7 @@ vi.mock("../state/sessionStore", () => ({
 }));
 
 const { StatusBar: awaitedStatusBar } = await import("react-native");
-const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_RISE, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT } = await import(
+const { AppNavigationShell, BAR_HIDDEN_ROUTES, MORE_ICONS, SCAN_BUTTON_RISE, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT } = await import(
   "../components/navigation/AppNavigationShell"
 );
 const { act } = await import("@testing-library/react");
@@ -172,6 +172,24 @@ describe("the bottom bar never covers a screen (founder, 2026-11-27)", () => {
     expect(screen.queryByTestId("bottom-tab-bar")).toBeNull();
     expect(Number(screen.getByTestId("tab-bar-clearance").getAttribute("data-padding-bottom"))).toBe(0);
     act(() => keyboard.emit("keyboardDidHide"));
+    expect(screen.getByTestId("bottom-tab-bar")).toBeTruthy();
+    expect(Number(screen.getByTestId("tab-bar-clearance").getAttribute("data-padding-bottom"))).toBe(TAB_BAR_CLEARANCE);
+  });
+
+  it.each(["/sale/cart", "/sale/checkout"])(
+    "hides the bar on %s, whose own fixed button sits at the foot (UI polish step 5)",
+    (pathname) => {
+      route.pathname = pathname;
+      render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
+      expect(BAR_HIDDEN_ROUTES.has(pathname)).toBe(true);
+      expect(screen.queryByTestId("bottom-tab-bar")).toBeNull();
+      expect(Number(screen.getByTestId("tab-bar-clearance").getAttribute("data-padding-bottom"))).toBe(0);
+    },
+  );
+
+  it("keeps the bar on the Sale list itself", () => {
+    route.pathname = "/sale";
+    render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
     expect(screen.getByTestId("bottom-tab-bar")).toBeTruthy();
     expect(Number(screen.getByTestId("tab-bar-clearance").getAttribute("data-padding-bottom"))).toBe(TAB_BAR_CLEARANCE);
   });

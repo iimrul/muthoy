@@ -229,6 +229,8 @@ function startCheckout(): void {
 }
 
 async function capturePrescription(): Promise<void> {
+  // The prescription fields open from their own row (UI polish step 5).
+  fireEvent.click(await screen.findByLabelText('Prescription'));
   fireEvent.click(await screen.findByText('Attach prescription image'));
   await act(async () => {
     fireEvent.click(await screen.findByLabelText('Capture photo'));

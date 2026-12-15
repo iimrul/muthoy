@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Text } from "../../components/ui/Text";
 import { appAlert } from "../../components/ui/AppAlert";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { colors } from "@muthoy/constants";
 import { asPaisa, subtractPaisa, type Paisa } from "@muthoy/types";
 import { parseTakaTextToPaisa } from "@muthoy/utils";
 import { checkoutCustomerSchema } from "@muthoy/validation";
 import { MedicineTextScanner } from "../../components/scanner/MedicineTextScanner";
 import { PrescriptionLinesReview } from "../../components/sale/PrescriptionLinesReview";
-import { StandardHeader } from "../../components/ui/StandardHeader";
+import { CheckoutLineRow, DisclosureRow, SaleStepHeader } from "../../components/sale/SaleParts";
 import { listCustomers, type CustomerListItem } from "../../db/customers";
 import { DayClosedError, StaleSessionError } from "../../db/errors";
 import {
@@ -22,13 +24,13 @@ import {
 import {
   cancelSaleDraft,
   createCancelledSaleDraft,
-  holdSaleDraft,
 } from "../../db/saleDrafts";
 import {
   DiscountFields,
   type CheckoutDiscountType,
 } from "../../components/sale/DiscountFields";
 import { applyDiscount } from "../../domain/discounts";
+import { paisaToTakaText } from "../../domain/export";
 import {
   buildPrescriptionLines,
   type PrescriptionLine,
@@ -42,13 +44,11 @@ import type { SalePaymentRequest } from "../../domain/salePayment";
 import { getDeviceId } from "../../native/deviceId";
 import { runNotificationChecks } from "../../native/notifications";
 import { playSaleBeep } from "../../native/scanSound";
-import {
-  useCartStore,
-  type CartLine,
-} from "../../state/cartStore";
+import { useCartStore } from "../../state/cartStore";
 import type { CheckoutSnapshot } from "../../domain/checkoutSnapshot";
-import type { CatalogKey } from "../../i18n/catalog";
+import { fillTemplate } from "../../i18n/display";
 import { useI18n } from "../../state/localeStore";
+import { holdCurrentSale } from "../../state/holdCurrentSale";
 import { captureSessionFor } from "../../state/sessionGuard";
 import { useSessionStore } from "../../state/sessionStore";
 import { usePermission } from "../../state/usePermission";
@@ -61,7 +61,12 @@ type PaymentType = "cash" | "credit" | "split";
 // the two cannot drift apart (Phase C Pass 1).
 type DiscountType = CheckoutDiscountType;
 
-const QUICK_CASH_AMOUNTS = [10, 20, 50, 100, 200, 500, 1000, 2000];
+// Bangladesh notes. The payment screen offers "exact" and the first few notes
+// that cover the total, not every note (founder-approved canvas, 2026-12-15).
+const BD_NOTES = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+const QUICK_NOTE_COUNT = 3;
+const FIELD_CLASS =
+  "h-[48px] rounded-xl border border-fieldBorder bg-white px-[14px] font-sans text-[16px]";
 
 function percentBasisPoints(
   text: string,
@@ -151,6 +156,22 @@ export default function CheckoutScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [holding, setHolding] = useState(false);
   const [taxSettings, setTaxSettings] = useState<TaxSettings>({ rateBp: 0, label: "VAT" });
+  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const [showLines, setShowLines] = useState(false);
+  // A held sale reopens with what it carried in view: its discount and
+  // prescription sections start open instead of hiding filled-in fields.
+  const [isDiscountOpen, setIsDiscountOpen] = useState(() =>
+    Boolean(heldSnapshot && heldSnapshot.discountType !== "none"),
+  );
+  const [isPrescriptionOpen, setIsPrescriptionOpen] = useState(() =>
+    Boolean(
+      heldSnapshot?.prescriptionNo.trim() ||
+        heldSnapshot?.patientName.trim() ||
+        heldSnapshot?.prescriberName.trim() ||
+        heldSnapshot?.imageUri ||
+        items.some((item) => item.requiresPrescription),
+    ),
+  );
   const customerRequest = useRef(0);
   const medicineIds = items.map((item) => item.medicineId).sort().join("|");
   const quoteConfirmed =
@@ -368,56 +389,27 @@ export default function CheckoutScreen() {
     }
   };
 
-  // Hold + Cancel moved here from Cart to match the prototype's Checkout
-  // flow (Confirm Sale, then Hold/Cancel below it) — same
-  // db/saleDrafts.ts calls, unchanged behavior, just relocated.
+  // Hold is shared with the cart (state/holdCurrentSale.ts): the same
+  // db/saleDrafts.ts write as before, carrying this screen's snapshot.
   const hold = async () => {
-    if (!session || !items.length) return;
-    const guard = captureSessionFor(session);
-    if (!guard) return;
+    if (!items.length) return;
+    const checkoutSnapshot: CheckoutSnapshot = {
+      paymentType,
+      cashText,
+      discountType,
+      discountText,
+      customerId,
+      newCustomer,
+      customerName,
+      customerPhone,
+      prescriptionNo,
+      patientName,
+      prescriberName,
+      imageUri,
+    };
     setHolding(true);
     try {
-      const checkoutSnapshot: CheckoutSnapshot = {
-        paymentType,
-        cashText,
-        discountType,
-        discountText,
-        customerId,
-        newCustomer,
-        customerName,
-        customerPhone,
-        prescriptionNo,
-        patientName,
-        prescriberName,
-        imageUri,
-      };
-      await holdSaleDraft({
-        shopId: session.shopId,
-        actorUserId: session.userId,
-        originDeviceId: getDeviceId(),
-        isStillActive: guard.isStillActive,
-        items: items.map((item) => ({
-          medicineId: item.medicineId,
-          quantity: item.quantity,
-        })),
-        checkoutSnapshot,
-        prescriptionImageUri: imageUri ?? undefined,
-        prescription: {
-          prescriptionNo,
-          patientName,
-          prescriberName,
-        },
-      });
-      if (guard.isStale()) return;
-      clearCart();
-      void triggerSyncNow(session.shopId);
-      router.dismissTo("/sale");
-    } catch {
-      if (!guard.isStale())
-        appAlert(
-          t("couldNotHoldSaleLabel"),
-          t("tryAgainLabel"),
-        );
+      await holdCurrentSale({ session, items, checkoutSnapshot, clearCart, t });
     } finally {
       setHolding(false);
     }
@@ -545,157 +537,203 @@ export default function CheckoutScreen() {
     setConfirmedQuoteRevision(null);
   };
 
+  const pieces = items.reduce((sum, item) => sum + item.quantity, 0);
+  const subtitle = items.length
+    ? `${fillTemplate(t(items.length === 1 ? "cartLinesOne" : "cartLinesMany"), { count: formatNumber(items.length) })} · ${fillTemplate(t(pieces === 1 ? "cartPiecesOne" : "cartPiecesMany"), { count: formatNumber(pieces) })}`
+    : undefined;
+  // A line over its stock is the one thing that blocks the sale here, so the
+  // list opens by itself to show which line it is.
+  const linesOpen = showLines || hasStockIssue;
+  // "250", not "250.00": the field shows what a cashier would type.
+  const exactCashText = paisaToTakaText(total).replace(/\.00$/, "");
+  let enteredCash: Paisa | null = null;
+  try {
+    enteredCash = cashText.trim() ? parseTakaTextToPaisa(cashText) : null;
+  } catch {
+    enteredCash = null;
+  }
+  const quickNotes = BD_NOTES.filter((note) => note * 100 >= total).slice(0, QUICK_NOTE_COUNT);
+  const needsPrescription = items.some((item) => item.requiresPrescription);
+  const hasPrescription = Boolean(
+    prescriptionNo.trim() || patientName.trim() || prescriberName.trim() || imageUri,
+  );
+
   return (
     <View className="flex-1 bg-canvas">
-      <StandardHeader title={t("checkoutTitle")} onBackPress={() => router.back()} />
+      <SaleStepHeader title={t("checkoutTitle")} subtitle={subtitle} onBack={() => router.back()} />
       <ScrollView
-        contentContainerClassName="gap-4 p-4"
+        contentContainerClassName="gap-[12px] px-[16px] pb-[24px] pt-[16px]"
         keyboardShouldPersistTaps="handled"
       >
-        <View className="gap-3 rounded-lg bg-white p-4">
-          <Text className="font-sans-semibold text-sm text-richBlack">
-            {t("saleSummaryLabel")}
-          </Text>
-          <View className="gap-3">
-            {items.map((item) => (
-              <CheckoutLineRow
-                key={item.medicineId}
-                item={item}
-                t={t}
-                formatNumber={formatNumber}
-                formatMoney={formatMoney}
-                onQuantityChange={(quantity) => {
-                  resetQuote();
-                  updateQuantity(item.medicineId, quantity);
-                }}
-                onRemove={() => {
-                  resetQuote();
-                  removeItem(item.medicineId);
-                }}
-              />
-            ))}
-          </View>
-          <View className="gap-2 border-t border-midGray/20 pt-2">
-            <View className="flex-row justify-between">
-              <Text className="font-sans text-sm text-richBlack">{t("subtotalLabel")}</Text>
-              <Text className="font-mono text-sm text-richBlack">{formatMoney(subtotal)}</Text>
-            </View>
-            {discountAmount > 0 ? (
-              <View className="flex-row justify-between">
-                <Text className="font-sans text-sm text-error">{t("discountLabel")}</Text>
-                <Text className="font-mono text-sm text-error">-{formatMoney(discountAmount)}</Text>
-              </View>
-            ) : null}
-            {displayedTax > 0 ? (
-              <View className="flex-row justify-between">
-                <Text className="font-sans text-sm text-midGray">
-                  {taxSettings.label} ({taxSettings.rateBp / 100}% {t("taxVat")})
-                </Text>
-                <Text className="font-mono text-sm text-midGray">{formatMoney(displayedTax)}</Text>
-              </View>
-            ) : null}
-            <View className="flex-row justify-between border-t border-midGray/20 pt-2">
-              <Text className="font-sans-bold text-lg text-richBlack">{t("totalLabel")}</Text>
-              <Text className="font-mono text-xl text-brand-green">
+        <View className="rounded-xl border border-auth-fieldBorder bg-white p-[16px]">
+          <View className="flex-row items-end justify-between gap-[12px]">
+            <View className="min-w-0 flex-1">
+              <Text className="font-sans text-[14px] text-midGray">{t("totalLabel")}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit className="font-mono-medium text-[34px] text-richBlack">
                 {formatMoney(total)}
               </Text>
             </View>
-          </View>
-        </View>
-        {canDiscount ? (
-          <View className="gap-3 rounded-lg bg-white p-4">
-            <Text className="font-sans-semibold text-richBlack">{t("checkoutDiscountLabel")}</Text>
-            <DiscountFields
-              type={discountType}
-              text={discountText}
-              onChange={(next) => {
-                setDiscountType(next.type);
-                setDiscountText(next.text);
-                // Unchanged: ANY discount edit invalidates the stale quote. The
-                // single callback exists so this stays one call, not two that
-                // can drift apart.
-                resetQuote();
-              }}
-              errorMessage={discountError}
-            />
-          </View>
-        ) : null}
-        <View className="flex-row gap-2">
-          {(["cash", "credit", "split"] as const).map((type) => (
             <Pressable
-              key={type}
-              onPress={() => choosePayment(type)}
-              className={`flex-1 items-center rounded-lg py-3 ${paymentType === type ? "bg-brand-green" : "bg-white"} active:opacity-70`}
+              onPress={() => setShowLines((open) => !open)}
+              accessibilityRole="button"
+              accessibilityLabel={linesOpen ? t("hideMedicinesLabel") : t("showMedicinesLabel")}
+              accessibilityState={{ expanded: linesOpen }}
+              hitSlop={8}
+              className="flex-row items-center gap-[4px] py-[8px] active:opacity-70"
             >
-              <Text className={`font-sans-semibold ${paymentType === type ? "text-white" : "text-richBlack"}`}>
-                {type === "cash"
-                  ? t("cashLabel")
-                  : type === "credit"
-                    ? t("creditLabel")
-                    : t("splitLabel")}
+              <Text className="font-sans-semibold text-[14px] text-auth-heroEnd">
+                {linesOpen ? t("hideMedicinesLabel") : t("showMedicinesLabel")}
               </Text>
+              <Feather name={linesOpen ? "chevron-up" : "chevron-down"} size={18} color={colors.authHeroEnd} />
             </Pressable>
-          ))}
-        </View>
-        {paymentType !== "credit" ? (
-          <View className="gap-3 rounded-lg bg-white p-4">
-            <Text className="font-sans-medium text-sm text-richBlack">
-              {paymentType === "split"
-                ? t("cashAmountLabel")
-                : t("amountTenderedLabel")}
-            </Text>
-            <TextInput
-              value={cashText}
-              onChangeText={setCashText}
-              keyboardType="decimal-pad"
-              accessibilityLabel={
-                paymentType === "split" ? t("cashAmountLabel") : t("amountTenderedLabel")
-              }
-              className="rounded-lg border border-midGray p-3 font-mono text-base text-richBlack"
-            />
-            <View className="flex-row flex-wrap gap-2">
-              {QUICK_CASH_AMOUNTS.map((amount) => (
-                <Pressable
-                  key={amount}
-                  onPress={() => setCashText(String(amount))}
-                  className="rounded-lg bg-brand-softGreen px-3 py-2 active:opacity-70"
-                >
-                  <Text className="font-mono text-xs text-brand-green">
-                    ৳{formatNumber(amount)}
+          </View>
+          {discountAmount > 0 || displayedTax > 0 ? (
+            <View className="mt-[10px] gap-[4px] border-t border-auth-neutralFill pt-[10px]">
+              <View className="flex-row justify-between">
+                <Text className="font-sans text-[14px] text-midGray">{t("subtotalLabel")}</Text>
+                <Text className="font-mono text-[14px] text-richBlack">{formatMoney(subtotal)}</Text>
+              </View>
+              {discountAmount > 0 ? (
+                <View className="flex-row justify-between">
+                  <Text className="font-sans text-[14px] text-error">{t("discountLabel")}</Text>
+                  <Text className="font-mono text-[14px] text-error">-{formatMoney(discountAmount)}</Text>
+                </View>
+              ) : null}
+              {displayedTax > 0 ? (
+                <View className="flex-row justify-between">
+                  <Text className="font-sans text-[14px] text-midGray">
+                    {taxSettings.label} ({taxSettings.rateBp / 100}% {t("taxVat")})
                   </Text>
-                </Pressable>
+                  <Text className="font-mono text-[14px] text-midGray">{formatMoney(displayedTax)}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {linesOpen ? (
+            <View className="mt-[12px] border-t border-auth-neutralFill">
+              {items.map((item, index) => (
+                <CheckoutLineRow
+                  key={item.medicineId}
+                  item={item}
+                  lineTotal={applyDiscount(item.unitPrice, item.quantity, item.discount).lineTotal}
+                  isFirst={index === 0}
+                  t={t}
+                  formatNumber={formatNumber}
+                  formatMoney={formatMoney}
+                  onQuantityChange={(quantity) => {
+                    resetQuote();
+                    updateQuantity(item.medicineId, quantity);
+                  }}
+                  onRemove={() => {
+                    resetQuote();
+                    removeItem(item.medicineId);
+                  }}
+                />
               ))}
             </View>
+          ) : null}
+        </View>
+        <View className="flex-row gap-[4px] rounded-xl border border-auth-fieldBorder bg-white p-[4px]">
+          {(["cash", "credit", "split"] as const).map((type) => {
+            const isActive = paymentType === type;
+            return (
+              <Pressable
+                key={type}
+                onPress={() => choosePayment(type)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                className={`h-[44px] flex-1 items-center justify-center rounded-[9px] ${isActive ? "bg-auth-heroEnd" : "bg-white"} active:opacity-70`}
+              >
+                <Text className={`text-[16px] ${isActive ? "font-sans-bold text-white" : "font-sans-semibold text-auth-label"}`}>
+                  {type === "cash"
+                    ? t("cashLabel")
+                    : type === "credit"
+                      ? t("creditLabel")
+                      : t("splitLabel")}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {paymentType !== "credit" ? (
+          <View className="gap-[12px] rounded-xl border border-auth-fieldBorder bg-white p-[16px]">
+            <Text className="font-sans-semibold text-[15px] text-auth-label">
+              {paymentType === "split" ? t("cashPartLabel") : t("cashGivenLabel")}
+            </Text>
+            <View className="h-[56px] flex-row items-center gap-[8px] rounded-xl border-2 border-brand-green bg-white px-[14px]">
+              <Text className="font-mono text-[22px] text-gray-600">৳</Text>
+              <TextInput
+                value={cashText}
+                onChangeText={setCashText}
+                keyboardType="decimal-pad"
+                accessibilityLabel={
+                  paymentType === "split" ? t("cashAmountLabel") : t("amountTenderedLabel")
+                }
+                className="h-[52px] min-w-0 flex-1 font-mono-medium text-[24px]"
+              />
+            </View>
+            <View className="flex-row flex-wrap gap-[8px]">
+              <Pressable
+                onPress={() => setCashText(exactCashText)}
+                accessibilityRole="button"
+                accessibilityLabel={t("exactAmountLabel")}
+                className={`h-[40px] items-center justify-center rounded-[10px] px-[14px] ${enteredCash === total ? "border border-brand-green bg-brand-softGreen" : "bg-auth-neutralFill"} active:opacity-70`}
+              >
+                <Text className={`font-sans-semibold text-[15px] ${enteredCash === total ? "text-brand-deepGreen" : "text-auth-label"}`}>
+                  {t("exactAmountLabel")}
+                </Text>
+              </Pressable>
+              {quickNotes.map((note) => {
+                const isChosen = enteredCash === note * 100;
+                return (
+                  <Pressable
+                    key={note}
+                    onPress={() => setCashText(String(note))}
+                    accessibilityRole="button"
+                    className={`h-[40px] items-center justify-center rounded-[10px] px-[14px] ${isChosen ? "border border-brand-green bg-brand-softGreen" : "bg-auth-neutralFill"} active:opacity-70`}
+                  >
+                    <Text className={`font-mono-medium text-[15px] ${isChosen ? "text-brand-deepGreen" : "text-auth-label"}`}>
+                      ৳{formatNumber(note)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
             {paymentType === "split" ? (
-              <Text className="font-sans text-sm text-richBlack">
-                {t("remainingCreditLabel")}: {remainingCredit === null ? "—" : formatMoney(remainingCredit)}
-              </Text>
-            ) : change !== null ? (
-              <View className="rounded-xl border-2 border-brand-green bg-brand-softGreen p-3">
-                <Text className="font-sans-medium text-xs text-brand-deepGreen">{t("changeLabel")}</Text>
-                <Text className="font-mono text-2xl text-brand-green">{formatMoney(change)}</Text>
+              <View className="flex-row items-center justify-between rounded-[10px] bg-warningBg px-[14px] py-[12px]">
+                <Text className="font-sans-semibold text-[16px] text-auth-warningInk">{t("remainingCreditLabel")}</Text>
+                <Text className="font-mono-medium text-[22px] text-auth-warningInk">
+                  {remainingCredit === null ? "—" : formatMoney(remainingCredit)}
+                </Text>
               </View>
-            ) : (
-              <Text className="font-sans text-sm text-richBlack">{t("changeLabel")}: —</Text>
-            )}
+            ) : change !== null ? (
+              <View className="flex-row items-center justify-between rounded-[10px] bg-brand-softGreen px-[14px] py-[12px]">
+                <Text className="font-sans-semibold text-[16px] text-brand-deepGreen">{t("giveChangeLabel")}</Text>
+                <Text className="font-mono-medium text-[26px] text-brand-deepGreen">{formatMoney(change)}</Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
         {paymentType !== "cash" ? (
-          <View className="gap-3 rounded-lg bg-white p-4">
-            <View className="flex-row gap-2">
+          <View className="gap-[12px] rounded-xl border border-auth-fieldBorder bg-white p-[16px]">
+            <View className="flex-row gap-[8px]">
               <Pressable
                 onPress={() => setNewCustomer(false)}
-                className={`flex-1 items-center rounded-lg border py-2 ${!newCustomer ? "border-brand-green bg-brand-softGreen" : "border-midGray bg-white"} active:opacity-70`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !newCustomer }}
+                className={`h-[44px] flex-1 items-center justify-center rounded-[10px] border ${!newCustomer ? "border-brand-green bg-brand-softGreen" : "border-fieldBorder bg-white"} active:opacity-70`}
               >
-                <Text className={`font-sans-medium text-sm ${!newCustomer ? "text-brand-green" : "text-richBlack"}`}>
+                <Text className={`font-sans-semibold text-[15px] ${!newCustomer ? "text-brand-deepGreen" : "text-auth-label"}`}>
                   {t("existingLabel")}
                 </Text>
               </Pressable>
               <Pressable
                 onPress={() => setNewCustomer(true)}
-                className={`flex-1 items-center rounded-lg border py-2 ${newCustomer ? "border-brand-green bg-brand-softGreen" : "border-midGray bg-white"} active:opacity-70`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: newCustomer }}
+                className={`h-[44px] flex-1 items-center justify-center rounded-[10px] border ${newCustomer ? "border-brand-green bg-brand-softGreen" : "border-fieldBorder bg-white"} active:opacity-70`}
               >
-                <Text className={`font-sans-medium text-sm ${newCustomer ? "text-brand-green" : "text-richBlack"}`}>
+                <Text className={`font-sans-semibold text-[15px] ${newCustomer ? "text-brand-deepGreen" : "text-auth-label"}`}>
                   {t("newCustomerLabel")}
                 </Text>
               </Pressable>
@@ -706,13 +744,14 @@ export default function CheckoutScreen() {
                   value={customerName}
                   onChangeText={setCustomerName}
                   placeholder={t("customerNamePlaceholder")}
-                  className="rounded-lg border border-midGray p-3"
+                  className={FIELD_CLASS}
                 />
                 <TextInput
                   value={customerPhone}
                   onChangeText={setCustomerPhone}
                   placeholder={t("customerPhonePlaceholder")}
-                  className="rounded-lg border border-midGray p-3"
+                  keyboardType="phone-pad"
+                  className={FIELD_CLASS}
                 />
               </>
             ) : (
@@ -725,65 +764,110 @@ export default function CheckoutScreen() {
                     void loadCustomers(value);
                   }}
                   placeholder={t("searchCustomersPlaceholder")}
-                  className="rounded-lg border border-midGray p-3"
+                  className={FIELD_CLASS}
                 />
                 {customers.map((row) => (
                   <Pressable
                     key={row.id}
                     onPress={() => setCustomerId(row.id)}
-                    className={`rounded-lg border p-3 ${customerId === row.id ? "border-brand-green bg-brand-softGreen" : "border-midGray"} active:opacity-70`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: customerId === row.id }}
+                    className={`rounded-xl border px-[14px] py-[10px] ${customerId === row.id ? "border-brand-green bg-brand-softGreen" : "border-fieldBorder bg-white"} active:opacity-70`}
                   >
-                    <Text className="font-sans-medium text-richBlack">{row.name}</Text>
-                    <Text className="text-xs text-midGray">{row.phone}</Text>
+                    <Text className="font-sans-semibold text-[15px] text-richBlack">{row.name}</Text>
+                    <Text className="font-sans text-[13px] text-midGray">{row.phone}</Text>
                   </Pressable>
                 ))}
               </>
             )}
           </View>
         ) : null}
-        <View className="gap-3 rounded-lg bg-white p-4">
-          <Text className="font-sans-semibold text-richBlack">{t("prescriptionOptionalLabel")}</Text>
-          {items.some((item) => item.requiresPrescription) ? (
-            <View className="flex-row items-start gap-2 rounded-xl bg-[#FEF3C7] p-3">
-              <Feather name="alert-triangle" size={16} color="#92400E" />
-              <Text className="flex-1 font-sans text-xs text-[#92400E]">
-                {t("prescriptionMedicineWarningLabel")}
-              </Text>
-            </View>
+        <View className="overflow-hidden rounded-xl border border-auth-fieldBorder bg-white">
+          {canDiscount ? (
+            <>
+              <DisclosureRow
+                icon="tag"
+                title={t("discountLabel")}
+                value={discountAmount > 0 ? `-${formatMoney(discountAmount)}` : t("noDiscountValue")}
+                isValueMoney={discountAmount > 0}
+                isOpen={isDiscountOpen}
+                hasDivider={false}
+                onPress={() => setIsDiscountOpen((open) => !open)}
+              />
+              {isDiscountOpen ? (
+                <View className="px-[16px] pb-[16px]">
+                  <DiscountFields
+                    type={discountType}
+                    text={discountText}
+                    onChange={(next) => {
+                      setDiscountType(next.type);
+                      setDiscountText(next.text);
+                      // Unchanged: ANY discount edit invalidates the stale quote. The
+                      // single callback exists so this stays one call, not two that
+                      // can drift apart.
+                      resetQuote();
+                    }}
+                    errorMessage={discountError}
+                  />
+                </View>
+              ) : null}
+            </>
           ) : null}
-          <TextInput
-            value={prescriptionNo}
-            onChangeText={setPrescriptionNo}
-            placeholder={t("prescriptionNumberPlaceholder")}
-            className="rounded-lg border border-midGray p-3"
+          <DisclosureRow
+            icon="paperclip"
+            title={t("prescriptionLabel")}
+            value={hasPrescription ? t("addedValue") : t("optionalValue")}
+            isValueMoney={false}
+            isOpen={isPrescriptionOpen}
+            hasDivider={canDiscount}
+            onPress={() => setIsPrescriptionOpen((open) => !open)}
           />
-          <TextInput
-            value={patientName}
-            onChangeText={setPatientName}
-            placeholder={t("patientNamePlaceholder")}
-            className="rounded-lg border border-midGray p-3"
-          />
-          <TextInput
-            value={prescriberName}
-            onChangeText={setPrescriberName}
-            placeholder={t("prescriberNamePlaceholder")}
-            className="rounded-lg border border-midGray p-3"
-          />
-          <Pressable
-            onPress={() => setScannerVisible(true)}
-            className="flex-row items-center justify-center gap-2 rounded-lg border border-brand-green p-3 active:opacity-70"
-          >
-            <Feather name="camera" size={16} color="#059669" />
-            <Text className="font-sans-medium text-brand-green">
-              {imageUri
-                ? t("retakePrescriptionImageLabel")
-                : t("attachPrescriptionImageLabel")}
-            </Text>
-          </Pressable>
-          {imageUri ? (
-            <Text className="text-xs text-midGray">
-              {t("imageCapturedHint")}
-            </Text>
+          {isPrescriptionOpen ? (
+            <View className="gap-[12px] px-[16px] pb-[16px]">
+              {needsPrescription ? (
+                <View className="flex-row items-start gap-[8px] rounded-[10px] bg-warningBg p-[12px]">
+                  <Feather name="alert-triangle" size={16} color={colors.authWarningInk} />
+                  <Text className="flex-1 font-sans text-[13px] text-auth-warningInk">
+                    {t("prescriptionMedicineWarningLabel")}
+                  </Text>
+                </View>
+              ) : null}
+              <TextInput
+                value={prescriptionNo}
+                onChangeText={setPrescriptionNo}
+                placeholder={t("prescriptionNumberPlaceholder")}
+                className={FIELD_CLASS}
+              />
+              <TextInput
+                value={patientName}
+                onChangeText={setPatientName}
+                placeholder={t("patientNamePlaceholder")}
+                className={FIELD_CLASS}
+              />
+              <TextInput
+                value={prescriberName}
+                onChangeText={setPrescriberName}
+                placeholder={t("prescriberNamePlaceholder")}
+                className={FIELD_CLASS}
+              />
+              <Pressable
+                onPress={() => setScannerVisible(true)}
+                accessibilityRole="button"
+                className="h-[48px] flex-row items-center justify-center gap-[8px] rounded-xl border border-brand-green bg-white active:opacity-70"
+              >
+                <Feather name="camera" size={18} color={colors.brandGreen} />
+                <Text className="font-sans-semibold text-[15px] text-brand-green">
+                  {imageUri
+                    ? t("retakePrescriptionImageLabel")
+                    : t("attachPrescriptionImageLabel")}
+                </Text>
+              </Pressable>
+              {imageUri ? (
+                <Text className="font-sans text-[13px] text-midGray">
+                  {t("imageCapturedHint")}
+                </Text>
+              ) : null}
+            </View>
           ) : null}
         </View>
         <PrescriptionLinesReview
@@ -800,53 +884,64 @@ export default function CheckoutScreen() {
             setPrescriptionNotice(null);
           }}
         />
-        {error ? <Text className="font-sans text-sm text-error">{error}</Text> : null}
+        {/* Kept, but small and out of the thumb's way (founder 2026-12-15). */}
         <Pressable
-          onPress={confirm}
-          disabled={submitting || hasStockIssue}
-          accessibilityLabel={
-            hasStockIssue
-              ? t("insufficientStockLabel")
-              : quoteConfirmed
-                ? t("confirmRefreshedTotalLabel")
-                : t("confirmSaleLabel")
-          }
-          className="items-center rounded-lg bg-brand-green py-4 disabled:opacity-50 active:opacity-70"
+          onPress={() => void cancelCurrent()}
+          accessibilityRole="button"
+          accessibilityLabel={t("cancelSaleLabel")}
+          hitSlop={8}
+          className="items-center self-center px-[12px] py-[8px] active:opacity-70"
         >
-          <Text className="font-sans-semibold text-white">
-            {hasStockIssue
-              ? t("insufficientStockLabel")
-              : submitting
-                ? t("savingSaleLabel")
-                : quoteConfirmed
-                  ? t("confirmRefreshedTotalLabel")
-                  : t("confirmSaleLabel")}
-          </Text>
+          <Text className="font-sans-semibold text-[15px] text-error">{t("cancelSaleLabel")}</Text>
         </Pressable>
-        <View className="flex-row gap-3">
+      </ScrollView>
+      {/* Fixed to the foot of the screen; the tab bar is hidden on this step
+          (components/navigation/AppNavigationShell.tsx). */}
+      <View
+        className="gap-[10px] border-t border-auth-fieldBorder bg-white px-[16px] pt-[14px]"
+        style={{ paddingBottom: 14 + bottomInset }}
+      >
+        {error ? <Text className="font-sans text-[14px] text-error">{error}</Text> : null}
+        <View className="flex-row gap-[12px]">
           {!resumedDraftId ? (
             <Pressable
               onPress={() => void hold()}
               disabled={holding}
               accessibilityRole="button"
               accessibilityLabel={t("holdSaleLabel")}
-              className="flex-1 items-center rounded-lg border border-brand-green py-3 disabled:opacity-50 active:opacity-70"
+              className="h-[56px] w-[116px] flex-row items-center justify-center gap-[8px] rounded-xl border border-fieldBorder bg-white px-[8px] active:opacity-70 disabled:opacity-50"
             >
-              <Text className="font-sans-semibold text-brand-green">
+              <Feather name="pause-circle" size={18} color={colors.authLabel} />
+              <Text numberOfLines={1} adjustsFontSizeToFit className="font-sans-semibold text-[16px] text-auth-label">
                 {holding ? t("holdingSaleLabel") : t("holdSaleLabel")}
               </Text>
             </Pressable>
           ) : null}
           <Pressable
-            onPress={() => void cancelCurrent()}
+            onPress={confirm}
+            disabled={submitting || hasStockIssue}
             accessibilityRole="button"
-            accessibilityLabel={t("cancelSaleLabel")}
-            className="flex-1 items-center rounded-lg border border-error py-3 active:opacity-70"
+            accessibilityLabel={
+              hasStockIssue
+                ? t("insufficientStockLabel")
+                : quoteConfirmed
+                  ? t("confirmRefreshedTotalLabel")
+                  : t("confirmSaleLabel")
+            }
+            className="h-[56px] flex-1 items-center justify-center rounded-xl bg-brand-green px-[8px] active:opacity-70 disabled:opacity-50"
           >
-            <Text className="font-sans-semibold text-error">{t("cancelSaleLabel")}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit className="font-sans-bold text-[19px] text-white">
+              {hasStockIssue
+                ? t("insufficientStockLabel")
+                : submitting
+                  ? t("savingSaleLabel")
+                  : quoteConfirmed
+                    ? t("confirmRefreshedTotalLabel")
+                    : t("confirmSaleLabel")}
+            </Text>
           </Pressable>
         </View>
-      </ScrollView>
+      </View>
       <MedicineTextScanner
         visible={scannerVisible}
         mode="prefill"
@@ -856,102 +951,6 @@ export default function CheckoutScreen() {
         onImageCaptured={setImageUri}
         onCaptureRecognition={(text) => void handlePrescriptionRecognition(text)}
       />
-    </View>
-  );
-}
-
-// The prototype's per-line editable Checkout row — reuses Cart's own
-// updateQuantity/removeItem actions and applyDiscount, never a second
-// quantity/pricing implementation. Live subtotal/discount/total
-// recalculation above falls out of this for free: updateQuantity/removeItem
-// mutate the shared cart store, and subtotal is a reactive Zustand selector
-// (state.total()), so every keystroke here re-renders the totals block.
-function CheckoutLineRow({
-  item,
-  t,
-  formatNumber,
-  formatMoney,
-  onQuantityChange,
-  onRemove,
-}: {
-  item: CartLine;
-  t: (key: CatalogKey) => string;
-  formatNumber: (value: number) => string;
-  formatMoney: (value: Paisa) => string;
-  onQuantityChange: (quantity: number) => void;
-  onRemove: () => void;
-}) {
-  const lineTotal = applyDiscount(
-    item.unitPrice,
-    item.quantity,
-    item.discount,
-  ).lineTotal;
-  const maximum = item.availableQuantity ?? Number.MAX_SAFE_INTEGER;
-  const overStock = item.quantity > maximum;
-
-  return (
-    <View className="gap-1.5">
-      <View className="flex-row items-start justify-between gap-2">
-        <View className="flex-1">
-          <Text className="font-sans text-sm text-richBlack">
-            {item.medicineName}
-          </Text>
-          <Text className="font-mono text-xs text-midGray">
-            {formatMoney(item.unitPrice)} × {formatNumber(item.quantity)} ={" "}
-            {formatMoney(lineTotal)}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-1.5">
-          <Pressable
-            onPress={() => onQuantityChange(Math.max(1, item.quantity - 1))}
-            accessibilityRole="button"
-            accessibilityLabel={`Decrease ${item.medicineName} quantity`}
-            className="h-7 w-7 items-center justify-center rounded-full bg-[#F3F4F6] active:opacity-70"
-          >
-            <Feather name="minus" size={13} color="#6B7280" />
-          </Pressable>
-          <TextInput
-            value={String(item.quantity)}
-            onChangeText={(value) => {
-              const parsed = Number.parseInt(value, 10);
-              if (Number.isInteger(parsed) && parsed > 0)
-                onQuantityChange(parsed);
-            }}
-            onBlur={() => {
-              if (item.quantity < 1) onQuantityChange(1);
-            }}
-            selectTextOnFocus
-            keyboardType="number-pad"
-            accessibilityLabel={`${item.medicineName} quantity`}
-            style={{ paddingVertical: 0 }}
-            className={`h-11 w-12 rounded-lg border text-center font-sans-semibold text-sm text-richBlack ${overStock ? "border-error bg-errorBg" : "border-midGray bg-white"}`}
-          />
-          <Pressable
-            onPress={() => onQuantityChange(item.quantity + 1)}
-            accessibilityRole="button"
-            accessibilityLabel={`Increase ${item.medicineName} quantity`}
-            className="h-7 w-7 items-center justify-center rounded-full bg-brand-softGreen active:opacity-70"
-          >
-            <Feather name="plus" size={13} color="#059669" />
-          </Pressable>
-          <Pressable
-            onPress={onRemove}
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${item.medicineName}`}
-            className="h-7 w-7 items-center justify-center rounded-full bg-errorBg active:opacity-70"
-          >
-            <Feather name="trash-2" size={13} color="#DC2626" />
-          </Pressable>
-        </View>
-      </View>
-      {overStock ? (
-        <View className="flex-row items-start gap-2 rounded-lg bg-errorBg p-2">
-          <Feather name="alert-triangle" size={12} color="#DC2626" />
-          <Text className="flex-1 font-sans text-xs text-error">
-            {t("insufficientStockAvailableLabel")} {formatNumber(maximum)}
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 }

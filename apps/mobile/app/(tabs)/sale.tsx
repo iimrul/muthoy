@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Modal, Pressable, View } from "react-native";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { FlatList, Modal, Pressable, ScrollView, View, type ViewStyle } from "react-native";
 import { Text } from "../../components/ui/Text";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
-import { asPaisa } from "@muthoy/types";
-import { daysUntilExpiry } from "@muthoy/utils";
+import { colors } from "@muthoy/constants";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { LiveStripScanner } from "../../components/scanner/LiveStripScanner";
 import { showToast } from "../../components/ui/Toast";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { SkeletonList, SkeletonRegion } from "../../components/ui/Skeleton";
-import { StandardHeader } from "../../components/ui/StandardHeader";
+import { DosageFormTag } from "../../components/medicine/DosageFormBadge";
+import {
+  EXPIRY_TONE_CLASS,
+  LOW_STOCK_LIMIT,
+  expiryNote,
+} from "../../components/sale/SaleParts";
 import {
   listSaleInsights,
   searchMedicinesForSale,
@@ -23,30 +28,46 @@ import {
   type BarcodeCandidate,
 } from "../../db/inventory";
 import { createLatestRequestGuard } from "../../domain/latestRequestGuard";
+import { fillTemplate } from "../../i18n/display";
 import { useCartStore } from "../../state/cartStore";
 import { useI18n } from "../../state/localeStore";
 import { useSessionStore } from "../../state/sessionStore";
+import { useHeldSaleCount } from "../../state/useHeldSaleCount";
+import { usePermission } from "../../state/usePermission";
 import { useUnreadCount } from "../../state/useUnreadCount";
 import { subscribeToSyncCompletion } from "../../sync";
-import { DosageFormTag } from "../../components/medicine/DosageFormBadge";
 
 const FILTER_PILLS = [
-  { value: "all", icon: "shopping-bag", labelKey: "allMedicineLabel" },
-  { value: "recent", icon: "clock", labelKey: "recentSalesLabel" },
-  { value: "top", icon: "trending-up", labelKey: "topSalesLabel" },
-  { value: "favorites", icon: "star", labelKey: "favoritesLabel" },
+  { value: "all", labelKey: "saleFilterAll" },
+  { value: "recent", labelKey: "saleFilterRecent" },
+  { value: "top", labelKey: "saleFilterTop" },
+  { value: "favorites", labelKey: "saleFilterFavorites" },
 ] as const;
 
-const NEAR_EXPIRY_DAYS = 60;
+/** Room under the list for the cart bar, so the last row can scroll clear of it. */
+const CART_BAR_ROOM = 84;
+const LIST_FOOT_ROOM = 16;
+
+const styles = {
+  cartBar: {
+    elevation: 4,
+    shadowColor: colors.richBlack,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  },
+} as const satisfies Record<string, ViewStyle>;
 
 export default function SaleEntryScreen() {
-  const { t, formatNumber, formatMoney } = useI18n();
+  const { t, locale, formatNumber, formatMoney } = useI18n();
+  const topInset = useContext(SafeAreaInsetsContext)?.top ?? 0;
   const session = useSessionStore((state) => state.session);
   const unreadCount = useUnreadCount(session?.shopId, session?.userId);
+  const { isAllowed: canSell } = usePermission("sale_entry");
+  const heldCount = useHeldSaleCount(session?.shopId, session?.userId, canSell);
   const addItem = useCartStore((state) => state.addItem);
-  const cartCount = useCartStore((state) =>
-    state.items.reduce((sum, item) => sum + item.quantity, 0),
-  );
+  const cartItems = useCartStore((state) => state.items);
+  const cartTotal = useCartStore((state) => state.total());
   // app/scan.tsx hands a scan over here for correction, carrying the
   // recognised text as a route param, so the manual search opens pre-filled
   // rather than making the user retype what the camera already read.
@@ -258,77 +279,88 @@ export default function SaleEntryScreen() {
     });
   };
 
+  const inCart = new Map(cartItems.map((line) => [line.medicineId, line.quantity]));
+  const unreadLabel = unreadCount > 9 ? `${formatNumber(9)}+` : formatNumber(unreadCount);
+  const cartBarLabel = fillTemplate(
+    t(cartItems.length === 1 ? "saleCartBarOne" : "saleCartBarMany"),
+    { count: formatNumber(cartItems.length) },
+  );
+
   return (
     <View className="flex-1 bg-canvas">
-      <StandardHeader
-        title={t("sale")}
-        onBellPress={() => router.push("/notifications")}
-        unreadCount={unreadCount}
-      />
-      <View className="flex-row gap-3 p-4 pb-2">
-        <View className="relative flex-1">
-          <View className="absolute inset-y-0 left-3 z-10 items-center justify-center">
-            <Feather name="search" size={18} color="#6B7280" />
-          </View>
-          <TextInput
-            value={query}
-            onChangeText={handleQueryChange}
-            placeholder={t("searchMedicineOrGenericPlaceholder")}
-            accessibilityLabel={t("searchMedicineOrGenericPlaceholder")}
-            autoCapitalize="none"
-            className="rounded-lg border border-midGray bg-white py-3 pl-10 pr-4 font-sans text-base text-richBlack"
-          />
+      <View className="flex-row items-center justify-between gap-[12px] pl-[20px] pr-[16px]" style={{ paddingTop: topInset + 24 }}>
+        <Text accessibilityRole="header" numberOfLines={1} className="shrink font-sans-bold text-[24px] text-richBlack">
+          {t("sale")}
+        </Text>
+        <View className="flex-row items-center gap-[8px]">
+          <Pressable
+            onPress={() => router.push("/sale/held")}
+            accessibilityRole="button"
+            accessibilityLabel={heldCount ? `${t("heldSalesLabel")} ${formatNumber(heldCount)}` : t("heldSalesLabel")}
+            className="h-[44px] flex-row items-center gap-[6px] rounded-full border border-auth-fieldBorder bg-white px-[14px] active:opacity-70"
+          >
+            <Feather name="pause-circle" size={16} color={colors.authLabel} />
+            <Text className="font-sans-semibold text-[14px] text-auth-label">
+              {heldCount ? `${t("heldSalesLabel")} ${formatNumber(heldCount)}` : t("heldSalesLabel")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push("/notifications")}
+            accessibilityRole="button"
+            accessibilityLabel={fillTemplate(t("headerNotificationsLabel"), { count: formatNumber(unreadCount) })}
+            className="h-[44px] w-[44px] items-center justify-center rounded-full border border-auth-fieldBorder bg-white active:opacity-70"
+          >
+            <Feather name="bell" size={20} color={colors.authLabel} />
+            {unreadCount > 0 ? (
+              <View className="absolute right-[2px] top-[2px] h-[18px] min-w-[18px] items-center justify-center rounded-full bg-error px-[4px]">
+                <Text className="font-sans-bold text-xs text-white">{unreadLabel}</Text>
+              </View>
+            ) : null}
+          </Pressable>
         </View>
+      </View>
+      <View className="mx-[16px] mt-[14px] h-[52px] flex-row items-center gap-[10px] rounded-xl border border-fieldBorder bg-white pl-[14px] pr-[6px]">
+        <Feather name="search" size={20} color={colors.midGray} />
+        <TextInput
+          value={query}
+          onChangeText={handleQueryChange}
+          placeholder={t("searchMedicineOrGenericPlaceholder")}
+          accessibilityLabel={t("searchMedicineOrGenericPlaceholder")}
+          autoCapitalize="none"
+          className="h-[50px] min-w-0 flex-1 font-sans text-[16px] text-richBlack"
+        />
         <Pressable
           onPress={() => setIsScannerVisible(true)}
           accessibilityRole="button"
           accessibilityLabel={t("scanMedicineStripLabel")}
-          className="w-14 items-center justify-center rounded-lg border border-midGray bg-white active:opacity-80"
+          className="h-[40px] w-[40px] items-center justify-center rounded-[10px] bg-brand-softGreen active:opacity-70"
         >
-          <Feather name="camera" size={20} color="#059669" />
-        </Pressable>
-        <Pressable
-          onPress={() => router.push("/sale/cart")}
-          accessibilityRole="button"
-          accessibilityLabel={`${t("cartTitle")}: ${cartCount}`}
-          className="min-w-14 flex-row items-center justify-center gap-1.5 rounded-lg bg-brand-green px-3 active:opacity-80"
-        >
-          <Feather name="shopping-cart" size={16} color="#FFFFFF" />
-          <Text className="font-mono text-base text-white">
-            {formatNumber(cartCount)}
-          </Text>
-        </Pressable>
-        <Pressable
-          onPress={() => router.push("/sale/held")}
-          accessibilityLabel={t("heldSalesLabel")}
-          className="flex-row items-center gap-1 rounded-lg border border-midGray bg-white px-3 active:opacity-70"
-        >
-          <Feather name="clock" size={14} color="#1A1A1A" />
-          <Text className="text-xs text-richBlack">
-            {t("heldSalesLabel")}
-          </Text>
+          <Feather name="camera" size={20} color={colors.authHeroEnd} />
         </Pressable>
       </View>
       {!query.trim() ? (
-        <View className="flex-row gap-2 px-4 pb-2">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          className="mt-[12px] grow-0"
+          contentContainerClassName="gap-[8px] px-[16px]"
+        >
           {FILTER_PILLS.map((pill) => {
             const active = mode === pill.value;
             return (
               <Pressable
                 key={pill.value}
                 onPress={() => setMode(pill.value)}
-                className={`flex-row items-center gap-1.5 rounded-full px-3 py-2 ${
-                  active ? "bg-brand-green" : "bg-white"
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                className={`h-[36px] items-center justify-center rounded-full ${
+                  active ? "bg-auth-heroEnd px-[16px]" : "border border-auth-fieldBorder bg-white px-[14px]"
                 } active:opacity-70`}
               >
-                <Feather
-                  name={pill.icon}
-                  size={13}
-                  color={active ? "#FFFFFF" : "#3D4A42"}
-                />
                 <Text
-                  className={`font-sans-medium text-xs ${
-                    active ? "text-white" : "text-richBlack"
+                  className={`font-sans-semibold text-[14px] ${
+                    active ? "text-white" : "text-auth-label"
                   }`}
                 >
                   {t(pill.labelKey)}
@@ -336,15 +368,15 @@ export default function SaleEntryScreen() {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       ) : null}
       {searchError ? (
-        <Text className="px-4 pb-2 font-sans text-sm text-error">
+        <Text className="mx-[20px] mt-[10px] font-sans text-[14px] text-error">
           {searchError}
         </Text>
       ) : null}
       {scanFeedback ? (
-        <Text className="px-4 pb-2 font-sans text-sm text-brand-green">
+        <Text className="mx-[20px] mt-[10px] font-sans text-[14px] text-brand-deepGreen">
           {scanFeedback}
         </Text>
       ) : null}
@@ -352,7 +384,7 @@ export default function SaleEntryScreen() {
         data={results}
         keyExtractor={(item) => item.medicineId}
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="flex-grow gap-3 p-4"
+        contentContainerClassName="flex-grow px-[16px] pt-[12px]"
         ListEmptyComponent={
           !hasLoaded && !query.trim() ? (
             <SkeletonRegion>
@@ -378,127 +410,111 @@ export default function SaleEntryScreen() {
           />
           )
         }
+        ListFooterComponent={
+          <View style={{ paddingBottom: cartItems.length > 0 ? CART_BAR_ROOM : LIST_FOOT_ROOM }}>
+            {query.trim() && results.length === 50 ? (
+              <View className="mt-[12px] rounded-xl bg-warningBg p-[12px]">
+                <Text className="text-center font-sans-semibold text-[14px] text-auth-warningInk">
+                  {t("moreThanFiftyResultsLabel")}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        }
         renderItem={({ item, index }) => {
           const stock = item.activeBatch.quantityAvailable;
-          const days = daysUntilExpiry(item.activeBatch.expiryDate, new Date());
-          const nearExpiry = days !== null && days < NEAR_EXPIRY_DAYS;
+          const quantityInCart = inCart.get(item.medicineId) ?? 0;
+          const expiry = expiryNote(item.activeBatch.expiryDate, { t, locale, formatNumber });
+          const isPromoted = item.promotionBps > 0;
+          const stockText =
+            stock === 0
+              ? t("outOfStockLabel")
+              : fillTemplate(t(stock <= LOW_STOCK_LIMIT ? "saleRowLowStock" : "saleRowStock"), {
+                  count: formatNumber(stock),
+                });
+          // The rows draw one card between them: outer edges in the card
+          // border, a light rule between rows.
+          const edges = `${index === 0 ? "rounded-t-xl border-t border-t-auth-fieldBorder" : "border-t border-t-auth-neutralFill"} ${index === results.length - 1 ? "rounded-b-xl border-b border-b-auth-fieldBorder" : ""}`;
           return (
             <Pressable
               onPress={() => handleAddResult(item)}
               accessibilityRole="button"
               accessibilityLabel={`Add ${item.name} to cart`}
-              className="relative flex-row items-start justify-between rounded-xl border border-[#E5E7EB] bg-white p-4 active:opacity-80"
+              accessibilityHint={
+                quantityInCart > 0
+                  ? fillTemplate(t("inCartQuantityLabel"), { name: item.name, count: formatNumber(quantityInCart) })
+                  : undefined
+              }
+              className={`flex-row gap-[12px] border-x border-auth-fieldBorder bg-white py-[12px] pl-[16px] pr-[14px] active:bg-auth-neutralFill ${edges}`}
             >
-              {index === 0 && !query.trim() ? (
-                <View className="absolute bottom-1/4 left-0 top-1/4 w-1 rounded-r-full bg-[#85F8C4]" />
-              ) : null}
-              <View className={`flex-1 gap-1 pr-3 ${index === 0 && !query.trim() ? "pl-2" : ""}`}>
-                <Text className="font-sans-bold text-base text-richBlack">
-                  {item.name}
-                </Text>
-                {/* Tablet vs capsule of the same name, told apart at a glance. */}
-                <DosageFormTag type={item.type} strength={item.strength} />
+              <View className="min-w-0 flex-1 gap-[2px]">
+                <View className="flex-row flex-wrap items-center gap-[6px]">
+                  <Text numberOfLines={1} className="shrink font-sans-semibold text-[16px] text-richBlack">
+                    {item.name}
+                  </Text>
+                  {/* Tablet vs capsule of the same name, told apart at a glance. */}
+                  <DosageFormTag type={item.type} strength={item.strength} />
+                </View>
                 {item.generic || item.manufacturer ? (
-                  <Text className="font-sans-medium text-xs text-midGray">
-                    {[item.generic, item.manufacturer]
-                      .filter(Boolean)
-                      .join(" • ")}
+                  <Text numberOfLines={1} className="font-sans text-[13px] text-midGray">
+                    {[item.generic, item.manufacturer].filter(Boolean).join(" · ")}
                   </Text>
                 ) : null}
-                {item.activeBatchNo || item.activeBatch.expiryDate ? (
+                <View className="flex-row flex-wrap items-center">
                   <Text
-                    className={`font-sans text-xs ${nearExpiry ? "font-sans-semibold text-error" : "text-midGray"}`}
+                    className={`text-[13px] ${stock <= LOW_STOCK_LIMIT ? "font-sans-semibold text-error" : "font-sans text-gray-600"}`}
                   >
-                    {item.activeBatchNo
-                      ? `${t("batchNumberLabel")} #${item.activeBatchNo}`
-                      : t("batchNumberLabel")}
-                    {item.activeBatch.expiryDate
-                      ? ` · ${t("expiryShortLabel")}: ${item.activeBatch.expiryDate}`
-                      : ""}
-                    {days !== null ? ` (${formatNumber(days)}${t("dayShortLabel")})` : ""}
+                    {stockText}
                   </Text>
-                ) : null}
-                <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
-                  {stock > 20 ? (
-                    <View className="rounded bg-[#A6F2D1] px-2 py-0.5">
-                      <Text className="font-sans-bold text-xs text-[#237157]">
-                        {t("inStockLabel")}: {formatNumber(stock)}
-                      </Text>
-                    </View>
-                  ) : stock > 0 ? (
-                    <View className="rounded bg-[#FFDAD7] px-2 py-0.5">
-                      <Text className="font-sans-bold text-xs text-[#7F2928]">
-                        {t("lowStock")}: {formatNumber(stock)}
-                      </Text>
-                    </View>
-                  ) : (
-                    <View className="rounded bg-[#E5E7EB] px-2 py-0.5">
-                      <Text className="font-sans-bold text-xs text-[#6B7280]">
-                        {t("outOfStockLabel")}
-                      </Text>
-                    </View>
-                  )}
-                  {item.promotionBps > 0 ? (
-                    <View className="flex-row items-center gap-1 rounded bg-brand-green px-2 py-0.5">
-                      <Feather name="tag" size={9} color="#FFFFFF" />
-                      <Text className="font-sans-bold text-xs text-white">
-                        {formatNumber(Math.round(item.promotionBps / 100))}% {t("offLabel")}
-                      </Text>
-                    </View>
+                  {expiry ? (
+                    <>
+                      <Text className="font-sans text-[13px] text-auth-placeholder"> · </Text>
+                      <Text className={`text-[13px] ${EXPIRY_TONE_CLASS[expiry.tone]}`}>{expiry.text}</Text>
+                    </>
                   ) : null}
                 </View>
               </View>
-              <View className="items-end gap-2">
-                {item.promotionBps > 0 ? (
-                  <>
-                    <Text className="font-mono text-xs text-midGray line-through">
+              <View className="items-end gap-[6px]">
+                <View className="flex-row items-baseline gap-[6px]">
+                  {isPromoted ? (
+                    <Text className="font-mono text-[13px] text-midGray line-through">
                       {formatMoney(item.originalUnitPrice)}
                     </Text>
-                  </>
-                ) : null}
-                <Text className="font-mono text-base text-brand-green">
-                  {formatMoney(item.activeBatch.salePrice)}
-                </Text>
-                {item.promotionBps > 0 ? (
-                  <Text className="font-sans-bold text-xs text-brand-green">
-                    {t("saveLabel")} {formatMoney(asPaisa(item.originalUnitPrice - item.activeBatch.salePrice))}
+                  ) : null}
+                  <Text className={`font-mono-medium text-[16px] ${isPromoted ? "text-brand-green" : "text-richBlack"}`}>
+                    {formatMoney(item.activeBatch.salePrice)}
                   </Text>
-                ) : null}
-                <View
-                  className={`h-10 w-10 items-center justify-center rounded-full ${stock === 0 ? "bg-[#E5E7EB]" : "bg-brand-green"}`}
-                >
-                  <Feather
-                    name="shopping-cart"
-                    size={18}
-                    color={stock === 0 ? "#9CA3AF" : "#FFFFFF"}
-                  />
                 </View>
+                {quantityInCart > 0 ? (
+                  <View className="h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-brand-green px-[6px]">
+                    <Text className="font-sans-bold text-[17px] text-white">{formatNumber(quantityInCart)}</Text>
+                  </View>
+                ) : (
+                  <View className={`h-[44px] w-[44px] items-center justify-center rounded-xl ${stock === 0 ? "bg-auth-neutralFill" : "bg-brand-softGreen"}`}>
+                    <Feather name="plus" size={20} color={stock === 0 ? colors.authPlaceholder : colors.authHeroEnd} />
+                  </View>
+                )}
               </View>
             </Pressable>
           );
         }}
       />
-      {query.trim() && results.length === 50 ? (
-        <View className="mx-4 mb-3 rounded-xl border border-[#F59E0B] bg-[#FEF3C7] p-3">
-          <Text className="text-center font-sans-semibold text-sm text-[#92400E]">
-            {t("moreThanFiftyResultsLabel")}
-          </Text>
-        </View>
-      ) : null}
-      {cartCount > 0 ? (
+      {cartItems.length > 0 ? (
         <Pressable
-          onPress={() => router.push("/sale/checkout")}
-          className="absolute bottom-4 right-4 items-center gap-1 rounded-2xl border-2 border-brand-deepGreen bg-white px-4 py-3 active:opacity-70"
+          onPress={() => router.push("/sale/cart")}
+          accessibilityRole="button"
+          accessibilityLabel={`${cartBarLabel}, ${formatMoney(cartTotal)}. ${t("viewCartAction")}`}
+          className="absolute bottom-[12px] left-[16px] right-[16px] h-[60px] flex-row items-center justify-between rounded-xl bg-auth-heroEnd px-[16px] active:opacity-70"
+          style={styles.cartBar}
         >
-          <View className="flex-row items-center gap-1.5">
-            <Feather name="shopping-cart" size={14} color="#006948" />
-            <Text className="font-sans-bold text-xs text-brand-deepGreen">
-              {t("checkoutTitle")}
-            </Text>
+          <View>
+            <Text className="font-sans text-[13px] text-auth-ringEnd">{cartBarLabel}</Text>
+            <Text className="font-mono-medium text-[18px] text-white">{formatMoney(cartTotal)}</Text>
           </View>
-          <Text className="font-mono text-sm text-brand-deepGreen">
-            {formatMoney(useCartStore.getState().total())}
-          </Text>
+          <View className="flex-row items-center gap-[4px]">
+            <Text className="font-sans-bold text-[16px] text-white">{t("viewCartAction")}</Text>
+            <Feather name="chevron-right" size={20} color={colors.white} />
+          </View>
         </Pressable>
       ) : null}
       {/* The same live scanner app/scan.tsx renders (founder decision

@@ -414,6 +414,8 @@ describe('checkout remediation', () => {
     fireEvent.click(screen.getByLabelText('Confirm sale'));
     await screen.findByLabelText('Confirm refreshed total');
 
+    // The lines sit folded under the total (UI polish step 5).
+    fireEvent.click(screen.getByLabelText('Show medicines'));
     fireEvent.click(screen.getByLabelText('Increase Napa quantity'));
     await screen.findByLabelText('Confirm sale');
     fireEvent.click(screen.getByLabelText('Confirm sale'));
@@ -460,6 +462,8 @@ describe('checkout remediation', () => {
     fireEvent.click(screen.getByText('New customer'));
     fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: 'Rahim' } });
     fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '01700000000' } });
+    // The prescription fields open from their own row (UI polish step 5).
+    fireEvent.click(screen.getByLabelText('Prescription'));
     fireEvent.change(screen.getByLabelText('Prescription number'), { target: { value: 'RX-10' } });
     fireEvent.change(screen.getByLabelText('Patient name'), { target: { value: 'Karim' } });
     fireEvent.change(screen.getByLabelText('Prescriber name'), { target: { value: 'Dr A' } });
@@ -483,8 +487,81 @@ describe('checkout remediation', () => {
     fillCart();
     render(createElement(CheckoutScreen));
 
-    fireEvent.click(screen.getByLabelText('Cancel'));
+    fireEvent.click(screen.getByLabelText('Cancel sale'));
     await waitFor(() => expect(deps.createCancelledSaleDraft).toHaveBeenCalled());
     expect(useCartStore.getState().items).toEqual([]);
+  });
+});
+
+// UI polish step 5 (founder-approved canvas, 2026-12-15): the payment screen
+// leads with the total; the lines fold under it, cash has "exact" and the
+// first notes that cover the total, and the change is shown as "give back".
+describe('the payment screen layout', () => {
+  it('folds the lines under the total until they are asked for', async () => {
+    useSessionStore.getState().login(OWNER);
+    fillCart();
+    render(createElement(CheckoutScreen));
+    await waitFor(() => expect(deps.getActiveBatchForMedicine).toHaveBeenCalled());
+
+    expect(screen.queryByLabelText('Increase Napa quantity')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Show medicines'));
+    expect(screen.getByLabelText('Increase Napa quantity')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Hide medicines'));
+    expect(screen.queryByLabelText('Increase Napa quantity')).toBeNull();
+  });
+
+  it('opens the lines by itself when one is over its stock', async () => {
+    useSessionStore.getState().login(OWNER);
+    useCartStore.getState().addItem({
+      medicineId: MEDICINE_ID,
+      medicineName: 'Napa',
+      batchId: BATCH_ID,
+      quantity: 12,
+      unitPrice: asPaisa(1000),
+    });
+    render(createElement(CheckoutScreen));
+
+    // The live quote reports 10 in stock, so the line over it is shown.
+    expect(await screen.findByLabelText('Hide medicines')).toBeTruthy();
+    expect(screen.getByLabelText('Napa quantity')).toBeTruthy();
+    expect(screen.getByLabelText('Insufficient Stock')).toHaveProperty('disabled', true);
+  });
+
+  it('"Exact" fills the total and the change to give back is shown', async () => {
+    useSessionStore.getState().login(OWNER);
+    fillCart();
+    render(createElement(CheckoutScreen));
+
+    expect(screen.queryByText('Give change')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Exact'));
+    expect(screen.getByLabelText('Amount tendered (৳)')).toHaveProperty('value', '10');
+    expect(screen.getByText('Give change')).toBeTruthy();
+  });
+
+  it('offers the first three notes that cover the total', async () => {
+    useSessionStore.getState().login(OWNER);
+    fillCart();
+    useCartStore.getState().updateQuantity(MEDICINE_ID, 3);
+    render(createElement(CheckoutScreen));
+
+    // ৳30 due: ৳10 and ৳20 cannot pay it, so the notes start at ৳50.
+    expect(screen.queryByText('৳20')).toBeNull();
+    for (const note of ['৳50', '৳100', '৳200']) expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText('৳500')).toBeNull();
+    fireEvent.click(screen.getByText('৳100'));
+    expect(screen.getByLabelText('Amount tendered (৳)')).toHaveProperty('value', '100');
+  });
+
+  it('keeps the discount behind its own row, and a discount shows the breakdown', async () => {
+    useSessionStore.getState().login(OWNER);
+    fillCart();
+    render(createElement(CheckoutScreen));
+
+    expect(screen.getByText('None')).toBeTruthy();
+    expect(screen.queryByText('Subtotal')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Discount'));
+    fireEvent.click(screen.getByLabelText('Amount'));
+    fireEvent.change(screen.getByLabelText('Checkout discount'), { target: { value: '2' } });
+    expect(screen.getByText('Subtotal')).toBeTruthy();
   });
 });

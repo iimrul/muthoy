@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { createElement, useEffect, type ReactNode } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface StubProps {
@@ -32,6 +32,8 @@ const deps = vi.hoisted(() => ({
   },
   getStaffDashboard: vi.fn(),
   replace: vi.fn(),
+  heldCount: 2 as number | null,
+  endShiftToPinPad: vi.fn(),
 }));
 
 vi.mock("expo-router", () => ({
@@ -42,10 +44,22 @@ vi.mock("@muthoy/constants", () => ({ colors: { brandGreen: "green" } }));
 vi.mock("@muthoy/utils", () => ({ formatMoney: (value: number) => String(value) }));
 vi.mock("@muthoy/types", () => ({ ZERO_PAISA: 0 }));
 vi.mock("../components/ui/LanguageToggle", () => ({ LanguageToggle: () => null }));
-// Auth parity: the end-shift confirmation is the shared LogoutConfirmSheet,
-// whose token-derived shadows need the full @muthoy/constants this suite stubs
-// down to one colour. Closed by default; the routing under test is unchanged.
-vi.mock("../components/auth/LogoutConfirmSheet", () => ({ LogoutConfirmSheet: () => null }));
+// UI polish step 5: one sheet ends the shift. Its drag and layout are native,
+// so it is a stand-in here that reports the two decisions it can make; what
+// is under test is what the screen does with each.
+vi.mock("../components/staff/EndShiftSheet", () => ({
+  EndShiftSheet: ({ visible, onClose, onConfirm }: { visible: boolean; onClose: () => void; onConfirm: () => void }) =>
+    visible
+      ? createElement(
+          "div",
+          null,
+          createElement("button", { onClick: onClose }, "SHEET_BACK"),
+          createElement("button", { onClick: onConfirm }, "SHEET_END"),
+        )
+      : null,
+}));
+vi.mock("../navigation/endShift", () => ({ endShiftToPinPad: deps.endShiftToPinPad }));
+vi.mock("../state/useHeldSaleCount", () => ({ useHeldSaleCount: () => deps.heldCount }));
 vi.mock("../components/ui/AccessDenied", () => ({
   AccessDenied: () => createElement("span", null, "ACCESS_DENIED"),
 }));
@@ -83,6 +97,8 @@ const { default: StaffHomeScreen } = await import("../app/(tabs)/staff-home");
 
 beforeEach(() => {
   deps.replace.mockReset();
+  deps.endShiftToPinPad.mockReset();
+  deps.heldCount = 2;
   deps.getStaffDashboard.mockReset().mockResolvedValue({
     actorName: "Cashier",
     sales: 0,
@@ -175,5 +191,39 @@ describe("StaffHome role branch", () => {
       "dashboardLoadFailed db failed",
     );
     expect(screen.getByText("retry")).toBeTruthy();
+  });
+});
+
+describe("StaffHome, UI polish step 5 (founder-approved canvas, 2026-12-15)", () => {
+  beforeEach(() => {
+    deps.session = {
+      shopId: "shop-1",
+      userId: "staff-1",
+      role: "staff",
+      permissions: {},
+    };
+  });
+
+  it("shows the cashier's held bills on a tile of their own", async () => {
+    render(createElement(StaffHomeScreen));
+
+    expect(screen.getByText("staffHeldTileTitle")).toBeTruthy();
+    expect(screen.getByText("billCountMany")).toBeTruthy();
+    await waitFor(() => expect(screen.queryAllByText("—")).toHaveLength(0));
+  });
+
+  it("ends the shift in one step: the sheet's red button goes to the PIN pad, Back does not", async () => {
+    render(createElement(StaffHomeScreen));
+    await waitFor(() => expect(screen.queryAllByText("—")).toHaveLength(0));
+
+    fireEvent.click(screen.getByText("endShift"));
+    fireEvent.click(screen.getByText("SHEET_BACK"));
+    expect(screen.queryByText("SHEET_END")).toBeNull();
+    expect(deps.endShiftToPinPad).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("endShift"));
+    fireEvent.click(screen.getByText("SHEET_END"));
+    expect(deps.endShiftToPinPad).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("SHEET_END")).toBeNull();
   });
 });

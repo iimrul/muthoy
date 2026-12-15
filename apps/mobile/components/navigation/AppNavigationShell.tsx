@@ -105,6 +105,12 @@ function useKeyboardOpen(): boolean {
   return isOpen;
 }
 
+// The cart and the payment step keep one fixed button at the foot of the
+// screen, so the bar steps aside there: one main action within thumb reach,
+// not two rows of buttons (UI polish step 5, founder-approved canvas,
+// 2026-12-15).
+export const BAR_HIDDEN_ROUTES: ReadonlySet<string> = new Set(["/sale/cart", "/sale/checkout"]);
+
 /** The screens kept mounted in app/(tabs)/_layout.tsx — reached by navigate, not replace. */
 export const TAB_ROUTES: ReadonlySet<string> = new Set(["/dashboard", "/staff-home", "/sale", "/inventory"]);
 
@@ -196,6 +202,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
   const multiShop = useMultiShopAccess();
   const pathname = usePathname();
   const isKeyboardOpen = useKeyboardOpen();
+  const isBarHidden = isKeyboardOpen || BAR_HIDDEN_ROUTES.has(pathname);
   useEffect(() => {
     StatusBar?.setBarStyle(LIGHT_STATUS_ROUTES.has(pathname) ? "light-content" : "dark-content");
   }, [pathname]);
@@ -296,12 +303,13 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
           nothing a screen draws is ever under them; the strip left beside
           the Scan button is painted the screen's own colour. With the keyboard up the
           bar is hidden (below) and the space is given back: otherwise the bar
-          rides on top of the keyboard and covers the very field being typed in. */}
+          rides on top of the keyboard and covers the very field being typed in.
+          The cart and the payment step hide it too (BAR_HIDDEN_ROUTES). */}
       <View
         testID="tab-bar-clearance"
         style={{
           flex: 1,
-          paddingBottom: isKeyboardOpen ? 0 : TAB_BAR_CLEARANCE,
+          paddingBottom: isBarHidden ? 0 : TAB_BAR_CLEARANCE,
           backgroundColor: screenBackground(pathname),
         }}
       >
@@ -356,7 +364,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
           </View>
         </Pressable>
       </Modal>
-      {isKeyboardOpen ? null : (
+      {isBarHidden ? null : (
       <View
         testID="bottom-tab-bar"
         className="absolute bottom-0 left-0 right-0 flex-row border-t border-[#E5E7EB] bg-white"
