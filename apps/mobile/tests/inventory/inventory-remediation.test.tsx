@@ -922,11 +922,11 @@ describe("Inventory action permissions and FEFO badge", () => {
     ).toContain("pt-0");
   });
 
-  it("localizes expanded-batch money digits without changing paisa", () => {
+  it("writes expanded-batch money as 123 in both languages without changing paisa", () => {
     render(createElement(MoneyProbe));
     expect(screen.getByText("৳1,234.50")).toBeTruthy();
     act(() => useLocaleStore.getState().setLocale("bn"));
-    expect(screen.getByText("৳১,২৩৪.৫০")).toBeTruthy();
+    expect(screen.getByText("৳1,234.50")).toBeTruthy();
   });
 
   it("shows only actions granted to an inventory_add staff member", async () => {

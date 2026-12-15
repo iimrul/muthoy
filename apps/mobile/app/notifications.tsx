@@ -4,9 +4,9 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../components/ui/Text";
 import { appAlert } from "../components/ui/AppAlert";
 import { router, type Href, useFocusEffect } from "expo-router";
 import { EmptyState } from "../components/ui/EmptyState";

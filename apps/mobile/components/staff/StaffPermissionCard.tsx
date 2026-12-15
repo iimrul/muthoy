@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import { PermissionMatrix } from "./PermissionMatrix";
 import { setStaffPermissions, type StaffMember } from "../../db/staff";
 import {

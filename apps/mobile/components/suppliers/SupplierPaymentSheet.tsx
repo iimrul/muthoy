@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../ui/Text';
 import { AppTextInput as TextInput } from '../ui/AppTextInput';
 import { ZERO_PAISA, toTaka, type Paisa } from '@muthoy/types';
 import { formatMoney, parseTakaTextToPaisa } from '@muthoy/utils';

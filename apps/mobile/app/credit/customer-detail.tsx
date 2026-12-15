@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ZERO_PAISA, type Paisa } from '@muthoy/types';
 import { formatMoney } from '@muthoy/utils';

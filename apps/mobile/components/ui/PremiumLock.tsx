@@ -1,5 +1,6 @@
 import Feather from '@expo/vector-icons/Feather';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { router } from 'expo-router';
 import type { PremiumFeature } from '../../domain/entitlements';
 import { useLocaleStore } from '../../state/localeStore';
@@ -50,7 +51,7 @@ export function PremiumLock({ feature, compact = false, overlay = false }: Premi
         {bn ? `${label.bn} প্রিমিয়াম ফিচার` : `${label.en} is a premium feature`}
       </Text>
       {!compact ? (
-        <Text className="mt-1 text-center font-sans text-[11px] text-[#9CA3AF]">
+        <Text className="mt-1 text-center font-sans text-xs text-[#9CA3AF]">
           {bn ? `${label.en} is a premium feature` : `${label.bn} প্রিমিয়াম ফিচার`}
         </Text>
       ) : null}
@@ -61,8 +62,8 @@ export function PremiumLock({ feature, compact = false, overlay = false }: Premi
       </Text>
       {!compact && owner ? (
         <View className="mt-5 flex-row gap-3">
-          <View className="rounded-full border border-[#D1FAE5] bg-white px-4 py-2"><Text className="font-sans text-xs text-brand-green">{bn ? 'প্রো ৳৩৯৯' : 'Pro ৳399'}</Text></View>
-          <View className="rounded-full border border-[#D1FAE5] bg-white px-4 py-2"><Text className="font-sans text-xs text-brand-deepGreen">{bn ? 'আল্ট্রা ৳৪৯৯' : 'Ultra ৳499'}</Text></View>
+          <View className="rounded-full border border-[#D1FAE5] bg-white px-4 py-2"><Text className="font-sans text-xs text-brand-green">{bn ? 'প্রো ৳399' : 'Pro ৳399'}</Text></View>
+          <View className="rounded-full border border-[#D1FAE5] bg-white px-4 py-2"><Text className="font-sans text-xs text-brand-deepGreen">{bn ? 'আল্ট্রা ৳499' : 'Ultra ৳499'}</Text></View>
         </View>
       ) : null}
       {owner ? (

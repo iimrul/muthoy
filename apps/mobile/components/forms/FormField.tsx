@@ -1,7 +1,8 @@
 import { hasExcessMoneyDecimals, moneyDraftValue } from '@muthoy/validation';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Controller, useFormState, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
-import { Text, View, type KeyboardTypeOptions } from 'react-native';
+import { View, type KeyboardTypeOptions } from 'react-native';
+import { Text } from '../ui/Text';
 import { AppTextInput as TextInput } from "../ui/AppTextInput";
 import { DateField } from "../ui/DateField";
 import { localizeValidationMessage } from '../../i18n/display';

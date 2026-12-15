@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Modal, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router } from "expo-router";
 import { formatMoney } from "@muthoy/utils";

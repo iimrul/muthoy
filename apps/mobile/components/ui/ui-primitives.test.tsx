@@ -60,6 +60,7 @@ const { BaseModal, BaseSheet } = await import('./BaseModal');
 const { DiscountFields } = await import('../sale/DiscountFields');
 const { ManufacturerPicker } = await import('../inventory/ManufacturerPicker');
 const { useLocaleStore } = await import('../../state/localeStore');
+const { Text } = await import('./Text');
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -70,6 +71,76 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+// UI polish step 2 (founder, 2026-12-15): Bengali letters in the Bengali face,
+// Latin letters and digits in the element's own face (CLAUDE.md rule 6).
+describe('Text gives Bengali its own face', () => {
+  const spans = (container: HTMLElement) => Array.from(container.querySelectorAll('span'));
+
+  it('leaves Latin text and money exactly as written', () => {
+    const { container } = render(createElement('div', null,
+      createElement(Text, { className: 'font-sans-bold text-sm' }, 'Napa 500mg'),
+      createElement(Text, { className: 'font-mono text-lg' }, '৳1,250.00'),
+    ));
+    expect(spans(container).map((span) => [span.className, span.textContent])).toEqual([
+      ['font-sans-bold text-sm', 'Napa 500mg'],
+      ['font-mono text-lg', '৳1,250.00'],
+    ]);
+  });
+
+  it('swaps the face of an all-Bengali label, keeping every other class', () => {
+    const { container } = render(createElement(Text, { className: 'flex-1 font-sans-semibold text-sm text-midGray' }, 'আজকের বিক্রি'));
+    expect(spans(container).map((span) => [span.className, span.textContent])).toEqual([
+      ['flex-1 text-sm text-midGray font-bangla-semibold', 'আজকের বিক্রি'],
+    ]);
+  });
+
+  it('keeps the digits of mixed text in the element face and nests only the Bengali', () => {
+    const { container } = render(createElement(Text, { className: 'font-sans-medium text-xs' }, '2টি বিল'));
+    const [outer, inner] = spans(container);
+    expect(outer?.className).toBe('font-sans-medium text-xs');
+    expect(outer?.textContent).toBe('2টি বিল');
+    expect(inner?.className).toBe('font-bangla-semibold');
+    expect(inner?.textContent).toBe('টি বিল');
+    expect(spans(container)).toHaveLength(2);
+  });
+
+  it('treats a number child as digits, never as Bengali', () => {
+    const { container } = render(createElement(Text, { className: 'font-sans text-sm' }, 3, ' জন'));
+    const [outer, inner] = spans(container);
+    expect(outer?.className).toBe('font-sans text-sm');
+    expect(outer?.textContent).toBe('3 জন');
+    expect(inner?.className).toBe('font-bangla');
+    expect(inner?.textContent).toBe(' জন');
+  });
+
+  it('gives a Text with no font of its own the weight of the Text around it', () => {
+    const { container } = render(createElement(Text, { className: 'font-sans-bold text-base' },
+      createElement(Text, { className: 'text-error' }, 'বাকি'),
+    ));
+    const [outer, inner] = spans(container);
+    expect(outer?.className).toBe('font-sans-bold text-base');
+    expect(inner?.className).toBe('text-error font-bangla-bold');
+    expect(inner?.textContent).toBe('বাকি');
+  });
+
+  it('drops a weight-only class when the whole label turns Bengali', () => {
+    const { container } = render(createElement(Text, { className: 'py-3 text-sm font-semibold' }, 'আজ'));
+    expect(spans(container)[0]?.className).toBe('py-3 text-sm font-bangla-semibold');
+  });
+
+  it('uses the regular Bengali face when nothing names a font', () => {
+    const { container } = render(createElement(Text, null, 'নগদ'));
+    expect(spans(container)[0]?.className).toBe('font-bangla');
+  });
+
+  it('leaves an element that already asks for the Bengali face alone', () => {
+    const { container } = render(createElement(Text, { className: 'font-bangla-bold text-lg' }, 'PIN দিন 4'));
+    expect(spans(container).map((span) => [span.className, span.textContent])).toEqual([
+      ['font-bangla-bold text-lg', 'PIN দিন 4'],
+    ]);
+  });
 });
 
 describe('ToastHost', () => {

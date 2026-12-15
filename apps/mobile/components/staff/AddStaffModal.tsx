@@ -4,9 +4,9 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import { AppTextInput as TextInput } from "../ui/AppTextInput";
 import { createStaffSchema } from "@muthoy/validation";
 import {

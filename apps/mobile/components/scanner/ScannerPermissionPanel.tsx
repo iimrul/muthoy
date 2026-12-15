@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import {
   openSettingsErrorMessage,
   requestPermissionErrorMessage,

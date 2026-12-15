@@ -8,6 +8,7 @@
 import { createElement, Fragment } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fullText } from './support/fullText';
 
 vi.mock('react-native', async () =>
   (await import('./support/reactNativeMock')).createReactNativeMock(),
@@ -349,7 +350,7 @@ describe('OTP verification', () => {
     vi.useFakeTimers();
     useLocaleStore.setState({ locale: 'bn' });
     render(createElement(OtpVerifyScreen));
-    expect(screen.getByText(`৬০${catalog.bn.otpSecondsSuffix}`)).toBeTruthy();
+    expect(screen.getByText(fullText(`60${catalog.bn.otpSecondsSuffix}`))).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(59_000);
@@ -362,7 +363,7 @@ describe('OTP verification', () => {
       fireEvent.click(screen.getByRole('button', { name: catalog.bn.otpResend }));
     });
     expect(deps.resendOtp).toHaveBeenCalledWith('+8801712345678');
-    expect(screen.getByText(`৬০${catalog.bn.otpSecondsSuffix}`)).toBeTruthy();
+    expect(screen.getByText(fullText(`60${catalog.bn.otpSecondsSuffix}`))).toBeTruthy();
   });
 
   it('restarts the wait when a resend is rate-limited', async () => {

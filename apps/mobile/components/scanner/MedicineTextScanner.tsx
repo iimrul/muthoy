@@ -4,9 +4,9 @@ import {
   Modal,
   Pressable,
   StatusBar,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import type { CameraPermissionState } from "../../domain/cameraPermissionState";
 import {
   ScannerCamera,

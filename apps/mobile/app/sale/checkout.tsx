@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { appAlert } from "../../components/ui/AppAlert";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router } from "expo-router";

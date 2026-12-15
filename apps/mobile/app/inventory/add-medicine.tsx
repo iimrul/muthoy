@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { router } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { StandardHeader } from "../../components/ui/StandardHeader";
 import { AccessDenied } from "../../components/ui/AccessDenied";
 import { SearchMedicineTab } from "../../components/inventory/SearchMedicineTab";

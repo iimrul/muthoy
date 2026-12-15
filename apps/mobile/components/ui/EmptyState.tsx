@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './Text';
 import Feather from '@expo/vector-icons/Feather';
 
 // EmptyState — the app's first (CLAUDE.md rule 9: "no seed/demo data ships —

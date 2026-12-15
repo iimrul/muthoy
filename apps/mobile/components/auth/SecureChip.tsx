@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { AUTH_SHADOW } from './authStyles';
 import { latinFont } from './typography';
 
@@ -27,7 +28,7 @@ export function SecureChip({ label }: SecureChipProps) {
       accessibilityLabel={label}
     >
       <View className="h-1.5 w-1.5 rounded-full bg-secure-dot" />
-      <Text className={`${latinFont('bold')} text-[10px] uppercase tracking-[1.8px] text-secure-chipText`}>
+      <Text className={`${latinFont('bold')} text-xs uppercase tracking-[1.8px] text-secure-chipText`}>
         {label}
       </Text>
     </View>

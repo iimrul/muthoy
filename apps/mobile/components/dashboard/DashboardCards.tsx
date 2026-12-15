@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Pressable, Text, View, type ViewStyle } from "react-native";
+import { Pressable, View, type ViewStyle } from "react-native";
+import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 
@@ -55,14 +56,14 @@ export function KpiCard({
       <View className="flex-row items-center justify-between gap-2">
         <Text
           numberOfLines={1}
-          className="flex-1 font-sans-medium text-[10px] uppercase tracking-wide text-white/85"
+          className="flex-1 font-sans-medium text-xs uppercase tracking-wide text-white/85"
         >
           {label}
         </Text>
         {isLive ? (
           <View className="flex-row items-center gap-1">
             <View className="h-1.5 w-1.5 rounded-full" style={LIVE_DOT} />
-            <Text className="font-sans text-[9px] uppercase text-white/80">
+            <Text className="font-sans text-xs uppercase text-white/80">
               {liveLabel}
             </Text>
           </View>
@@ -73,7 +74,7 @@ export function KpiCard({
         {value}
       </Text>
       {footer ? (
-        <Text numberOfLines={1} className="font-sans text-[10px] text-white/70">
+        <Text numberOfLines={1} className="font-sans text-xs text-white/70">
           {footer}
         </Text>
       ) : null}

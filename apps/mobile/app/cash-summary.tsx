@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../components/ui/Text";
 import { AppTextInput as TextInput } from "../components/ui/AppTextInput";
 import { router, useFocusEffect } from "expo-router";
 import { asPaisa, fromTaka, ZERO_PAISA, type Paisa } from "@muthoy/types";

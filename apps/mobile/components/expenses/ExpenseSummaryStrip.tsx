@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { formatMoney } from '@muthoy/utils';
 import type { Paisa } from '@muthoy/types';
 import { useI18n } from '../../state/localeStore';
@@ -26,15 +27,15 @@ export function ExpenseSummaryStrip({ thisMonthTotal, todayTotal, entryCount }: 
   return (
     <View className="flex-row justify-between border-b border-midGray/20 bg-white px-4 py-2.5">
       <View>
-        <Text className="text-[10px] uppercase tracking-wide text-midGray">{t('thisMonth')}</Text>
+        <Text className="text-xs uppercase tracking-wide text-midGray">{t('thisMonth')}</Text>
         <Text className="font-mono text-lg font-bold text-error">{formatMoney(thisMonthTotal)}</Text>
       </View>
       <View>
-        <Text className="text-[10px] uppercase tracking-wide text-midGray">{t('today')}</Text>
+        <Text className="text-xs uppercase tracking-wide text-midGray">{t('today')}</Text>
         <Text className="font-mono text-base font-bold text-error">{formatMoney(todayTotal)}</Text>
       </View>
       <View>
-        <Text className="text-[10px] uppercase tracking-wide text-midGray">{t('entries')}</Text>
+        <Text className="text-xs uppercase tracking-wide text-midGray">{t('entries')}</Text>
         <Text className="font-mono text-base font-bold text-richBlack">
           {formatNumber(entryCount)}
           {entriesSuffix}

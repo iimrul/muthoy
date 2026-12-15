@@ -86,7 +86,7 @@ describe('PinPad', () => {
   it('labels keys in Bangla when Bangla is active', () => {
     useLocaleStore.setState({ locale: 'bn' });
     render(createElement(Pad, {}));
-    expect(screen.getByLabelText('সংখ্যা ৭')).toBeTruthy();
+    expect(screen.getByLabelText('সংখ্যা 7')).toBeTruthy();
     expect(screen.getByLabelText('মুছুন')).toBeTruthy();
     expect(screen.queryByLabelText('Digit 7')).toBeNull();
   });
@@ -258,7 +258,7 @@ describe('OtpInput', () => {
   it('is labelled in Bangla in Bangla', () => {
     useLocaleStore.setState({ locale: 'bn' });
     render(createElement(OtpInput, { value: '', onChangeText: vi.fn() }));
-    expect(hiddenField('৬ ডিজিটের যাচাই কোড দিন')).toBeTruthy();
+    expect(hiddenField('6 ডিজিটের যাচাই কোড দিন')).toBeTruthy();
   });
 });
 

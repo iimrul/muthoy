@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import { router } from 'expo-router';
 import { AuthBrandBlock } from '../../components/auth/AuthBrandBlock';
 import { AuthIconTile } from '../../components/auth/AuthIconTile';
@@ -40,7 +41,7 @@ export default function RoleSelectScreen() {
         </>
       }
     >
-      <Text className={`${font('semibold')} mb-4 text-center text-[11px] uppercase tracking-[1px] text-midGray`}>
+      <Text className={`${font('semibold')} mb-4 text-center text-xs uppercase tracking-[1px] text-midGray`}>
         {t('roleSelectPrompt')}
       </Text>
 
@@ -71,7 +72,7 @@ export default function RoleSelectScreen() {
         />
       </View>
 
-      <Text className={`${latinFont()} mt-4 text-center text-[11px] text-auth-placeholder`}>Muthoy</Text>
+      <Text className={`${latinFont()} mt-4 text-center text-xs text-auth-placeholder`}>Muthoy</Text>
     </AuthShell>
   );
 }

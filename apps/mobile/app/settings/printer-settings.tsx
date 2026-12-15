@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { AccessDenied } from '../../components/ui/AccessDenied';

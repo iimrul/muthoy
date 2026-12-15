@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { createLatestRequestGuard } from "../../domain/latestRequestGuard";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { appAlert } from "../../components/ui/AppAlert";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router } from "expo-router";
@@ -275,7 +276,7 @@ export default function InventoryScreen() {
                     className={`rounded-full px-1.5 ${active ? "bg-white/20" : "bg-brand-softGreen"}`}
                   >
                     <Text
-                      className={`font-sans-bold text-[9px] ${active ? "text-white" : "text-brand-green"}`}
+                      className={`font-sans-bold text-xs ${active ? "text-white" : "text-brand-green"}`}
                     >
                       {formatNumber(count)}
                     </Text>
@@ -439,7 +440,7 @@ export function InventoryCard({
           {medicine.activePromotionBps ? (
             <View className="mt-1 self-start flex-row items-center gap-1 rounded-full bg-brand-green px-2 py-0.5">
               <Feather name="tag" size={10} color="#FFFFFF" />
-              <Text className="font-sans-bold text-[9px] uppercase tracking-wide text-white">
+              <Text className="font-sans-bold text-xs uppercase tracking-wide text-white">
                 {t("discountedLabel")} {formatPercent(medicine.activePromotionBps / 10_000)}
               </Text>
             </View>
@@ -447,11 +448,11 @@ export function InventoryCard({
         </View>
         <View className="items-end gap-1">
           <View className={`rounded-full px-2 py-0.5 ${status.bg}`}>
-            <Text className={`font-sans-bold text-[10px] uppercase tracking-wider ${status.text}`}>
+            <Text className={`font-sans-bold text-xs uppercase tracking-wider ${status.text}`}>
               {status.label}
             </Text>
           </View>
-          <Text className="text-[10px] uppercase tracking-widest text-midGray">
+          <Text className="text-xs uppercase tracking-widest text-midGray">
             {t("thresholdLabel")}: {formatNumber(medicine.threshold)}
           </Text>
         </View>
@@ -459,7 +460,7 @@ export function InventoryCard({
 
       <View className="flex-row gap-2">
         <View className="flex-1 items-center rounded-lg bg-[#f3f3f6] p-2">
-          <Text className="font-sans text-[10px] uppercase text-midGray">{t("currentLabel")}</Text>
+          <Text className="font-sans text-xs uppercase text-midGray">{t("currentLabel")}</Text>
           <Text
             className={`font-sans-extrabold text-lg ${isOut || isOversold ? "text-[#ba1a1a]" : isLow || isExpiring ? "text-[#84451e]" : "text-brand-green"}`}
           >
@@ -467,13 +468,13 @@ export function InventoryCard({
           </Text>
         </View>
         <View className="flex-1 items-center rounded-lg bg-[#f3f3f6] p-2">
-          <Text className="font-sans text-[10px] uppercase text-midGray">{t("batchesCountLabel")}</Text>
+          <Text className="font-sans text-xs uppercase text-midGray">{t("batchesCountLabel")}</Text>
           <Text className="font-sans-extrabold text-lg text-richBlack">
             {formatNumber(medicine.batchCount)}
           </Text>
         </View>
         <View className="flex-1 items-center rounded-lg bg-[#f3f3f6] p-2">
-          <Text className="font-sans text-[10px] uppercase text-midGray">{t("expiryShortLabel")}</Text>
+          <Text className="font-sans text-xs uppercase text-midGray">{t("expiryShortLabel")}</Text>
           <Text className="font-sans-extrabold text-lg text-richBlack">{expiryLabel}</Text>
         </View>
       </View>
@@ -526,10 +527,10 @@ export function InventoryCard({
       {expanded && batches ? (
         <View className="overflow-hidden rounded-xl border border-[#bdc9c8]/30">
           <View className="flex-row bg-[#e8e8ea] px-2 py-1.5">
-            <Text className="flex-1 font-sans-bold text-[9px] uppercase text-midGray">{t("batchNoColumnLabel")}</Text>
-            <Text className="flex-1 font-sans-bold text-[9px] uppercase text-midGray">{t("expiryShortLabel")}</Text>
-            <Text className="w-12 text-right font-sans-bold text-[9px] uppercase text-midGray">{t("qtyColumnLabel")}</Text>
-            <Text className="w-16 text-right font-sans-bold text-[9px] uppercase text-midGray">{t("priceColumnLabel")}</Text>
+            <Text className="flex-1 font-sans-bold text-xs uppercase text-midGray">{t("batchNoColumnLabel")}</Text>
+            <Text className="flex-1 font-sans-bold text-xs uppercase text-midGray">{t("expiryShortLabel")}</Text>
+            <Text className="w-12 text-right font-sans-bold text-xs uppercase text-midGray">{t("qtyColumnLabel")}</Text>
+            <Text className="w-16 text-right font-sans-bold text-xs uppercase text-midGray">{t("priceColumnLabel")}</Text>
             {canEdit ? <View className="w-8" /> : null}
           </View>
           {batches.map((batch) => {
@@ -554,7 +555,7 @@ export function InventoryCard({
                       accessibilityLabel={`${t("activeBatchLabel")} ${batch.batchNo}`}
                       className="rounded-full bg-brand-green px-1.5 py-0.5"
                     >
-                      <Text className="font-sans-bold text-[8px] uppercase text-white">{t("activeBatchLabel")}</Text>
+                      <Text className="font-sans-bold text-xs uppercase text-white">{t("activeBatchLabel")}</Text>
                     </View>
                   ) : null}
                 </View>

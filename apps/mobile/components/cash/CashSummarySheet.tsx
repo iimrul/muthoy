@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import { formatMoney } from "@muthoy/utils";
 import { ZERO_PAISA, type Paisa } from "@muthoy/types";
 import type { CashBreakdown } from "../../db/cash";

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Pressable, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Pressable, View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import Feather from '@expo/vector-icons/Feather';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { colors } from '@muthoy/constants';

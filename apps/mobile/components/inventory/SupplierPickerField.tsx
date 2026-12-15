@@ -3,10 +3,10 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   TextInput,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 import type { SupplierPickerOption } from "../../db/suppliers";

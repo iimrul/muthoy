@@ -156,13 +156,13 @@ describe("CSV import screen", () => {
       fireEvent.click(screen.getByLabelText("CSV ফাইল বেছে নিন"));
     });
     expect((await screen.findByTestId("csv-issues")).textContent).toContain(
-      "১২টা ওষুধের সারির মধ্যে ২টায় ভুল — এখনো কিছুই যোগ হয়নি",
+      "12টা ওষুধের সারির মধ্যে 2টায় ভুল — এখনো কিছুই যোগ হয়নি",
     );
     const napa = screen.getByTestId("csv-issue-row-3").textContent;
-    expect(napa).toContain("সারি ৩ · Napa 500mg");
+    expect(napa).toContain("সারি 3 · Napa 500mg");
     expect(napa).toContain("মেয়াদ: “31/12/2027” — তারিখ YYYY-MM-DD আকারে লিখুন");
     expect(napa).toContain("পরিমাণ: “ten” — পূর্ণ সংখ্যা হতে হবে");
-    expect(screen.getByTestId("csv-issue-row-7").textContent).toContain("সারি ৭ · (নাম নেই)");
+    expect(screen.getByTestId("csv-issue-row-7").textContent).toContain("সারি 7 · (নাম নেই)");
     expect(screen.getByTestId("csv-issue-row-file").textContent).toContain("কলাম নেই: বিক্রির দাম (sale_price)");
     expect(screen.queryByTestId("csv-preview")).toBeNull();
   });

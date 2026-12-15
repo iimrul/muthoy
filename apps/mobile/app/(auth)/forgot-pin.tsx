@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { TextInput, View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import { router, useLocalSearchParams } from 'expo-router';
 import { otpCodeSchema, recoverPinSchema } from '@muthoy/validation';
 import { AuthButton } from '../../components/auth/AuthButton';

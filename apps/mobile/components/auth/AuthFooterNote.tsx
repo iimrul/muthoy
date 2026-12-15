@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { Text } from '../ui/Text';
 import { useCopyFont } from './typography';
 
 // components/auth/AuthFooterNote.tsx — the small reassurance line under a PIN
@@ -15,7 +15,7 @@ export function AuthFooterNote({ text, tone = 'secure' }: AuthFooterNoteProps) {
   const font = useCopyFont();
   return (
     <Text
-      className={`${font()} mt-2 px-4 text-center text-[11px] leading-5 ${
+      className={`${font()} mt-2 px-4 text-center text-xs leading-5 ${
         tone === 'secure' ? 'text-secure-footnote' : 'text-midGray'
       }`}
     >

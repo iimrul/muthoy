@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import { AppTextInput as TextInput } from "../ui/AppTextInput";
 import { fromTaka, type Paisa } from "@muthoy/types";
 import { openingCashFormSchema, hasExcessMoneyDecimals, moneyDraftValue } from "@muthoy/validation";
@@ -94,7 +95,7 @@ export function OpeningCashModal({
       >
         <Pressable className="gap-4 rounded-t-3xl bg-white p-5">
           <View className="gap-1">
-            <Text className="font-sans-semibold text-[10px] uppercase tracking-widest text-brand-green">
+            <Text className="font-sans-semibold text-xs uppercase tracking-widest text-brand-green">
               {t("openingCash")}
             </Text>
             <Text className="font-sans-bold text-lg text-richBlack">
@@ -130,7 +131,7 @@ export function OpeningCashModal({
           </View>
 
           <View className="gap-1.5">
-            <Text className="font-sans-semibold text-[11px] uppercase tracking-wide text-midGray">
+            <Text className="font-sans-semibold text-xs uppercase tracking-wide text-midGray">
               {t("orEnterAmount")}
             </Text>
             <TextInput

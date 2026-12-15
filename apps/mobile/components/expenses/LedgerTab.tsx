@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '../ui/Text';
 import Feather from '@expo/vector-icons/Feather';
 import { businessDateDifference, dhakaBusinessDate, formatMoney } from '@muthoy/utils';
 import { addPaisa, type Paisa } from '@muthoy/types';
@@ -161,7 +162,7 @@ export function LedgerTab({ monthLabel, isCurrentMonth, onPrevMonth, onNextMonth
                         <Text className="font-mono text-lg font-bold text-error">{formatMoney(expense.amount)}</Text>
                         {isConfirming ? (
                           <View className="flex-row items-center gap-1">
-                            <Text className="mr-1 font-sans text-[11px] text-midGray">{t('deleteQuestion')}</Text>
+                            <Text className="mr-1 font-sans text-xs text-midGray">{t('deleteQuestion')}</Text>
                             <Pressable
                               onPress={() => void handleConfirmDelete(expense.id)}
                               disabled={isDeleting}

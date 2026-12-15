@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import type { PrescriptionLine } from "../../domain/prescriptionLines";
 import { useI18n } from "../../state/localeStore";

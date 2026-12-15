@@ -7,9 +7,9 @@ import {
   Modal,
   Pressable,
   StatusBar,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import { AppAlertHost, appAlert } from "../ui/AppAlert";
 import { router, usePathname } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
@@ -241,7 +241,7 @@ function AnimatedScanButton({
             size={37}
             color="#FFFFFF"
           />
-          <Text className="-mt-1 font-sans-bold text-[11px] text-white">
+          <Text className="-mt-1 font-sans-bold text-xs text-white">
             {label}
           </Text>
         </Pressable>

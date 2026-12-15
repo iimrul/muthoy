@@ -1,7 +1,8 @@
 import { usePlan } from "../../state/usePlan";
 import { canUseFeature } from "../../domain/entitlements";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, Switch, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { appAlert } from "../../components/ui/AppAlert";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -198,7 +199,7 @@ export default function EditMedicineScreen() {
               </Text>
             </View>
             <View className="rounded-full bg-brand-softGreen px-2 py-1">
-              <Text className="font-sans-bold text-[10px] text-brand-green">
+              <Text className="font-sans-bold text-xs text-brand-green">
                 {formatNumber(batches.length)}
               </Text>
             </View>
@@ -219,7 +220,7 @@ export default function EditMedicineScreen() {
                     </Text>
                   </View>
                   <View className="items-end">
-                    <Text className="font-sans text-[10px] uppercase text-midGray">
+                    <Text className="font-sans text-xs uppercase text-midGray">
                       {t("currentStockLabel")}
                     </Text>
                     <Text className="font-sans-extrabold text-lg text-brand-green">
@@ -229,7 +230,7 @@ export default function EditMedicineScreen() {
                 </View>
                 <View className="flex-row gap-2">
                   <View className="flex-1 rounded-lg bg-white p-2">
-                    <Text className="font-sans text-[10px] text-midGray">
+                    <Text className="font-sans text-xs text-midGray">
                       {t("purchasePriceLabel")}
                     </Text>
                     <Text className="font-mono text-sm text-richBlack">
@@ -237,7 +238,7 @@ export default function EditMedicineScreen() {
                     </Text>
                   </View>
                   <View className="flex-1 rounded-lg bg-white p-2">
-                    <Text className="font-sans text-[10px] text-midGray">
+                    <Text className="font-sans text-xs text-midGray">
                       {t("salePriceLabel")}
                     </Text>
                     <Text className="font-mono text-sm text-richBlack">

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
+import { Text } from './Text';
 import Feather from '@expo/vector-icons/Feather';
 import { colors } from '@muthoy/constants';
 import { useI18n } from '../../state/localeStore';

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import { router } from 'expo-router';
 import { deviceLoginSchema } from '@muthoy/validation';
 import { AuthButton } from '../../components/auth/AuthButton';
@@ -26,7 +27,7 @@ import { toRole } from '../../domain/permissions';
 import type { CatalogKey } from '../../i18n/catalog';
 import { fillTemplate, localizeValidationMessage } from '../../i18n/display';
 import { authenticatedHome } from '../../navigation/routes';
-import { useI18n, type Locale } from '../../state/localeStore';
+import { useI18n } from '../../state/localeStore';
 import { readLastShopIdSync, useSessionStore } from '../../state/sessionStore';
 import {
   clearSignOutNotice,
@@ -62,23 +63,17 @@ import {
 // artificial delays (verifyPin's quantised timing is the only delay), its
 // fingerprint button, and its digit reveal (never on a shared-till pad).
 
-const BANGLA_DIGITS = '০১২৩৪৫৬৭৮৯';
-
-function localDigits(value: string, locale: Locale): string {
-  return locale === 'bn' ? value.replace(/\d/g, (digit) => BANGLA_DIGITS[Number(digit)] ?? digit) : value;
-}
-
 /** "4m 05s" / "45s" in the active language — enough to wait on, nothing from the PIN. */
-function formatRetryAfter(remainingMs: number, locale: Locale, t: (key: CatalogKey) => string): string {
+function formatRetryAfter(remainingMs: number, t: (key: CatalogKey) => string): string {
   const totalSeconds = Math.ceil(remainingMs / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return minutes > 0
     ? fillTemplate(t('pinLockedMinutes'), {
-        minutes: localDigits(String(minutes), locale),
-        seconds: localDigits(String(seconds).padStart(2, '0'), locale),
+        minutes: String(minutes),
+        seconds: String(seconds).padStart(2, '0'),
       })
-    : fillTemplate(t('pinLockedSeconds'), { seconds: localDigits(String(seconds), locale) });
+    : fillTemplate(t('pinLockedSeconds'), { seconds: String(seconds) });
 }
 
 const SIGNED_OUT_KEYS: Record<SignOutNoticeKind, CatalogKey> = {
@@ -120,7 +115,7 @@ export default function PinLoginScreen() {
   // Device Login to type the same number and PIN a second time.
   const [relinkFailure, setRelinkFailure] = useState<CatalogKey | null>(null);
   const login = useSessionStore((s) => s.login);
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const font = useCopyFont();
 
   const handlePhoneNext = () => {
@@ -425,7 +420,7 @@ export default function PinLoginScreen() {
     <AuthNotice
       tone="error"
       message={t('pinLockedTitle')}
-      detail={`${t('pinLockedWait')} ${formatRetryAfter(remainingMs, locale, t)}`}
+      detail={`${t('pinLockedWait')} ${formatRetryAfter(remainingMs, t)}`}
     />
   ) : isSubmitting ? (
     <AuthNotice tone="progress" message={t('pinSigningIn')} />
@@ -456,7 +451,7 @@ export default function PinLoginScreen() {
         accessibilityLabel={t('pinRecoveryAction')}
         onPress={() => router.push(step === 'pin' ? { pathname: '/forgot-pin', params: { phone: authPhoneForSubmit(phone) } } : '/forgot-pin')}
       />
-      <Text className={`${font()} px-4 text-center text-[11px] leading-5 text-secure-footnote`}>
+      <Text className={`${font()} px-4 text-center text-xs leading-5 text-secure-footnote`}>
         {t('pinRecoveryGuidance')}
       </Text>
     </View>

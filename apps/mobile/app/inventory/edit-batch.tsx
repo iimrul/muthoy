@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { appAlert } from "../../components/ui/AppAlert";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router, useLocalSearchParams } from "expo-router";
@@ -166,7 +167,7 @@ export default function EditBatchScreen() {
           </View>
           <View className="flex-row gap-2">
             <View className="flex-1 items-center rounded-xl bg-[#F3F4F6] p-3">
-              <Text className="font-sans text-[10px] uppercase text-midGray">
+              <Text className="font-sans text-xs uppercase text-midGray">
                 {t("currentStockLabel")}
               </Text>
               <Text className="font-sans-extrabold text-2xl text-richBlack">
@@ -174,7 +175,7 @@ export default function EditBatchScreen() {
               </Text>
             </View>
             <View className="flex-1 items-center rounded-xl bg-brand-softGreen p-3">
-              <Text className="font-sans text-[10px] uppercase text-midGray">
+              <Text className="font-sans text-xs uppercase text-midGray">
                 {t("resultingStockLabel")}
               </Text>
               <Text className="font-sans-extrabold text-2xl text-brand-green">
@@ -242,7 +243,7 @@ export default function EditBatchScreen() {
                   className={`flex-1 items-center rounded-lg border p-2 ${kind === value ? "border-brand-green bg-brand-softGreen" : "border-[#D1D5DB]"}`}
                 >
                   <Text
-                    className={`text-center font-sans-semibold text-[10px] ${kind === value ? "text-brand-green" : "text-midGray"}`}
+                    className={`text-center font-sans-semibold text-xs ${kind === value ? "text-brand-green" : "text-midGray"}`}
                   >
                     {t(
                       value === "adjustment"

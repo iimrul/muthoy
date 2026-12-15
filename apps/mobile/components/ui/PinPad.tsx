@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
+import { Text } from "./Text";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 import { AUTH_SHADOW } from "../auth/authStyles";

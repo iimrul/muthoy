@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { LanguageToggle } from '../ui/LanguageToggle';
 import { AuthButton } from './AuthButton';
 import { AuthIconTile, type AuthIconName } from './AuthIconTile';

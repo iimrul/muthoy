@@ -3,6 +3,7 @@ import { createElement, useEffect, type ReactNode } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "../../state/sessionStore";
+import { fullText } from "../../tests/support/fullText";
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(), list: vi.fn(), completion: null as (() => Promise<void>) | null,
@@ -106,8 +107,8 @@ describe("sync exposure presentation",()=>{
     cleanup();
     useLocaleStore.setState({locale:"bn"});
     render(createElement(SyncExposureStatus,{session}));
-    expect(screen.getByText(/২টি পরিবর্তন পাঠানো যাচ্ছে না/)).toBeTruthy();
-    expect(screen.getByText(/অপেক্ষমাণ: ৩ · ব্যর্থ: ০ · আটকে আছে: ২/)).toBeTruthy();
+    expect(screen.getByText(fullText(/2টি পরিবর্তন পাঠানো যাচ্ছে না/))).toBeTruthy();
+    expect(screen.getByText(fullText(/অপেক্ষমাণ: 3 · ব্যর্থ: 0 · আটকে আছে: 2/))).toBeTruthy();
   });
   it("refreshes for the new shop and speaks Bangla",()=>{
     useLocaleStore.setState({locale:"bn"});
@@ -117,7 +118,7 @@ describe("sync exposure presentation",()=>{
     mocks.read.mockReturnValue({pending:9,failed:0,stuck:0});
     view.rerender(createElement(SyncExposureStatus,{session:{...session,shopId:"shop-b"}}));
     expect(mocks.read).toHaveBeenLastCalledWith("shop-b");
-    expect(screen.getByText(/৯টি পরিবর্তন এখনও পাঠানো/)).toBeTruthy();
+    expect(screen.getByText(fullText(/9টি পরিবর্তন এখনও পাঠানো/))).toBeTruthy();
     expect(screen.getByText(/ইন্টারনেট চালু রাখুন/)).toBeTruthy();
     expect(mocks.unsubscribe).toHaveBeenCalledOnce();
   });
@@ -168,8 +169,7 @@ describe("sync exposure presentation",()=>{
     mocks.read.mockReturnValue({pending:0,failed:3,stuck:0});
     mocks.list.mockReturnValue([...saleRows, undelivered({ id: "a1" })]);
     render(createElement(SyncExposureStatus,{session}));
-    const expected = "১টি বিক্রি ও ১টি কার্যকলাপের রেকর্ড সার্ভারে যায়নি".normalize("NFC");
-    expect(screen.getByText((text) => text.normalize("NFC") === expected)).toBeTruthy();
+    expect(screen.getByText(fullText("1টি বিক্রি ও 1টি কার্যকলাপের রেকর্ড সার্ভারে যায়নি"))).toBeTruthy();
     expect(screen.getByRole("button",{name:"বিস্তারিত দেখুন"})).toBeTruthy();
   });
 

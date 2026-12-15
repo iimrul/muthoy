@@ -1,6 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "./Text";
 import { colors } from "@muthoy/constants";
 import {
   isDateInRange,

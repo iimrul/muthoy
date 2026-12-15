@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type LayoutRectangle, Modal, Pressable, StatusBar, Text, View } from "react-native";
+import { type LayoutRectangle, Modal, Pressable, StatusBar, View } from "react-native";
+import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import type { CameraPermissionState } from "../../domain/cameraPermissionState";
 import type { ViewBox } from "../../domain/scanGuide";

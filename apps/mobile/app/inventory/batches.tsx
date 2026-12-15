@@ -1,7 +1,8 @@
 import { usePlan } from "../../state/usePlan";
 import { canUseFeature } from "../../domain/entitlements";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { daysUntilExpiry, formatMoney, formatNumber } from "@muthoy/utils";
 import { StandardHeader } from "../../components/ui/StandardHeader";

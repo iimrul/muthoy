@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '../ui/Text';
 import Feather from '@expo/vector-icons/Feather';
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from '@muthoy/validation';
 import { useI18n } from '../../state/localeStore';
@@ -40,7 +41,7 @@ export function CategoryCircles({ selected, onSelect }: CategoryCirclesProps) {
               <Feather name={expenseCategoryIcon(category)} size={22} color={isSelected ? '#FFFFFF' : '#059669'} />
               <Text
                 numberOfLines={1}
-                className={`mt-1 font-sans-semibold text-[10px] ${isSelected ? 'text-white' : 'text-brand-green'}`}
+                className={`mt-1 font-sans-semibold text-xs ${isSelected ? 'text-white' : 'text-brand-green'}`}
               >
                 {label}
               </Text>

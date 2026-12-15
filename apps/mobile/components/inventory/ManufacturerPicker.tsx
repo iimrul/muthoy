@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '../ui/Text';
 import { AppTextInput as TextInput } from '../ui/AppTextInput';
 import { colors } from '@muthoy/constants';
 import { useI18n } from '../../state/localeStore';

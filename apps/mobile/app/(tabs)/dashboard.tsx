@@ -7,9 +7,9 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../../components/ui/Text";
 import { router, useFocusEffect } from "expo-router";
 import { useFocusRefresh } from "../../navigation/useFocusRefresh";
 import Feather from "@expo/vector-icons/Feather";
@@ -70,6 +70,7 @@ import {
 } from "../../sync";
 import { hasNetworkConnection } from "../../sync/connectivity";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { latinDigits } from "../../i18n/formatters";
 
 // Owner MorningDashboard. Functional parity with the prototype screen of the
 // same name; final typography and spacing remain Phase C.
@@ -330,12 +331,14 @@ export default function MorningDashboardScreen() {
       const year = Number(businessDate.slice(0, 4));
       const month = Number(businessDate.slice(5, 7));
       const day = Number(businessDate.slice(8, 10));
-      return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-BD", {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      }).format(new Date(year, month - 1, day));
+      return latinDigits(
+        new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-BD", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        }).format(new Date(year, month - 1, day)),
+      );
     },
     [locale],
   );
@@ -478,7 +481,7 @@ export default function MorningDashboardScreen() {
               <Feather name="bell" size={18} color="#FFFFFF" />
               {unread > 0 ? (
                 <View className="absolute right-0 top-0 min-w-4 items-center rounded-full bg-error px-1 py-0.5">
-                  <Text className="font-sans-bold text-[8px] text-white">
+                  <Text className="font-sans-bold text-xs text-white">
                     {formatUnreadBadge(unread, formatNumber)}
                   </Text>
                 </View>
@@ -537,7 +540,7 @@ export default function MorningDashboardScreen() {
               width="wide"
               accessory={
                 hasOpeningCash ? (
-                  <Text className="font-sans-semibold text-[10px] text-white/80">
+                  <Text className="font-sans-semibold text-xs text-white/80">
                     {t("details")} ›
                   </Text>
                 ) : (
@@ -549,7 +552,7 @@ export default function MorningDashboardScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t("saveOpeningCash")}
                   >
-                    <Text className="font-sans-bold text-[10px] text-white underline">
+                    <Text className="font-sans-bold text-xs text-white underline">
                       {t("setNow")}
                     </Text>
                   </Pressable>
@@ -790,7 +793,7 @@ export default function MorningDashboardScreen() {
                   <Text className="font-mono text-base text-brand-green">
                     {formatMoney(member.sales)}
                   </Text>
-                  <Text className="font-sans text-[10px] text-midGray">
+                  <Text className="font-sans text-xs text-midGray">
                     {formatNumber(member.transactionCount)} {t("bills")}
                   </Text>
                 </Pressable>

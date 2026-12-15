@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import { AppTextInput as TextInput } from "../ui/AppTextInput";
 import { searchRestockMedicines } from "../../db/inventory";
 import { useI18n } from "../../state/localeStore";

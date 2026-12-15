@@ -10,6 +10,7 @@
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { fullText } from './support/fullText';
 
 vi.mock('react-native', async () =>
   (await import('./support/reactNativeMock')).createReactNativeMock(),
@@ -119,12 +120,11 @@ afterEach(() => {
 });
 
 function pressPin(pin: string, locale: 'en' | 'bn' = 'en'): void {
+  // The keys are labelled 0-9 in both languages (founder, 2026-12-15: "সংখ্যা 123").
   const label = catalog[locale].pinDigitA11y;
-  const digits = '০১২৩৪৫৬৭৮৯';
   act(() => {
     for (const digit of pin) {
-      const shown = locale === 'bn' ? digits[Number(digit)] : digit;
-      fireEvent.click(screen.getByLabelText(`${label} ${shown}`));
+      fireEvent.click(screen.getByLabelText(`${label} ${digit}`));
     }
   });
 }
@@ -165,7 +165,7 @@ describe('PIN Login', () => {
     expect((screen.getByLabelText('Digit 1') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('counts the lockout down in Bangla digits, and never shows attempts left', async () => {
+  it('counts the lockout down in Bangla with 123 digits, and never shows attempts left', async () => {
     useLocaleStore.setState({ locale: 'bn' });
     deps.verifyPin.mockRejectedValueOnce(new PinLockedOutError(245_000));
     renderPinLogin();
@@ -173,8 +173,8 @@ describe('PIN Login', () => {
     await paintAndSubmit();
 
     expect(await screen.findByText(catalog.bn.pinLockedTitle)).toBeTruthy();
-    expect(screen.getByText(/৪ মি ০৫ সে পরে/)).toBeTruthy();
-    expect(screen.queryByText(/attempt|চেষ্টা বাকি/i)).toBeNull();
+    expect(screen.getByText(fullText(/4 মি 05 সে পরে/))).toBeTruthy();
+    expect(screen.queryByText(fullText(/attempt|চেষ্টা বাকি/i))).toBeNull();
   });
 
   it('counts a refused lockout down from its exact length even when the clock ticks between reads', async () => {
@@ -186,8 +186,8 @@ describe('PIN Login', () => {
     await paintAndSubmit();
 
     expect(await screen.findByText(catalog.bn.pinLockedTitle)).toBeTruthy();
-    expect(screen.getByText(/৪ মি ০৫ সে পরে/)).toBeTruthy();
-    expect(screen.queryByText(/৪ মি ০৬ সে/)).toBeNull();
+    expect(screen.getByText(fullText(/4 মি 05 সে পরে/))).toBeTruthy();
+    expect(screen.queryByText(fullText(/4 মি 06 সে/))).toBeNull();
   });
 
   it('counts a lockout the wrong PIN just started from its exact length even when the clock ticks between reads', async () => {
@@ -208,8 +208,8 @@ describe('PIN Login', () => {
     await paintAndSubmit();
 
     expect(await screen.findByText(catalog.bn.pinLockedTitle)).toBeTruthy();
-    expect(screen.getByText(/৩০ সে পরে/)).toBeTruthy();
-    expect(screen.queryByText(/৩১ সে/)).toBeNull();
+    expect(screen.getByText(fullText(/30 সে পরে/))).toBeTruthy();
+    expect(screen.queryByText(fullText(/31 সে/))).toBeNull();
   });
 
   it('shows the one-time sign-out notice by category, then forgets it', () => {

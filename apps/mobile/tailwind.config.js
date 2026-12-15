@@ -15,6 +15,12 @@ module.exports = {
     '../../packages/ui/src/**/*.{js,jsx,ts,tsx}',
   ],
   presets: [require('nativewind/preset'), createNativePreset({ colors, fonts, spacing: { radius } })],
-  theme: { extend: {} },
+  theme: {
+    extend: {
+      // UI polish step 2 (founder, 2026-12-15): no text under 12. NativeWind's
+      // native rem is 14, which made text-xs 10.5; it is 12 now.
+      fontSize: { xs: ['12px', { lineHeight: '16px' }] },
+    },
+  },
   plugins: [],
 };

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, Text, View } from "react-native";
+import { AppState, Modal, Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import { useFocusEffect } from "expo-router";
 import { AppTextInput } from "../ui/AppTextInput";
 import { confirmOwnerRecoveryCode, getOwnerRecoveryStatus, type OwnerRecoveryStatus } from "../../db/recoveryCustody";

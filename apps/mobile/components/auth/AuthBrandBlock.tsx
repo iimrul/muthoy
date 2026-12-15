@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { SvgXml } from 'react-native-svg';
 import { useI18n } from '../../state/localeStore';
 import { MUTHOY_LOGO_XML } from './muthoyLogoXml';
@@ -82,7 +83,7 @@ export function CloudReadyChip() {
     >
       <View className="h-2 w-2 rounded-full bg-brand-green" />
       <Text
-        className={`${font('bold')} text-[10px] text-brand-green ${locale === 'en' ? 'uppercase tracking-[1px]' : ''}`}
+        className={`${font('bold')} text-xs text-brand-green ${locale === 'en' ? 'uppercase tracking-[1px]' : ''}`}
       >
         {label}
       </Text>

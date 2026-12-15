@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../ui/Text';
 import { useCopyFont } from './typography';
 
 // components/auth/AuthTitleBlock.tsx — eyebrow, title and body, in the two
@@ -30,7 +31,7 @@ export function AuthTitleBlock({ title, body, eyebrow, tone = 'secure' }: AuthTi
   return (
     <View className="mb-3 w-full items-center">
       {eyebrow ? (
-        <Text className={`${font('bold')} mb-1.5 text-center text-[11px] uppercase tracking-[2.2px] text-secure-eyebrow`}>
+        <Text className={`${font('bold')} mb-1.5 text-center text-xs uppercase tracking-[2.2px] text-secure-eyebrow`}>
           {eyebrow}
         </Text>
       ) : null}

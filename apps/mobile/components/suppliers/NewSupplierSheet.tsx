@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { Modal, Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 import { AppTextInput as TextInput } from "../ui/AppTextInput";

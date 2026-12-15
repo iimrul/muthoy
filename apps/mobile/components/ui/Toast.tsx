@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import Feather from '@expo/vector-icons/Feather';
 import { colors } from '@muthoy/constants';
 import { create } from 'zustand';

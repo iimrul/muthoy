@@ -3,6 +3,7 @@
 import { createElement, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fullText } from './support/fullText';
 import { asPaisa } from '@muthoy/types';
 import type { ReportSnapshot } from '../db/reports';
 import type { Session } from '../state/sessionStore';
@@ -172,7 +173,7 @@ describe('B3 report/export/printer final states',()=>{
   it('renders an expense-only month with localized category and prior-month delta',async()=>{
     state.locale='bn';state.monthly.mockResolvedValue({ ...fixture({ grossSales:asPaisa(0),refunds:asPaisa(0),netSales:asPaisa(0),taxCollected:asPaisa(0),netRevenue:asPaisa(0),cogs:asPaisa(0),grossProfit:asPaisa(0),expenses:asPaisa(20),netProfit:asPaisa(-20),cashSales:asPaisa(0),transactions:0,refundsCount:0,averageSale:asPaisa(0) }),yearMonth:'2026-02',sixMonthTrend:[],expensesByCategory:[{category:'utilities',amount:asPaisa(20),previousAmount:asPaisa(10)}] });
     render(createElement(MonthlyReportScreen));
-    expect((await screen.findAllByText('ইউটিলিটি')).length).toBeGreaterThan(0);expect(screen.getByText(/গত মাস: P10/)).toBeTruthy();
+    expect((await screen.findAllByText('ইউটিলিটি')).length).toBeGreaterThan(0);expect(screen.getByText(fullText(/গত মাস: P10/))).toBeTruthy();
     expect(screen.queryByText('এই মাসে কোনো আর্থিক কার্যক্রম নেই')).toBeNull();
   });
 

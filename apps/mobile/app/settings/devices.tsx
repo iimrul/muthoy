@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import { appAlert } from '../../components/ui/AppAlert';
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
@@ -235,7 +236,7 @@ export default function DevicesScreen() {
                     <Text className="font-sans-semibold text-xs">
                       {hold.actorName ?? hold.actorUserId}
                     </Text>
-                    <Text className="font-sans text-[10px] text-midGray">
+                    <Text className="font-sans text-xs text-midGray">
                       {hold.approved ? t('devicesApprovalWaiting') : t('devicesApprovalRequested')}
                     </Text>
                   </View>
@@ -291,7 +292,7 @@ export default function DevicesScreen() {
                     </Text>
                   </View>
                   <View className={`rounded-full px-2 py-1 ${tone.bg}`}>
-                    <Text className={`font-sans-semibold text-[10px] ${tone.fg}`}>
+                    <Text className={`font-sans-semibold text-xs ${tone.fg}`}>
                       {t(device.status === 'revoked'
                         ? 'devicesStatusRevoked'
                         : 'devicesStatusActive')}
@@ -308,7 +309,7 @@ export default function DevicesScreen() {
                       <Text className="font-sans-semibold text-xs">
                         {binding.actorName ?? binding.actorUserId}
                       </Text>
-                      <Text className="font-sans text-[10px] text-midGray">
+                      <Text className="font-sans text-xs text-midGray">
                         {binding.role ?? ''}
                         {binding.status === 'revoked' ? ` · ${t('devicesStatusRevoked')}` : ''}
                       </Text>

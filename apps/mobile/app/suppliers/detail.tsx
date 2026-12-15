@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../../components/ui/Text';
 import { appAlert } from '../../components/ui/AppAlert';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useForm } from 'react-hook-form';

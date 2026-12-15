@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "../ui/Text";
 
 // components/dashboard/DashboardSkeleton.tsx — the Owner dashboard's own shape,
 // drawn before its first local read lands (founder 2026-11-21: one tap goes

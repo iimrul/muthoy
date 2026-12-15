@@ -44,6 +44,7 @@ import { readPersistedSessionSync } from "../state/sessionStore";
 import { readNotificationPreferences } from "../state/notificationPreferencesStore";
 import { useLocaleStore } from "../state/localeStore";
 import { encodeLocalizedText, localizeStoredText } from "../i18n/localizedText";
+import { numberFormatter } from "../i18n/formatters";
 import { inspectSessionAuthority } from "../sync/sessionAuthority";
 
 // expo-background-task's SDK 57 iOS plugin schedules this fixed native
@@ -126,7 +127,7 @@ async function runLowStockCheck(shopId: string): Promise<void> {
       );
       const body = encodeLocalizedText(
         `${formatNumber(medicine.totalStock)} left (threshold ${formatNumber(medicine.threshold)})`,
-        `${new Intl.NumberFormat("bn-BD").format(medicine.totalStock)}টি বাকি (সীমা ${new Intl.NumberFormat("bn-BD").format(medicine.threshold)})`,
+        `${numberFormatter("bn").format(medicine.totalStock)}টি বাকি (সীমা ${numberFormatter("bn").format(medicine.threshold)})`,
       );
       await createNotification(
         shopId,
@@ -176,7 +177,7 @@ async function runOversellCheck(shopId: string): Promise<void> {
     }
   }
   const alerted = new Set(open.map((alert) => alert.refId));
-  const bn = new Intl.NumberFormat("bn-BD");
+  const bn = numberFormatter("bn");
   for (const row of oversold) {
     if (alerted.has(row.batchId)) continue;
     const extra = -row.stock;
@@ -246,7 +247,7 @@ async function runExpiryCheck(shopId: string, now: Date): Promise<void> {
       );
       const body = encodeLocalizedText(
         `Batch ${batch.batchNo} expires in ${formatNumber(days)} days (${batch.expiryDate})`,
-        `ব্যাচ ${batch.batchNo}-এর মেয়াদ ${new Intl.NumberFormat("bn-BD").format(days)} দিনের মধ্যে শেষ (${batch.expiryDate})`,
+        `ব্যাচ ${batch.batchNo}-এর মেয়াদ ${numberFormatter("bn").format(days)} দিনের মধ্যে শেষ (${batch.expiryDate})`,
       );
       await createNotification(
         shopId,

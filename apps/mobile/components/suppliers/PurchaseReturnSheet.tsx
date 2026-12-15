@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../ui/Text';
 import { appAlert } from '../ui/AppAlert';
 import { AppTextInput as TextInput } from '../ui/AppTextInput';
 import { ZERO_PAISA } from '@muthoy/types';

@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './Text';
 import { router, type Href } from 'expo-router';
 import { ACCESS_DENIED_MESSAGE } from '../../domain/permissions';
 import { useI18n } from '../../state/localeStore';

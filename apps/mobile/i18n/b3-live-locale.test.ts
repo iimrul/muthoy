@@ -113,7 +113,7 @@ describe('B3 Groups 4-6 live locale switching', () => {
     expect(screen.getByText('এখনও কোনো সাপ্লায়ার নেই')).toBeTruthy();
   });
 
-  it('updates Group 6 step labels and digits without remounting', async () => {
+  it('updates Group 6 step labels without remounting, digits staying 123', async () => {
     render(createElement(PurchaseCreateScreen));
     expect(screen.getByText('Method')).toBeTruthy();
     expect(screen.getByText('Scan Invoice')).toBeTruthy();
@@ -123,7 +123,8 @@ describe('B3 Groups 4-6 live locale switching', () => {
 
     await waitFor(() => expect(screen.getByText('পদ্ধতি')).toBeTruthy());
     expect(screen.getByText('চালান স্ক্যান করুন')).toBeTruthy();
-    expect(screen.getByText('১')).toBeTruthy();
+    // Founder, 2026-12-15: "সংখ্যা 123" — the step numbers stay 1, 2, 3.
+    expect(screen.getByText('1')).toBeTruthy();
     expect(screen.queryByText('Method')).toBeNull();
   });
 });

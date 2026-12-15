@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { Text } from './Text';
 import { useLocaleStore } from '../../state/localeStore';
 import type { PlanInfo } from '../../state/usePlan';
 import { usePlanVerification } from '../../state/usePlanVerification';
@@ -31,7 +32,7 @@ function UnverifiedNotice({ bn, failure }: { bn: boolean; failure: string | null
     <View className="flex-row items-center justify-between rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-2.5">
       <View className="flex-1 pr-3">
         <Text className="font-sans-bold text-xs text-[#92400E]">{copy.title}</Text>
-        <Text className="mt-0.5 font-sans text-[10px] text-[#92400E]">{copy.body}</Text>
+        <Text className="mt-0.5 font-sans text-xs text-[#92400E]">{copy.body}</Text>
       </View>
     </View>
   );
@@ -40,7 +41,7 @@ function UnverifiedNotice({ bn, failure }: { bn: boolean; failure: string | null
 export function TrialBanner({ plan }: { plan: PlanInfo }) {
   const bn = useLocaleStore((state) => state.locale === 'bn');
   const verification = usePlanVerification();
-  const days = bn ? String(plan.daysLeft ?? 0).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[Number(digit)]!) : String(plan.daysLeft ?? 0);
+  const days = String(plan.daysLeft ?? 0);
   const active = plan.plan === 'trial';
   const ended = plan.reason === 'trial_ended';
   const grace = plan.reason === 'paid_grace';
@@ -67,8 +68,8 @@ export function TrialBanner({ plan }: { plan: PlanInfo }) {
     return <UnverifiedNotice bn={bn} failure={verification.failure} />;
   }
   if (!active && !ended && !grace && !paidExpired) return null;
-  if (active) return <View className="flex-row items-center justify-between rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-2.5"><View className="flex-1 pr-3"><Text className="font-sans text-xs text-[#92400E]">{bn ? <>ট্রায়াল চলছে — <Text className="font-sans-bold">{days}</Text> দিন বাকি</> : <>Trial active — <Text className="font-sans-bold">{days}</Text> days left</>}</Text><Text className="mt-0.5 font-sans text-[10px] text-[#92400E]">{bn ? 'আল্ট্রা-সমমান সব ফিচার চালু' : 'All Ultra-equivalent features are active'}</Text></View><Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')}><Text className="font-sans text-[11px] text-[#92400E] underline">{bn ? 'আপগ্রেড' : 'Upgrade'}</Text></Pressable></View>;
+  if (active) return <View className="flex-row items-center justify-between rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-2.5"><View className="flex-1 pr-3"><Text className="font-sans text-xs text-[#92400E]">{bn ? <>ট্রায়াল চলছে — <Text className="font-sans-bold">{days}</Text> দিন বাকি</> : <>Trial active — <Text className="font-sans-bold">{days}</Text> days left</>}</Text><Text className="mt-0.5 font-sans text-xs text-[#92400E]">{bn ? 'আল্ট্রা-সমমান সব ফিচার চালু' : 'All Ultra-equivalent features are active'}</Text></View><Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')}><Text className="font-sans text-xs text-[#92400E] underline">{bn ? 'আপগ্রেড' : 'Upgrade'}</Text></Pressable></View>;
   const heading = grace ? (bn ? 'পেমেন্ট গ্রেস পিরিয়ড' : 'Payment grace period') : paidExpired ? (bn ? 'আপনার প্ল্যানের মেয়াদ শেষ হয়েছে' : 'Your plan has expired') : (bn ? 'আপনার ট্রায়াল শেষ হয়েছে' : 'Your trial has ended');
-  const copy = grace ? (bn ? `${days} দিনের মধ্যে পেমেন্ট করুন। এই সময়ে প্রিমিয়াম ফিচার চালু থাকবে।` : `Pay within ${days} days. Premium features remain available during grace.`) : (bn ? 'এখন আপনি বিক্রি, স্টক, স্ক্যান এবং ১ জন স্টাফ ব্যবহার করতে পারবেন। সম্পূর্ণ ফিচার ফিরে পেতে আপগ্রেড করুন।' : 'You can still use sales, inventory, scan, and 1 staff. Upgrade to restore every feature.');
+  const copy = grace ? (bn ? `${days} দিনের মধ্যে পেমেন্ট করুন। এই সময়ে প্রিমিয়াম ফিচার চালু থাকবে।` : `Pay within ${days} days. Premium features remain available during grace.`) : (bn ? 'এখন আপনি বিক্রি, স্টক, স্ক্যান এবং 1 জন স্টাফ ব্যবহার করতে পারবেন। সম্পূর্ণ ফিচার ফিরে পেতে আপগ্রেড করুন।' : 'You can still use sales, inventory, scan, and 1 staff. Upgrade to restore every feature.');
   return <View className="rounded-2xl border-l-4 border-brand-green bg-white p-4 shadow-sm"><Text className="font-sans-bold text-sm text-richBlack">{heading}</Text><Text className="mb-3 mt-1 font-sans text-xs leading-5 text-midGray">{copy}</Text><View className="overflow-hidden rounded-xl"><GreenGradient><Pressable accessibilityRole="button" onPress={() => router.push('/settings/plans')} className="items-center py-2.5"><Text className="font-sans-bold text-sm text-white">{bn ? 'আপগ্রেড করুন' : 'Upgrade'}</Text></Pressable></GreenGradient></View></View>;
 }

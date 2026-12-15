@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { Text } from '../ui/Text';
 import { SvgXml } from 'react-native-svg';
 import { colors } from '@muthoy/constants';
 import { SoftBlob } from './AuthGradient';

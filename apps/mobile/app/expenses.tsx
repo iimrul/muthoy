@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '../components/ui/Text';
 import { router } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
 import { addPaisa, ZERO_PAISA, type Paisa } from '@muthoy/types';
@@ -21,6 +22,7 @@ import {
 } from '../db/cash';
 import { captureSessionFor } from '../state/sessionGuard';
 import { useI18n } from '../state/localeStore';
+import { latinDigits } from '../i18n/formatters';
 import { useOwnerAccess } from '../state/usePermission';
 import { triggerSyncNow } from '../sync';
 
@@ -140,11 +142,13 @@ export default function ExpenseTrackingScreen() {
 
   const monthLabel = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', { month: 'long', year: 'numeric' }).format(
-        // Day 15 keeps the formatted month/year stable regardless of the
-        // device's configured timezone — no boundary can roll it into an
-        // adjacent month.
-        new Date(Date.UTC(ledgerMonth.year, ledgerMonth.month - 1, 15)),
+      latinDigits(
+        new Intl.DateTimeFormat(locale === 'bn' ? 'bn-BD' : 'en-BD', { month: 'long', year: 'numeric' }).format(
+          // Day 15 keeps the formatted month/year stable regardless of the
+          // device's configured timezone — no boundary can roll it into an
+          // adjacent month.
+          new Date(Date.UTC(ledgerMonth.year, ledgerMonth.month - 1, 15)),
+        ),
       ),
     [ledgerMonth, locale],
   );

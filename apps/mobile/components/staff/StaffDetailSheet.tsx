@@ -4,9 +4,9 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  Text,
   View,
 } from "react-native";
+import { Text } from "../ui/Text";
 import { appAlert } from "../ui/AppAlert";
 import { fillTemplate } from "../../i18n/display";
 import { formatMoney } from "@muthoy/utils";

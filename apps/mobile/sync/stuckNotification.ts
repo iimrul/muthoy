@@ -5,6 +5,7 @@ import {
   resolveSyncAlerts,
 } from "../db/notifications";
 import { encodeLocalizedText } from "../i18n/localizedText";
+import { numberFormatter } from "../i18n/formatters";
 
 export async function notifyIfSyncIsStuck(shopId: string): Promise<void> {
   // Stuck rows count too: they keep retrying instead of failing, so the failed
@@ -20,7 +21,7 @@ export async function notifyIfSyncIsStuck(shopId: string): Promise<void> {
     encodeLocalizedText("Sync issue", "সিঙ্ক সমস্যা"),
     encodeLocalizedText(
       `${failedCount} change(s) could not reach the cloud yet`,
-      `${new Intl.NumberFormat("bn-BD").format(failedCount)}টি পরিবর্তন এখনো ক্লাউডে পৌঁছায়নি`,
+      `${numberFormatter("bn").format(failedCount)}টি পরিবর্তন এখনো ক্লাউডে পৌঁছায়নি`,
     ),
   );
 }

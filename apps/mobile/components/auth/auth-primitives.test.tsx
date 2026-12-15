@@ -178,7 +178,7 @@ describe('StepIndicator', () => {
     cleanup();
     useLocaleStore.setState({ locale: 'bn' });
     render(createElement(StepIndicator, { current: 2, total: 3 }));
-    expect(screen.getByRole('progressbar', { name: 'ধাপ ২ / ৩' })).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'ধাপ 2 / 3' })).toBeTruthy();
   });
 });
 

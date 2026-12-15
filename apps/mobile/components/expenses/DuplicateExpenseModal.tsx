@@ -1,4 +1,5 @@
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
+import { Text } from '../ui/Text';
 import Feather from '@expo/vector-icons/Feather';
 import { formatMoney } from '@muthoy/utils';
 import type { DuplicateExpenseMatch } from '../../db/cash';

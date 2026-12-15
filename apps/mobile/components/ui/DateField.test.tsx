@@ -111,10 +111,11 @@ describe("DateField", () => {
     expect(screen.queryByText("Clear")).toBeNull();
   });
 
-  it("writes days and the month in Bengali when the app is in Bengali", () => {
+  it("writes the month in Bengali and the days as 123 when the app is in Bengali", () => {
     useLocaleStore.setState({ locale: "bn" });
     renderField({ value: "2027-01-15" });
     fireEvent.click(screen.getByLabelText(/^Expiry date: /));
-    expect(screen.getByText("১৫")).toBeTruthy();
+    expect(screen.getByText("15")).toBeTruthy();
+    expect(screen.getAllByText(/^জানু/).length).toBeGreaterThan(0);
   });
 });

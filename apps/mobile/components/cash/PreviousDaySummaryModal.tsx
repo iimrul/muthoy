@@ -1,4 +1,5 @@
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, View } from "react-native";
+import { Text } from "../ui/Text";
 import { formatMoney } from "@muthoy/utils";
 import { ZERO_PAISA } from "@muthoy/types";
 import type { DaySummary } from "../../db/ownerDashboard";
@@ -22,7 +23,7 @@ function Stat({ label, value, isMoney = true }: StatProps) {
     <View className="flex-1 gap-1 rounded-xl border border-midGray/20 bg-white p-3">
       <Text
         numberOfLines={1}
-        className="font-sans-semibold text-[10px] uppercase tracking-wide text-midGray"
+        className="font-sans-semibold text-xs uppercase tracking-wide text-midGray"
       >
         {label}
       </Text>
@@ -62,7 +63,7 @@ export function PreviousDaySummaryModal({
       <Pressable onPress={onClose} className="flex-1 justify-end bg-black/50">
         <Pressable className="max-h-[85%] rounded-t-3xl bg-white">
           <View className="gap-1 rounded-t-3xl bg-brand-green p-5">
-            <Text className="font-sans-semibold text-[11px] uppercase tracking-widest text-white/70">
+            <Text className="font-sans-semibold text-xs uppercase tracking-widest text-white/70">
               {t("yesterdaySummary")}
             </Text>
             <Text className="font-sans text-xs text-white/80">{dateLabel}</Text>
@@ -104,7 +105,7 @@ export function PreviousDaySummaryModal({
             </View>
 
             <View className="gap-2">
-              <Text className="font-sans-semibold text-[11px] uppercase tracking-wide text-midGray">
+              <Text className="font-sans-semibold text-xs uppercase tracking-wide text-midGray">
                 {t("topSold")}
               </Text>
               {summary?.topItems.length ? (
@@ -115,7 +116,7 @@ export function PreviousDaySummaryModal({
                   >
                     <View className="flex-1 flex-row items-center gap-2">
                       <View className="h-6 w-6 items-center justify-center rounded-full bg-brand-softGreen">
-                        <Text className="font-mono text-[10px] text-brand-green">
+                        <Text className="font-mono text-xs text-brand-green">
                           {formatNumber(index + 1)}
                         </Text>
                       </View>

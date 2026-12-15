@@ -1,5 +1,6 @@
 import { useCallback, useState, type ComponentProps } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "../ui/Text";
 import { useFocusEffect } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
@@ -138,7 +139,7 @@ export function SyncExposureStatus({ session }: { session: Session }) {
         </Text>
       </View>
     ) : null}
-    <Text className="font-sans text-[11px] leading-4 text-midGray">{notBackup}</Text>
+    <Text className="font-sans text-xs leading-5 text-midGray">{notBackup}</Text>
     {canShowDetails && current ? (
       <SyncFailureSheet
         visible={detailsOpen}

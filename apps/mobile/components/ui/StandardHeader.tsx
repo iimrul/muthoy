@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Text } from "./Text";
 import Feather from "@expo/vector-icons/Feather";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { colors } from "@muthoy/constants";
@@ -83,7 +84,7 @@ function AuthToneHeader({
         </Text>
         {subtitle ? (
           <Text
-            className={`${face} mt-0.5 text-center text-[11px] text-brand-deepGreen/70`}
+            className={`${face} mt-0.5 text-center text-xs text-brand-deepGreen/70`}
           >
             {subtitle}
           </Text>

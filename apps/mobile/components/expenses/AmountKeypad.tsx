@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '../ui/Text';
 import { useI18n } from '../../state/localeStore';
 
 // B3 Group 3 (EX-7) — the prototype's on-screen numeric keypad, ported as-is

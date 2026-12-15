@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Text } from "../ui/Text";
 import Feather from "@expo/vector-icons/Feather";
 import type { Paisa } from "@muthoy/types";
 import { DOSAGE_FORM_LABEL, normalizeDosageForm } from "../../domain/dosageForm";

@@ -22,6 +22,7 @@
 
 import { createElement, Fragment, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fullText } from "./support/fullText";
 import {
   act,
   cleanup,
@@ -550,7 +551,7 @@ describe("cash-summary: opening cash (via OpeningCashModal, B3 Group 2)", () => 
       expect(screen.getByText("নগদ সারসংক্ষেপ")).toBeTruthy(),
     );
     expect(
-      screen.getByText(/শুরু .*বিক্রি .*আদায় .*খরচ .*উত্তোলন/),
+      screen.getByText(fullText(/শুরু .*বিক্রি .*আদায় .*খরচ .*উত্তোলন/)),
     ).toBeTruthy();
   });
 

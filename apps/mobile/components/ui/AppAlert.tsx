@@ -12,7 +12,8 @@
 // Requests queue, so two alerts raised together are shown one after another.
 
 import { useEffect } from "react";
-import { BackHandler, Modal, Pressable, Text, View } from "react-native";
+import { BackHandler, Modal, Pressable, View } from "react-native";
+import { Text } from "./Text";
 import Feather from "@expo/vector-icons/Feather";
 import { create } from "zustand";
 import { colors } from "@muthoy/constants";
