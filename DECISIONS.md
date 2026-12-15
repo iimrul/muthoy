@@ -7500,3 +7500,63 @@ The founder decided (2026-12-15): "ক নিলাম, সংখ্যা 123, 
   to its own branch through a temporary git index, without moving HEAD; the
   admin session commits by explicit path and never stashes, resets or
   switches branches.
+
+## 2026-12-16 — App look and feel: steps 1b to 6 built (PR #42)
+
+The founder (2026-12-15): "মার্জ করো, তারপর সব ধাপ শেষ করো একসাথে। তুমি
+যেমন দেখিয়েছিলে তেমন টাই করো". PR #41 (step 1, the words) was merged
+(main 78b5d29). The remaining steps were built on
+`feat/app-ui-polish-steps-20261215`, one commit per step, as the founder
+chose them on the design page (ক, digits 123, the glossary). PR #42
+is open and not merged: it waits for the founder.
+
+- **Commits.**
+
+  | Step | Commit | What changed |
+  |---|---|---|
+  | 1b | 38a159c | The last English words left on Bengali screens are now Bengali. |
+  | 2 | 90e384e | Bengali runs use Hind Siliguri. Digits read 123 everywhere. No text is smaller than 12. |
+  | 3 | bc680f4 | One look: no all-caps labels and no coloured glows. One canvas colour everywhere. |
+  | 4 | 8cdd1f9, 5287253 | Buttons show a pressed state. Lists show placeholders while loading instead of flashing "empty". |
+  | 5 | e2ba62c, 5d6f8a5 | The staff screens (below). |
+  | 6 | 2836c22 | The owner home (below). |
+  | fix | 6235c13 | Found on the phone check. The Sale list's filter chips were cut off at the bottom: the list had no flex-1, so the chip row shrank. Step 4's script had also put the pressed class on 24 elements that are not buttons. Both fixed. |
+
+  - **Step 5, the staff screens.**
+    - Staff home and the Sale list, which shows the cart total.
+    - Cart and payment. The tab bar is hidden there, and the main button is fixed at the bottom.
+    - Payment folds the discount and the prescription. Its medicine list is read-only, as the design note says.
+    - End shift takes one step.
+  - **Step 6, the owner home.**
+    - All five figures are in view at once.
+    - "নজর দিন" holds expiry, low stock and overdue credit. Stock sold below zero leads it in red (F13).
+    - Each member of staff's sales today.
+    - The day-end row.
+    - The shop's name opens the switcher.
+
+  Display only: no database, sync or money logic changed.
+- **The assistant's calls**, listed in the PR for the founder to check:
+  - The expiry row is "মেয়াদ শেষ বা শেষের পথে" and counts batches. The window is the shop's own setting, and expired batches with stock are counted too.
+  - Recent activity and the sales-history card left the owner home. Both are in the menu and in আরও.
+  - The menu and sync buttons stay, on a row above the name.
+  - The plan badge still reads "ফ্রি".
+  - The cart bin shows only at quantity 1.
+  - The batch number left the Sale-list rows.
+  - The coloured form badge stays.
+- **Not done:** haptics. They need a new native library and an EAS build, so they wait for the founder.
+- **Checks.**
+  - tsc and eslint exit 0.
+  - Full mobile suite: 250 files, 4184 of 4185 pass. The one failure is the known Windows line-ending test (h9-prod-preflight). It passes on Linux CI.
+  - CI on PR #42 (lint, typecheck and tests) is green: 382 files, 8560 passed, 7 skipped.
+- **Phone check.** On the founder's phone, with the dev app on DEV. No sale was made. Checked:
+  - owner home, top to bottom
+  - the shop list
+  - the credit tile
+  - the Sale list
+  - one item added to the cart and taken back out
+  - cart
+  - payment, view only
+  - Stock
+  
+  Not checked: the staff home and end shift. They need a staff login.
+- **Lesson.** Metro started with CI=1 does not watch files. An edit made after it starts is not served, even after Reload. Restart Metro and grep the served bundle before trusting a phone check.
