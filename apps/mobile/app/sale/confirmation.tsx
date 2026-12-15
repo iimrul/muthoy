@@ -101,7 +101,7 @@ export default function SaleConfirmationScreen() {
   );
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       {/* The tap-anywhere-to-pause area is not itself a screen-reader item: as
           one, its label replaced everything inside it, the amount included. */}
       <Pressable

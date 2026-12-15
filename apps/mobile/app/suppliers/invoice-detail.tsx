@@ -128,14 +128,14 @@ export default function InvoiceDetailScreen() {
   }
   if (!purchaseId) {
     return (
-      <View className="flex-1 items-center justify-center bg-brand-softGreen p-6">
+      <View className="flex-1 items-center justify-center bg-canvas p-6">
         <Text className="font-sans text-base text-error">{t('invoiceMissingLabel')}</Text>
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t('invoiceDetailsTitle')} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-4 p-4">
         {error ? <Text className="font-sans text-sm text-error">{error}</Text> : null}

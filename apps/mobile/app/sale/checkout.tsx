@@ -546,7 +546,7 @@ export default function CheckoutScreen() {
   };
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t("checkoutTitle")} onBackPress={() => router.back()} />
       <ScrollView
         contentContainerClassName="gap-4 p-4"

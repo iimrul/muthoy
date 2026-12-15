@@ -75,7 +75,7 @@ export default function AddMedicineScreen() {
   }
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("addMedicineTitle")}
         onBackPress={() => router.back()}

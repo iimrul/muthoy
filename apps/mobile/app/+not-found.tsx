@@ -37,7 +37,7 @@ export default function NotFoundScreen() {
   const canGoBack = router.canGoBack();
 
   return (
-    <View className="flex-1 items-center justify-center bg-brand-softGreen px-4 pt-6 pb-20">
+    <View className="flex-1 items-center justify-center bg-canvas px-4 pt-6 pb-20">
       <View className="w-full max-w-md items-center">
         <Text className="mb-8 font-sans-bold text-[120px] leading-[120px] text-brand-green/10">404</Text>
         <Text className={`mb-3 text-center text-2xl text-richBlack ${bangla ? 'font-bangla-bold' : 'font-sans-bold'}`}>

@@ -129,7 +129,7 @@ export function StandardHeader({
   }
   return (
     <View
-      className="bg-brand-softGreen px-4 pb-4"
+      className="bg-canvas px-4 pb-4"
       style={{ paddingTop: topInset + 16 }}
     >
       <View className="min-h-11 flex-row items-center gap-2">

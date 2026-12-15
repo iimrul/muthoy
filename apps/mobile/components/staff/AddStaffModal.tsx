@@ -151,7 +151,7 @@ export function AddStaffModal({
   };
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
-      <View className="flex-1 bg-brand-softGreen">
+      <View className="flex-1 bg-canvas">
         <View className="flex-row items-center justify-between p-4">
           <Pressable onPress={close}>
             <Text>✕</Text>

@@ -37,7 +37,7 @@ function BatchDetailContent() {
     return () => { live = false; };
   }, [session, medicineId]));
   if (!session || !medicineId) return null;
-  return <View className="flex-1 bg-brand-softGreen">
+  return <View className="flex-1 bg-canvas">
     <StandardHeader title={medicine?.name ?? t("batchesCountLabel")} onBackPress={() => router.back()} />
     <ScrollView contentContainerClassName="gap-4 p-6" keyboardShouldPersistTaps="handled">
       {loadFailed ? <Text className="font-sans text-error">{t("restockLoadFailed")}</Text> : null}

@@ -45,7 +45,7 @@ export default function SupplierInvoicesScreen() {
   }
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t('supplierInvoices')} onBackPress={() => router.back()} />
       <FlatList
         data={rows}

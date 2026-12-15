@@ -19,7 +19,7 @@ interface DashboardSkeletonProps {
 export function DashboardSkeleton({ topInset, label }: DashboardSkeletonProps) {
   return (
     <View
-      className="flex-1 bg-[#F5F5F5]"
+      className="flex-1 bg-canvas"
       accessible
       accessibilityLabel={label}
       accessibilityState={{ busy: true }}
@@ -29,7 +29,7 @@ export function DashboardSkeleton({ topInset, label }: DashboardSkeletonProps) {
         style={{ elevation: 4, paddingTop: topInset, height: 56 + topInset }}
       >
         <View className="h-9 w-9" />
-        <Text className="font-sans-extrabold text-base uppercase tracking-wide text-white">MUTHOY</Text>
+        <Text className="font-sans-extrabold text-base text-white">MUTHOY</Text>
       </View>
       <View className="rounded-b-[18px] bg-auth-heroEnd pb-20 pt-6">
         <View className="mb-6 gap-2 px-4">

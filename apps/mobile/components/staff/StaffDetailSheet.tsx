@@ -150,7 +150,7 @@ export function StaffDetailSheet({
   };
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View className="flex-1 bg-brand-softGreen">
+      <View className="flex-1 bg-canvas">
         <View className="flex-row items-center justify-between p-4">
           <Pressable onPress={onClose}>
             <Text>✕</Text>

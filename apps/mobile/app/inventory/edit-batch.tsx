@@ -80,7 +80,7 @@ export default function EditBatchScreen() {
     }
   };
   return (
-    <View className="flex-1 bg-[#F9F9FC]">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("editBatchTitle")}
         onBackPress={() => router.back()}
@@ -167,7 +167,7 @@ export default function EditBatchScreen() {
           </View>
           <View className="flex-row gap-2">
             <View className="flex-1 items-center rounded-xl bg-[#F3F4F6] p-3">
-              <Text className="font-sans text-xs uppercase text-midGray">
+              <Text className="font-sans text-xs text-midGray">
                 {t("currentStockLabel")}
               </Text>
               <Text className="font-sans-extrabold text-2xl text-richBlack">
@@ -175,7 +175,7 @@ export default function EditBatchScreen() {
               </Text>
             </View>
             <View className="flex-1 items-center rounded-xl bg-brand-softGreen p-3">
-              <Text className="font-sans text-xs uppercase text-midGray">
+              <Text className="font-sans text-xs text-midGray">
                 {t("resultingStockLabel")}
               </Text>
               <Text className="font-sans-extrabold text-2xl text-brand-green">

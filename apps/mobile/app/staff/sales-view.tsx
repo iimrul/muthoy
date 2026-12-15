@@ -60,7 +60,7 @@ export default function StaffSalesViewScreen() {
   }, [reload]);
   if (!session || !isAllowed) return <AccessDenied />;
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t("staffSales")} onBackPress={() => router.back()} />
       <View className="gap-3 p-4 pb-0">
         <View className="flex-row gap-3">

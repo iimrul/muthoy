@@ -76,7 +76,7 @@ export default function SupplierListScreen() {
   }
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t('suppliers')} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-3 p-4 pb-24" keyboardShouldPersistTaps="handled">
         <TextInput

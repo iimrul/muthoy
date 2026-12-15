@@ -139,7 +139,7 @@ export default function InventoryImportScreen() {
   };
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t("importCsvLabel")} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-4 p-4 pb-10" keyboardShouldPersistTaps="handled">
         <Text className="font-sans text-sm text-midGray">{t("csvImportIntro")}</Text>

@@ -20,6 +20,9 @@ module.exports = {
       // UI polish step 2 (founder, 2026-12-15): no text under 12. NativeWind's
       // native rem is 14, which made text-xs 10.5; it is 12 now.
       fontSize: { xs: ['12px', { lineHeight: '16px' }] },
+      // UI polish step 3: one screen background everywhere, the canvas the
+      // owner dashboard and staff home already use (#F5F5F5).
+      colors: { canvas: colors.canvas },
     },
   },
   plugins: [],

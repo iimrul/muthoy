@@ -72,19 +72,20 @@ const styles = {
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
   },
+  // A small neutral shadow, never a coloured glow (UI polish step 3).
   newSale: {
-    elevation: 5,
-    shadowColor: colors.brandGreen,
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+    shadowColor: colors.richBlack,
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   endShift: {
-    elevation: 5,
-    shadowColor: colors.error,
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+    shadowColor: colors.richBlack,
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
 } as const satisfies Record<string, ViewStyle>;
 
@@ -92,7 +93,7 @@ const styles = {
 function SummaryFigure({ label, value, color, isMoney }: { label: string; value: string; color: string; isMoney: boolean }) {
   return (
     <View className="flex-1 px-2">
-      <Text numberOfLines={1} className="font-sans text-xs uppercase tracking-wide text-midGray">
+      <Text numberOfLines={1} className="font-sans text-xs text-midGray">
         {label}
       </Text>
       <Text
@@ -125,7 +126,7 @@ function ActionTile({ label, icon, tint, onPress }: { label: string; icon: Feath
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <Text className="mb-2 px-1 font-sans-semibold text-xs uppercase tracking-wider text-midGray">
+    <Text className="mb-2 px-1 font-sans-semibold text-xs text-midGray">
       {children}
     </Text>
   );
@@ -134,7 +135,7 @@ function SectionLabel({ children }: { children: string }) {
 function SheetStat({ label, value, isMoney }: { label: string; value: string; isMoney: boolean }) {
   return (
     <View className="flex-1 items-center rounded-lg bg-brand-softGreen p-2">
-      <Text className="font-sans text-xs uppercase tracking-wide text-auth-heroEnd">{label}</Text>
+      <Text className="font-sans text-xs text-auth-heroEnd">{label}</Text>
       <Text
         numberOfLines={1}
         className={`mt-0.5 text-auth-heroEnd ${isMoney ? "font-mono-medium" : "font-sans-extrabold"}`}
@@ -299,7 +300,7 @@ export default function StaffHomeScreen() {
               </Text>
               <View className="mt-2 flex-row flex-wrap items-center gap-2">
                 <View className="rounded-full bg-white/20 px-2.5 py-1">
-                  <Text className="font-sans-bold text-xs uppercase tracking-wide text-white">{t("cashier")}</Text>
+                  <Text className="font-sans-bold text-xs text-white">{t("cashier")}</Text>
                 </View>
                 <Text className="font-sans text-xs text-white/80">
                   {t("shiftStarted")} {formatTime(shiftStart)}
@@ -438,7 +439,7 @@ export default function StaffHomeScreen() {
             </View>
             <Text className="font-sans-bold text-base text-white">{t("endShift")}</Text>
             <View className="rounded-full bg-white/20 px-2 py-0.5">
-              <Text className="font-sans-bold text-xs tracking-wide text-white">{t("onShift")}</Text>
+              <Text className="font-sans-bold text-xs text-white">{t("onShift")}</Text>
             </View>
           </Pressable>
         </View>

@@ -190,7 +190,7 @@ export default function CashSummaryScreen() {
   const reconciled = breakdown?.reconciled;
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("cashSummary")}
         onBackPress={() => router.back()}
@@ -322,7 +322,7 @@ export default function CashSummaryScreen() {
         <Pressable
           onPress={() => router.push("/end-of-day")}
           accessibilityRole="button"
-          className="items-center rounded-xl bg-richBlack py-3"
+          className="items-center rounded-xl bg-brand-green py-3 active:opacity-90"
         >
           <Text className="font-sans-semibold text-white">
             {t("completeDay")}

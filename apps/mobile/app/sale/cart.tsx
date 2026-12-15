@@ -55,7 +55,7 @@ export default function CartScreen() {
   }, [medicineIds, session?.shopId, updateQuote]);
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t("cartTitle")} onBackPress={() => router.back()} />
       {items.length > 0 ? (
         <Text className="px-4 pt-2 font-sans text-sm text-brand-green/70">

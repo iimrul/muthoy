@@ -226,7 +226,7 @@ export default function SupplierDetailScreen() {
   }
   if (!supplierId) {
     return (
-      <View className="flex-1 items-center justify-center bg-brand-softGreen p-6">
+      <View className="flex-1 items-center justify-center bg-canvas p-6">
         <Text className="font-sans text-base text-error">{t('supplierMissingLabel')}</Text>
       </View>
     );
@@ -237,7 +237,7 @@ export default function SupplierDetailScreen() {
     : null;
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={detail?.supplier.name ?? t('supplierLabel')}
         onBackPress={() => router.back()}

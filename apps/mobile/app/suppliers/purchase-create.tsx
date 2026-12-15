@@ -415,9 +415,9 @@ export default function PurchaseCreateScreen() {
   }
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t('newPurchaseLabel')} onBackPress={() => (step === 'method' ? router.back() : setStep((current) => (current === 'confirm' ? 'review' : 'method')))} />
-      <View className="bg-brand-softGreen px-4 pb-3 pt-1">
+      <View className="bg-canvas px-4 pb-3 pt-1">
         <Stepper step={step} t={t} formatNumber={formatNumber} />
       </View>
 

@@ -215,7 +215,7 @@ export default function SyncConflictsScreen() {
   };
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t('syncConflicts')} onBackPress={() => router.back()} />
       {rows.length === 0 ? (
         <EmptyState
@@ -262,7 +262,7 @@ export default function SyncConflictsScreen() {
 
               <View className="gap-2">
                 <View className="rounded-xl bg-brand-softGreen px-3 py-2">
-                  <Text className="font-sans text-xs uppercase text-midGray">
+                  <Text className="font-sans text-xs text-midGray">
                     {t('syncConflictThisDevice')}
                   </Text>
                   <Text className="font-sans-medium text-sm text-richBlack">
@@ -270,7 +270,7 @@ export default function SyncConflictsScreen() {
                   </Text>
                 </View>
                 <View className="rounded-xl bg-auth-neutralFill px-3 py-2">
-                  <Text className="font-sans text-xs uppercase text-midGray">
+                  <Text className="font-sans text-xs text-midGray">
                     {t('syncConflictServer')}
                   </Text>
                   <Text className="font-sans-medium text-sm text-richBlack">

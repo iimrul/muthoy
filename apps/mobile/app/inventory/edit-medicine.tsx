@@ -111,7 +111,7 @@ export default function EditMedicineScreen() {
     }
   };
   return (
-    <View className="flex-1 bg-[#F9F9FC]">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("editMedicineTitle")}
         onBackPress={() => router.back()}
@@ -220,7 +220,7 @@ export default function EditMedicineScreen() {
                     </Text>
                   </View>
                   <View className="items-end">
-                    <Text className="font-sans text-xs uppercase text-midGray">
+                    <Text className="font-sans text-xs text-midGray">
                       {t("currentStockLabel")}
                     </Text>
                     <Text className="font-sans-extrabold text-lg text-brand-green">

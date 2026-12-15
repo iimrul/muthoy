@@ -40,7 +40,7 @@ export default function PrinterSettingsScreen() {
   };
   const select = (device: DiscoveredPrinter) => { const saved = savePairedPrinter(device); setPrinter(saved); setShowDevices(false); setStatus({ type:'info', message: bn ? 'প্রিন্টার বাছাই হয়েছে — সংযোগ যাচাই করতে টেস্ট প্রিন্ট দিন' : 'Printer selected — run Test Print to verify the connection' }); };
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={bn ? 'প্রিন্টার সেটিংস' : 'Printer Settings'} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-4 p-4 pb-8">
         <View className="rounded-2xl border border-[#FCD34D] bg-[#FEF3C7] p-3"><Text className="font-sans text-xs text-[#92400E]">{bn ? 'থার্মাল প্রিন্ট আপাতত শুধু ইংরেজিতে হবে। ব্লুটুথ চালু রাখুন।' : 'Thermal output is English-only in Beta. Keep Bluetooth enabled.'}</Text></View>

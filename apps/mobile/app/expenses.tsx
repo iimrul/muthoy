@@ -244,7 +244,7 @@ export default function ExpenseTrackingScreen() {
   ];
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t('expensesLabel')}
         onBackPress={() => router.back()}

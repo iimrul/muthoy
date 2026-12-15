@@ -33,7 +33,7 @@ export function PremiumGate({ feature = 'reports', requiredPlan, children, compa
     : premiumAccessStatus(plan, feature);
   if (status === 'loading') {
     return (
-      <View style={overlay ? StyleSheet.absoluteFill : undefined} className="flex-1 items-center justify-center bg-brand-softGreen">
+      <View style={overlay ? StyleSheet.absoluteFill : undefined} className="flex-1 items-center justify-center bg-canvas">
         <ActivityIndicator color="#059669" />
       </View>
     );

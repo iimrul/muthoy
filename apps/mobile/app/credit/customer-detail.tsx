@@ -218,14 +218,14 @@ export default function CustomerDetailScreen() {
   }
   if (!customerId) {
     return (
-      <View className="flex-1 items-center justify-center bg-brand-softGreen p-6">
+      <View className="flex-1 items-center justify-center bg-canvas p-6">
         <Text className="font-sans text-base text-error">{t('customerMissingLabel')}</Text>
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={detail?.customer.name ?? t('customerLabel')} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-4 p-4" keyboardShouldPersistTaps="handled">
         {error ? <Text className="font-sans text-sm text-error">{error}</Text> : null}

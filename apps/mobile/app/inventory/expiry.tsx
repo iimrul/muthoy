@@ -88,12 +88,13 @@ const CARD_SHADOW: ViewStyle = {
   shadowOffset: { width: 0, height: 2 },
 };
 const FAB_POSITION: ViewStyle = { bottom: FAB_BOTTOM };
+// A neutral shadow, never a coloured glow (UI polish step 3).
 const FAB_SHADOW: ViewStyle = {
-  elevation: 6,
-  shadowColor: colors.brandGreen,
-  shadowOpacity: 0.3,
+  elevation: 4,
+  shadowColor: colors.richBlack,
+  shadowOpacity: 0.12,
   shadowRadius: 12,
-  shadowOffset: { width: 0, height: 6 },
+  shadowOffset: { width: 0, height: 4 },
 };
 
 type Section = { key: "urgent" | "warning"; tone: Tone; titleKey: CatalogKey; days: number; data: ExpiringBatchRow[] };
@@ -228,7 +229,7 @@ export default function ExpiryManagementScreen() {
   );
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("expiry")}
         onBackPress={() => router.back()}
@@ -294,7 +295,7 @@ function SummaryCard({ tone, icon, title, count, caption }: {
         <View className="h-8 w-8 items-center justify-center rounded-lg bg-white/60">
           <Feather name={icon} size={16} color={tone.accent} />
         </View>
-        <Text className="font-sans-bold text-xs uppercase tracking-wide" style={{ color: tone.ink }}>{title}</Text>
+        <Text className="font-sans-bold text-xs "style={{ color: tone.ink }}>{title}</Text>
       </View>
       <Text className="font-sans-extrabold text-3xl" style={{ color: tone.accent }}>{count}</Text>
       <Text className="mt-1 font-sans-medium text-xs" style={{ color: tone.ink }}>{caption}</Text>
@@ -312,7 +313,7 @@ function InfoCell({ icon, label, value, valueColor }: {
     <View className="flex-1 rounded-lg bg-auth-neutralFill p-2">
       <View className="mb-1 flex-row items-center gap-1">
         <Feather name={icon} size={11} color={colors.midGray} />
-        <Text className="font-sans-bold text-xs uppercase text-midGray">{label}</Text>
+        <Text className="font-sans-bold text-xs text-midGray">{label}</Text>
       </View>
       <Text numberOfLines={1} className="font-sans-bold text-xs text-richBlack" style={valueColor ? { color: valueColor } : undefined}>
         {value}
@@ -590,7 +591,7 @@ function DiscountSheet({ target, onClose, onDone }: {
 
             {single && percent !== null ? (
               <View className="rounded-xl border border-brand-green/20 bg-brand-softGreen p-4">
-                <Text className="mb-1 font-sans-semibold text-xs uppercase tracking-wide text-brand-deepGreen">
+                <Text className="mb-1 font-sans-semibold text-xs text-brand-deepGreen">
                   {t("expiryPriceAfter")}
                 </Text>
                 <Text className="font-mono-medium text-2xl text-brand-green">

@@ -43,7 +43,7 @@ export default function DataExportScreen() {
     finally { setBusy(false); }
   };
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={bn ? 'ডেটা এক্সপোর্ট' : 'Data Export'} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-4 p-4 pb-8" keyboardShouldPersistTaps="handled">
         <View className="gap-3 rounded-2xl bg-white p-4"><Text className="font-sans-bold text-sm">{bn ? 'তারিখের পরিসীমা' : 'Date Range'}</Text><View className="flex-row gap-3">{[{ label: bn ? 'শুরু' : 'Start', value: startDate, set: setStartDate }, { label: bn ? 'শেষ' : 'End', value: endDate, set: setEndDate }].map((field) => <View className="flex-1 gap-1" key={field.label}><Text className="font-sans text-xs text-midGray">{field.label}</Text><DateField value={field.value} onChange={field.set} accessibilityLabel={field.label} className="h-11 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3" textClassName="font-sans text-sm" /></View>)}</View></View>

@@ -163,7 +163,7 @@ export default function DevicesScreen() {
   if (!session || !isAllowed) return <AccessDenied />;
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t('devicesTitle')} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-3 p-4 pb-8">
         <View className="rounded-2xl border border-[#FCD34D] bg-[#FEF3C7] p-3">

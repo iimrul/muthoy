@@ -437,7 +437,7 @@ export default function MorningDashboardScreen() {
     multiShop.primaryShopId !== session.shopId;
 
   return (
-    <View className="flex-1 bg-[#F5F5F5]">
+    <View className="flex-1 bg-canvas">
         {/* Header */}
         <View
           className="flex-row items-center justify-between bg-auth-heroEnd px-4"
@@ -452,7 +452,7 @@ export default function MorningDashboardScreen() {
             >
               <Feather name="menu" size={20} color="#FFFFFF" />
             </Pressable>
-            <Text className="font-sans-extrabold text-base uppercase tracking-wide text-white">
+            <Text className="font-sans-extrabold text-base text-white">
               MUTHOY
             </Text>
           </View>

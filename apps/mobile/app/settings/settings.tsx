@@ -105,7 +105,7 @@ function Row({
       </View>
       {badge ? (
         <View className="rounded-full bg-[#F3E8FF] px-2 py-0.5">
-          <Text className="font-sans-bold text-xs tracking-wide text-[#7C3AED]">{badge}</Text>
+          <Text className="font-sans-bold text-xs text-[#7C3AED]">{badge}</Text>
         </View>
       ) : null}
       <Text className="font-sans text-xs text-midGray">
@@ -197,7 +197,7 @@ export default function SettingsScreen() {
   // asked "Shift Summary" as its question.
   const logout = () => setLogoutOpen(true);
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t("settings")} onBackPress={() => router.back()} />
       <ScrollView contentContainerClassName="gap-4 p-4 pb-8">
         <SyncExposureStatus key={session.shopId + ":" + session.userId} session={session} />

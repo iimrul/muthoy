@@ -23,7 +23,7 @@ function Stat({ label, value, isMoney = true }: StatProps) {
     <View className="flex-1 gap-1 rounded-xl border border-midGray/20 bg-white p-3">
       <Text
         numberOfLines={1}
-        className="font-sans-semibold text-xs uppercase tracking-wide text-midGray"
+        className="font-sans-semibold text-xs text-midGray"
       >
         {label}
       </Text>
@@ -63,7 +63,7 @@ export function PreviousDaySummaryModal({
       <Pressable onPress={onClose} className="flex-1 justify-end bg-black/50">
         <Pressable className="max-h-[85%] rounded-t-3xl bg-white">
           <View className="gap-1 rounded-t-3xl bg-brand-green p-5">
-            <Text className="font-sans-semibold text-xs uppercase tracking-widest text-white/70">
+            <Text className="font-sans-semibold text-xs text-white/70">
               {t("yesterdaySummary")}
             </Text>
             <Text className="font-sans text-xs text-white/80">{dateLabel}</Text>
@@ -105,7 +105,7 @@ export function PreviousDaySummaryModal({
             </View>
 
             <View className="gap-2">
-              <Text className="font-sans-semibold text-xs uppercase tracking-wide text-midGray">
+              <Text className="font-sans-semibold text-xs text-midGray">
                 {t("topSold")}
               </Text>
               {summary?.topItems.length ? (

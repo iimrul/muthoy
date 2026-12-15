@@ -142,7 +142,7 @@ export function ToastHost() {
       accessibilityLiveRegion="polite"
       className="absolute bottom-8 left-0 right-0 items-center"
     >
-      <View className="flex-row items-center gap-2 rounded-full bg-richBlack px-4 py-2">
+      <View className="flex-row items-center gap-2 rounded-full bg-auth-heroEnd px-4 py-2">
         <Text className="font-sans-semibold text-sm text-white">{`✓ ${current.message}`}</Text>
       </View>
     </View>

@@ -1,13 +1,12 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
-  Animated,
   BackHandler,
-  Easing,
   Keyboard,
   Modal,
   Pressable,
   StatusBar,
   View,
+  type ViewStyle,
 } from "react-native";
 import { Text } from "../ui/Text";
 import { AppAlertHost, appAlert } from "../ui/AppAlert";
@@ -15,7 +14,7 @@ import { router, usePathname } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import { resolvePermission, type Role } from "../../domain/permissions";
+import { resolvePermission } from "../../domain/permissions";
 import { useI18n } from "../../state/localeStore";
 import { useSessionStore } from "../../state/sessionStore";
 import { useMultiShopAccess } from "../../state/useMultiShopAccess";
@@ -40,39 +39,56 @@ export const MORE_ICONS: Readonly<Record<string, ComponentProps<typeof Feather>[
 // Both are sized from these numbers, not from NativeWind classes: on a phone
 // NativeWind's rem is 14 dp (nativewind/metro's inlineRem), so `h-20` drew a
 // 70 dp bar and `-top-7` a 24.5 dp rise while this file assumed 80 and 28
-// (measured on the founder's phone, 2026-12-07). The drawn sizes are unchanged.
+// (measured on the founder's phone, 2026-12-07).
+//
+// UI polish step 3 (founder, 2026-12-15, design ক): the Scan button is a still
+// 56 dp circle rising 18 dp, with no pulsing ring and no glow, so nothing
+// reaches past the circle itself and the screens stop 18 dp above the bar.
 export const TAB_BAR_HEIGHT = 70;
-export const SCAN_BUTTON_RISE = 24.5;
-// The faint ring pulsing around the Scan button (`h-20 w-20`, 70 dp) grows
-// 7 dp past the button's edge, and the screens stop above it too: with only
-// the rise kept free, the fading ring washed 4 dp over a screen's last row
-// (founder's phone, 2026-12-07).
-const SCAN_BUTTON_SIZE = 70;
-export const SCAN_PULSE_REACH = 7;
-const SCAN_PULSE_SCALE = (SCAN_BUTTON_SIZE + 2 * SCAN_PULSE_REACH) / SCAN_BUTTON_SIZE;
-export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_PULSE_REACH;
+export const SCAN_BUTTON_RISE = 18;
+const SCAN_BUTTON_SIZE = 56;
+export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE;
+
+const TAB_ACTIVE = colors.authHeroEnd;
+const TAB_IDLE = "#4B5563";
+const TAB_LOCKED = "#D1D5DB";
+
+// Module scope, so no style object is rebuilt per render.
+const styles = {
+  scanCircle: {
+    width: SCAN_BUTTON_SIZE,
+    height: SCAN_BUTTON_SIZE,
+    marginTop: -SCAN_BUTTON_RISE,
+    borderRadius: SCAN_BUTTON_SIZE / 2,
+    backgroundColor: colors.authHeroEnd,
+    elevation: 4,
+    shadowColor: colors.richBlack,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+  },
+  bar: {
+    height: TAB_BAR_HEIGHT,
+    shadowColor: colors.richBlack,
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+} as const satisfies Record<string, ViewStyle>;
 
 // The strip beside the rising Scan button, between a screen and the bar, is
 // painted the screen's own background. Unpainted, it showed the window behind
 // the app: #303030, nearly black, on a phone in dark mode (founder,
-// 2026-12-07). Most screens are brand soft green; these are not.
+// 2026-12-07). Every screen is drawn on the canvas since UI polish step 3;
+// only the scanner is black.
 const SCREEN_BACKGROUNDS: Readonly<Record<string, string>> = {
-  "/dashboard": colors.canvas,
-  "/staff-home": colors.canvas,
-  "/inventory": "#F9F9FC",
-  "/inventory/edit-batch": "#F9F9FC",
-  "/inventory/edit-medicine": "#F9F9FC",
   "/scan": colors.richBlack,
 };
 
-/**
- * The background of the screen at `pathname`, for the strip above the bar.
- * /staff-home is a different screen per role: the staff home (canvas) for a
- * cashier, the manager dashboard (soft green) for a manager.
- */
-export function screenBackground(pathname: string, role: Role): string {
-  if (pathname === "/staff-home" && role !== "staff") return colors.softGreen;
-  return SCREEN_BACKGROUNDS[pathname] ?? colors.softGreen;
+/** The background of the screen at `pathname`, for the strip above the bar. */
+export function screenBackground(pathname: string): string {
+  return SCREEN_BACKGROUNDS[pathname] ?? colors.canvas;
 }
 
 /** True while the on-screen keyboard is up. */
@@ -111,28 +127,19 @@ function NavButton({
   locked?: boolean;
   onPress: () => void;
 }) {
+  const tint = locked ? TAB_LOCKED : active ? TAB_ACTIVE : TAB_IDLE;
   return (
     <Pressable
       onPress={onPress}
-      className="relative flex-1 items-center justify-center gap-1"
+      className="relative flex-1 items-center justify-center gap-1 active:opacity-70"
       accessibilityRole="button"
       accessibilityState={{ disabled: locked }}
     >
-      {active && !locked ? (
-        <View className="absolute top-0 h-1 w-12 rounded-b-full bg-brand-green" />
-      ) : null}
       <View className="relative">
         {icon ? (
-          <Feather
-            name={icon}
-            size={20}
-            strokeWidth={2}
-            color={locked ? "#D1D5DB" : active ? "#059669" : "#6B7280"}
-          />
+          <Feather name={icon} size={22} strokeWidth={2} color={tint} />
         ) : (
-          <Text
-            className={`text-lg ${locked ? "text-[#D1D5DB]" : active ? "text-brand-green" : "text-midGray"}`}
-          >
+          <Text className="text-lg" style={{ color: tint }}>
             {glyph}
           </Text>
         )}
@@ -148,7 +155,8 @@ function NavButton({
       </View>
       <Text
         numberOfLines={1}
-        className={`px-1 font-sans text-xs ${locked ? "text-[#D1D5DB]" : active ? "font-sans-bold text-brand-green" : "text-midGray"}`}
+        className={`px-1 text-[13px] ${active && !locked ? "font-sans-semibold" : "font-sans"}`}
+        style={{ color: tint }}
       >
         {label}
       </Text>
@@ -156,7 +164,7 @@ function NavButton({
   );
 }
 
-function AnimatedScanButton({
+function ScanButton({
   label,
   locked,
   onPress,
@@ -165,88 +173,21 @@ function AnimatedScanButton({
   locked: boolean;
   onPress: () => void;
 }) {
-  const [pulse] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [pulse]);
-
   return (
-    <View className="flex-1 items-center">
-      <Animated.View
-        pointerEvents="none"
-        className="absolute h-20 w-20 rounded-full border-4 border-brand-green"
-        style={{
-          top: -SCAN_BUTTON_RISE,
-          opacity: pulse.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0.35, 0],
-          }),
-          transform: [
-            {
-              scale: pulse.interpolate({
-                inputRange: [0, 1],
-                outputRange: [1, SCAN_PULSE_SCALE],
-              }),
-            },
-          ],
-        }}
-      />
-      <Animated.View
-        className="h-20 w-20 rounded-full"
-        style={{
-          marginTop: -SCAN_BUTTON_RISE,
-          opacity: locked ? 0.45 : 1,
-          transform: [
-            {
-              scale: pulse.interpolate({
-                inputRange: [0, 1],
-                outputRange: [1, 1.035],
-              }),
-            },
-          ],
-          shadowColor: "#059669",
-          shadowOffset: { width: 0, height: 12 },
-          shadowOpacity: 0.5,
-          shadowRadius: 16,
-          elevation: 12,
-        }}
-      >
-        <Pressable
-          onPress={onPress}
-          className="h-20 w-20 items-center justify-center rounded-full border-4 border-[#6EE7B7]/30 bg-brand-deepGreen active:scale-95"
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityState={{ disabled: locked }}
-        >
-          <MaterialCommunityIcons
-            name="line-scan"
-            size={37}
-            color="#FFFFFF"
-          />
-          <Text className="-mt-1 font-sans-bold text-xs text-white">
-            {label}
-          </Text>
-        </Pressable>
-      </Animated.View>
-    </View>
+    <Pressable
+      onPress={onPress}
+      className="flex-1 items-center active:opacity-80"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: locked }}
+    >
+      <View className="items-center justify-center" style={[styles.scanCircle, locked ? { opacity: 0.45 } : null]}>
+        <MaterialCommunityIcons name="line-scan" size={26} color={colors.white} />
+      </View>
+      <Text numberOfLines={1} className="mt-0.5 px-1 font-sans text-[13px]" style={{ color: locked ? TAB_LOCKED : TAB_IDLE }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -339,7 +280,8 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
   const openMoreRoute = (href: Parameters<typeof router.push>[0]) => {
     // Dispatch the navigation FIRST, then close the sheet. Deferring it behind
     // InteractionManager made it depend on the scan button's infinite
-    // Animated.loop draining, and closing the Modal first put a native
+    // Animated.loop draining (the pulse is gone since UI polish step 3), and
+    // closing the Modal first put a native
     // dismissal between the press and the navigation. Both were ordering
     // workarounds for a bug that was really NavigationBoundary unmounting the
     // Stack; the navigation itself is synchronous and needs neither.
@@ -350,8 +292,8 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
 
   return (
     <View className="flex-1">
-      {/* The screens end above the bar, the Scan button's rise and its pulse,
-          so nothing a screen draws is ever under them; the strip left beside
+      {/* The screens end above the bar and the Scan button's rise, so
+          nothing a screen draws is ever under them; the strip left beside
           the Scan button is painted the screen's own colour. With the keyboard up the
           bar is hidden (below) and the space is given back: otherwise the bar
           rides on top of the keyboard and covers the very field being typed in. */}
@@ -360,7 +302,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
         style={{
           flex: 1,
           paddingBottom: isKeyboardOpen ? 0 : TAB_BAR_CLEARANCE,
-          backgroundColor: screenBackground(pathname, session.role),
+          backgroundColor: screenBackground(pathname),
         }}
       >
         {children}
@@ -387,7 +329,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
             style={{ height: StatusBar?.currentHeight ?? 0 }}
           />
           <View className="absolute bottom-20 right-3 w-72 rounded-2xl bg-white p-4">
-            <Text className="mb-3 font-sans-semibold text-xs uppercase text-midGray">
+            <Text className="mb-3 font-sans-semibold text-xs text-midGray">
               {t("moreOptions")}
             </Text>
             <View className="flex-row flex-wrap">
@@ -418,14 +360,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
       <View
         testID="bottom-tab-bar"
         className="absolute bottom-0 left-0 right-0 flex-row border-t border-[#E5E7EB] bg-white"
-        style={{
-          height: TAB_BAR_HEIGHT,
-          shadowColor: "#000000",
-          shadowOffset: { width: 0, height: -4 },
-          shadowOpacity: 0.08,
-          shadowRadius: 12,
-          elevation: 14,
-        }}
+        style={styles.bar}
       >
         <NavButton
           label={t("home")}
@@ -440,7 +375,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
           locked={!canSale}
           onPress={() => go("/sale", canSale)}
         />
-        <AnimatedScanButton
+        <ScanButton
           label={t("scan")}
           locked={!canSale}
           onPress={() => go("/scan" as never, canSale)}

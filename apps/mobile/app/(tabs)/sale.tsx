@@ -253,7 +253,7 @@ export default function SaleEntryScreen() {
   };
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("sale")}
         onBellPress={() => router.push("/notifications")}
@@ -409,19 +409,19 @@ export default function SaleEntryScreen() {
                 <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
                   {stock > 20 ? (
                     <View className="rounded bg-[#A6F2D1] px-2 py-0.5">
-                      <Text className="font-sans-bold text-xs uppercase tracking-wider text-[#237157]">
+                      <Text className="font-sans-bold text-xs text-[#237157]">
                         {t("inStockLabel")}: {formatNumber(stock)}
                       </Text>
                     </View>
                   ) : stock > 0 ? (
                     <View className="rounded bg-[#FFDAD7] px-2 py-0.5">
-                      <Text className="font-sans-bold text-xs uppercase tracking-wider text-[#7F2928]">
+                      <Text className="font-sans-bold text-xs text-[#7F2928]">
                         {t("lowStock")}: {formatNumber(stock)}
                       </Text>
                     </View>
                   ) : (
                     <View className="rounded bg-[#E5E7EB] px-2 py-0.5">
-                      <Text className="font-sans-bold text-xs uppercase tracking-wider text-[#6B7280]">
+                      <Text className="font-sans-bold text-xs text-[#6B7280]">
                         {t("outOfStockLabel")}
                       </Text>
                     </View>
@@ -429,7 +429,7 @@ export default function SaleEntryScreen() {
                   {item.promotionBps > 0 ? (
                     <View className="flex-row items-center gap-1 rounded bg-brand-green px-2 py-0.5">
                       <Feather name="tag" size={9} color="#FFFFFF" />
-                      <Text className="font-sans-bold text-xs uppercase tracking-wider text-white">
+                      <Text className="font-sans-bold text-xs text-white">
                         {formatNumber(Math.round(item.promotionBps / 100))}% {t("offLabel")}
                       </Text>
                     </View>
@@ -448,7 +448,7 @@ export default function SaleEntryScreen() {
                   {formatMoney(item.activeBatch.salePrice)}
                 </Text>
                 {item.promotionBps > 0 ? (
-                  <Text className="font-sans-bold text-xs uppercase tracking-wide text-brand-green">
+                  <Text className="font-sans-bold text-xs text-brand-green">
                     {t("saveLabel")} {formatMoney(asPaisa(item.originalUnitPrice - item.activeBatch.salePrice))}
                   </Text>
                 ) : null}

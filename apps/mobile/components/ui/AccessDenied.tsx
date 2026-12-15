@@ -24,7 +24,7 @@ export function AccessDenied({ message = ACCESS_DENIED_MESSAGE, homeHref }: Acce
   const { t } = useI18n();
   const displayedMessage = message === ACCESS_DENIED_MESSAGE ? t('accessDenied') : message;
   return (
-    <View className="flex-1 items-center justify-center gap-4 bg-brand-softGreen p-6">
+    <View className="flex-1 items-center justify-center gap-4 bg-canvas p-6">
       <Text className="text-center font-sans-semibold text-base text-error">{displayedMessage}</Text>
       <Text className="text-center font-sans text-sm text-midGray">
         {t('askOwner')}

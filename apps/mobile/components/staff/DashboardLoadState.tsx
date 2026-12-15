@@ -16,7 +16,7 @@ export function DashboardLoadState({
   onRetry,
 }: DashboardLoadStateProps) {
   return (
-    <View className="flex-1 items-center justify-center gap-3 bg-brand-softGreen p-6">
+    <View className="flex-1 items-center justify-center gap-3 bg-canvas p-6">
       {loading ? <ActivityIndicator color={colors.brandGreen} /> : null}
       <Text
         accessibilityRole={loading ? undefined : "alert"}

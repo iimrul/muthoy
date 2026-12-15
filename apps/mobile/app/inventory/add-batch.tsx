@@ -21,7 +21,7 @@ export default function AddBatchScreen() {
     : isAllowed;
   if (!session || !allowed || typeof medicineId !== "string" || !medicineId || (mode && !receipt))
     return <AccessDenied />;
-  return <View className="flex-1 bg-brand-softGreen">
+  return <View className="flex-1 bg-canvas">
     <StandardHeader title={t(receipt ? "supplierReceiptLabel" : "addBatchLabel")} onBackPress={() => router.back()} />
     <ScrollView contentContainerClassName="gap-4 p-4 pb-8" keyboardShouldPersistTaps="handled">
       {receipt

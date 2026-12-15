@@ -201,7 +201,7 @@ export default function SalesHistoryScreen() {
     }
   };
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader title={t("salesHistoryTitle")} onBackPress={() => router.back()} />
       <View className="gap-3 p-4 pb-0">
         <TextInput
@@ -298,7 +298,7 @@ export default function SalesHistoryScreen() {
         animationType="slide"
         onRequestClose={() => setDetail(null)}
       >
-        <View className="flex-1 bg-brand-softGreen">
+        <View className="flex-1 bg-canvas">
           <StandardHeader
             title={detail?.invoiceNo ?? t("saleFallbackTitle")}
             onBackPress={() => setDetail(null)}

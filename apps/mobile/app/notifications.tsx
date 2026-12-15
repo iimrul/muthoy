@@ -172,7 +172,7 @@ export default function NotificationCenterScreen() {
   const unread = items.filter((item) => !item.isRead).length;
 
   return (
-    <View className="flex-1 bg-brand-softGreen">
+    <View className="flex-1 bg-canvas">
       <StandardHeader
         title={t("notifications")}
         onBackPress={() => router.back()}
@@ -221,7 +221,7 @@ export default function NotificationCenterScreen() {
           ) : (
             groups.map((group) => (
               <View key={group.key} className="gap-2">
-                <Text className="font-sans-semibold text-xs uppercase text-midGray">
+                <Text className="font-sans-semibold text-xs text-midGray">
                   {label(group.key)}
                 </Text>
                 {group.items.map((item) => (
