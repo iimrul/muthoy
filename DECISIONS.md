@@ -7356,7 +7356,7 @@ The founder asked (2026-12-15): "এপের মধ্যে তোমার UI
   - 118 text sizes of 8 to 11 in 39 files, among them the expiry date on the
     Sale list (10).
   - Corner sizes of 8, 12, 16 and 24 side by side, 441 typed-in colours, two
-    icon families, coloured glow shadows under buttons and 85 small all-caps
+    icon families, coloured glow shadows under buttons and 55 small all-caps
     labels. The prototype itself has the all-caps labels, the glow shadows
     and the two-line "Welcome back / Good morning" greeting.
   - No haptic feedback anywhere (`expo-haptics` is not installed). Sheets
