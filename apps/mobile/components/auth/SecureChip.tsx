@@ -27,7 +27,7 @@ export function SecureChip({ label }: SecureChipProps) {
       accessibilityLabel={label}
     >
       <View className="h-1.5 w-1.5 rounded-full bg-secure-dot" />
-      <Text className={`${latinFont('bold')} text-[10px] uppercase tracking-[1.8px] text-secure-chipText`}>
+      <Text className={`${latinFont('bold')} text-[12px] uppercase tracking-[1.8px] text-secure-chipText`}>
         {label}
       </Text>
     </View>

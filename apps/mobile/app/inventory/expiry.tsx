@@ -297,7 +297,7 @@ function SummaryCard({ tone, icon, title, count, caption }: {
         <Text className="font-sans-bold text-xs uppercase tracking-wide" style={{ color: tone.ink }}>{title}</Text>
       </View>
       <Text className="font-sans-extrabold text-3xl" style={{ color: tone.accent }}>{count}</Text>
-      <Text className="mt-1 font-sans-medium text-[10px]" style={{ color: tone.ink }}>{caption}</Text>
+      <Text className="mt-1 font-sans-medium text-[12px]" style={{ color: tone.ink }}>{caption}</Text>
     </View>
   );
 }
@@ -312,7 +312,7 @@ function InfoCell({ icon, label, value, valueColor }: {
     <View className="flex-1 rounded-lg bg-auth-neutralFill p-2">
       <View className="mb-1 flex-row items-center gap-1">
         <Feather name={icon} size={11} color={colors.midGray} />
-        <Text className="font-sans-bold text-[9px] uppercase text-midGray">{label}</Text>
+        <Text className="font-sans-bold text-[12px] uppercase text-midGray">{label}</Text>
       </View>
       <Text numberOfLines={1} className="font-sans-bold text-xs text-richBlack" style={valueColor ? { color: valueColor } : undefined}>
         {value}
@@ -379,7 +379,7 @@ const ExpiryCard = memo(function ExpiryCard({ row, canDiscount, canReturn, onDis
         <View className="mt-3 flex-row">
           <View className="flex-row items-center gap-1.5 rounded-full bg-brand-softGreen px-2.5 py-1">
             <Feather name="tag" size={12} color={colors.authHeroEnd} />
-            <Text className="font-sans-bold text-[11px] text-auth-heroEnd">
+            <Text className="font-sans-bold text-[12px] text-auth-heroEnd">
               {fillTemplate(t("expiryPromotionActive"), { percent: formatNumber(row.promotionBps / 100) })}
             </Text>
           </View>

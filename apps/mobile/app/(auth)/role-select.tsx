@@ -40,7 +40,7 @@ export default function RoleSelectScreen() {
         </>
       }
     >
-      <Text className={`${font('semibold')} mb-4 text-center text-[11px] uppercase tracking-[1px] text-midGray`}>
+      <Text className={`${font('semibold')} mb-4 text-center text-[12px] uppercase tracking-[1px] text-midGray`}>
         {t('roleSelectPrompt')}
       </Text>
 
@@ -71,7 +71,7 @@ export default function RoleSelectScreen() {
         />
       </View>
 
-      <Text className={`${latinFont()} mt-4 text-center text-[11px] text-auth-placeholder`}>Muthoy</Text>
+      <Text className={`${latinFont()} mt-4 text-center text-[12px] text-auth-placeholder`}>Muthoy</Text>
     </AuthShell>
   );
 }

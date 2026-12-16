@@ -15,6 +15,13 @@ module.exports = {
     '../../packages/ui/src/**/*.{js,jsx,ts,tsx}',
   ],
   presets: [require('nativewind/preset'), createNativePreset({ colors, fonts, spacing: { radius } })],
-  theme: { extend: {} },
+  theme: {
+    extend: {
+      // The founder, 2026-12-16: no text under 12 on any screen. NativeWind's
+      // rem is 14 px, which made text-xs 10.5 px; it is 12 px here, with
+      // Tailwind's own 16 px line height. Checked by tests/font-tokens.test.ts.
+      fontSize: { xs: ['12px', { lineHeight: '16px' }] },
+    },
+  },
   plugins: [],
 };

@@ -469,16 +469,18 @@ export default function MorningDashboardScreen() {
               )}
               <SyncStatusDot state={liveSync} />
             </Pressable>
+            {/* flex-row: Yoga narrows an absolute child of a column box to the box's
+                width, which split the 12 px badge onto two lines over the bell. */}
             <Pressable
               onPress={() => router.push("/notifications")}
               accessibilityRole="button"
               accessibilityLabel={`${t("notifications")} ${unread > 0 ? formatNumber(unread) : ""}`}
-              className="relative h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
+              className="relative h-9 w-9 flex-row items-center justify-center rounded-full active:bg-white/10"
             >
               <Feather name="bell" size={18} color="#FFFFFF" />
               {unread > 0 ? (
-                <View className="absolute right-0 top-0 min-w-4 items-center rounded-full bg-error px-1 py-0.5">
-                  <Text className="font-sans-bold text-[8px] text-white">
+                <View className="absolute -top-2 right-0 min-w-4 items-center rounded-full bg-error px-1">
+                  <Text className="font-sans-bold text-[12px] text-white">
                     {formatUnreadBadge(unread, formatNumber)}
                   </Text>
                 </View>
@@ -537,7 +539,7 @@ export default function MorningDashboardScreen() {
               width="wide"
               accessory={
                 hasOpeningCash ? (
-                  <Text className="font-sans-semibold text-[10px] text-white/80">
+                  <Text className="font-sans-semibold text-[12px] text-white/80">
                     {t("details")} ›
                   </Text>
                 ) : (
@@ -549,7 +551,7 @@ export default function MorningDashboardScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={t("saveOpeningCash")}
                   >
-                    <Text className="font-sans-bold text-[10px] text-white underline">
+                    <Text className="font-sans-bold text-[12px] text-white underline">
                       {t("setNow")}
                     </Text>
                   </Pressable>
@@ -790,7 +792,7 @@ export default function MorningDashboardScreen() {
                   <Text className="font-mono text-base text-brand-green">
                     {formatMoney(member.sales)}
                   </Text>
-                  <Text className="font-sans text-[10px] text-midGray">
+                  <Text className="font-sans text-[12px] text-midGray">
                     {formatNumber(member.transactionCount)} {t("bills")}
                   </Text>
                 </Pressable>

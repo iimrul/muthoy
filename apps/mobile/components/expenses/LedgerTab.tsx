@@ -161,7 +161,7 @@ export function LedgerTab({ monthLabel, isCurrentMonth, onPrevMonth, onNextMonth
                         <Text className="font-mono text-lg font-bold text-error">{formatMoney(expense.amount)}</Text>
                         {isConfirming ? (
                           <View className="flex-row items-center gap-1">
-                            <Text className="mr-1 font-sans text-[11px] text-midGray">{t('deleteQuestion')}</Text>
+                            <Text className="mr-1 font-sans text-[12px] text-midGray">{t('deleteQuestion')}</Text>
                             <Pressable
                               onPress={() => void handleConfirmDelete(expense.id)}
                               disabled={isDeleting}

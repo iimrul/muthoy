@@ -248,7 +248,7 @@ export default function SyncConflictsScreen() {
                   {t(tableLabelKey(row.tableName))}
                 </Text>
                 {row.occurrences > 1 ? (
-                  <Text className="font-sans text-[11px] text-midGray">
+                  <Text className="font-sans text-[12px] text-midGray">
                     {t('syncConflictSeenAgain')} ×{row.occurrences}
                   </Text>
                 ) : null}
@@ -261,7 +261,7 @@ export default function SyncConflictsScreen() {
 
               <View className="gap-2">
                 <View className="rounded-xl bg-brand-softGreen px-3 py-2">
-                  <Text className="font-sans text-[11px] uppercase text-midGray">
+                  <Text className="font-sans text-[12px] uppercase text-midGray">
                     {t('syncConflictThisDevice')}
                   </Text>
                   <Text className="font-sans-medium text-sm text-richBlack">
@@ -269,7 +269,7 @@ export default function SyncConflictsScreen() {
                   </Text>
                 </View>
                 <View className="rounded-xl bg-auth-neutralFill px-3 py-2">
-                  <Text className="font-sans text-[11px] uppercase text-midGray">
+                  <Text className="font-sans text-[12px] uppercase text-midGray">
                     {t('syncConflictServer')}
                   </Text>
                   <Text className="font-sans-medium text-sm text-richBlack">

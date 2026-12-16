@@ -40,7 +40,7 @@ export function CategoryCircles({ selected, onSelect }: CategoryCirclesProps) {
               <Feather name={expenseCategoryIcon(category)} size={22} color={isSelected ? '#FFFFFF' : '#059669'} />
               <Text
                 numberOfLines={1}
-                className={`mt-1 font-sans-semibold text-[10px] ${isSelected ? 'text-white' : 'text-brand-green'}`}
+                className={`mt-1 font-sans-semibold text-[12px] ${isSelected ? 'text-white' : 'text-brand-green'}`}
               >
                 {label}
               </Text>

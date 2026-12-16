@@ -241,7 +241,7 @@ function AnimatedScanButton({
             size={37}
             color="#FFFFFF"
           />
-          <Text className="-mt-1 font-sans-bold text-[11px] text-white">
+          <Text className="-mt-1 font-sans-bold text-[12px] text-white">
             {label}
           </Text>
         </Pressable>

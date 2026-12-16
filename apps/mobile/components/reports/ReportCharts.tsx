@@ -19,7 +19,7 @@ function TrendChartBase({ data }: { data: DailyTrendPoint[] }) {
       <Path d={line} fill="none" stroke="#059669" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
       {data.map((point, index) => <Circle key={point.date} cx={x(index)} cy={y(point.sales)} r={3} fill="#FFFFFF" stroke="#059669" strokeWidth={2} />)}
       {data.map((point, index) => index % labelStep === 0 || index === data.length - 1 ? (
-        <SvgText key={`label-${point.date}`} x={x(index)} y={154} textAnchor="middle" fontSize={9} fill="#9CA3AF">
+        <SvgText key={`label-${point.date}`} x={x(index)} y={154} textAnchor="middle" fontSize={12} fill="#9CA3AF">
           {point.date.slice(5)}
         </SvgText>
       ) : null)}
@@ -57,7 +57,7 @@ function SixMonthBarsBase({ data }: { data: MonthlyReportSnapshot['sixMonthTrend
           <G key={row.yearMonth}>
             <Rect x={x} y={baseline - salesHeight} width={barWidth} height={salesHeight} rx={4} fill="#A7F3D0" />
             <Rect x={x + 17} y={baseline - profitHeight} width={barWidth} height={profitHeight} rx={4} fill={row.profit < 0 ? '#B91C1C' : '#059669'} />
-            <SvgText x={x + 16} y={164} textAnchor="middle" fontSize={9} fill="#6B7280">{row.yearMonth.slice(5)}</SvgText>
+            <SvgText x={x + 16} y={164} textAnchor="middle" fontSize={12} fill="#6B7280">{row.yearMonth.slice(5)}</SvgText>
           </G>
         );
       })}

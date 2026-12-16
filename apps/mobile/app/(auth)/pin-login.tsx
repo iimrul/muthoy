@@ -456,7 +456,7 @@ export default function PinLoginScreen() {
         accessibilityLabel={t('pinRecoveryAction')}
         onPress={() => router.push(step === 'pin' ? { pathname: '/forgot-pin', params: { phone: authPhoneForSubmit(phone) } } : '/forgot-pin')}
       />
-      <Text className={`${font()} px-4 text-center text-[11px] leading-5 text-secure-footnote`}>
+      <Text className={`${font()} px-4 text-center text-[12px] leading-5 text-secure-footnote`}>
         {t('pinRecoveryGuidance')}
       </Text>
     </View>
