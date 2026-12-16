@@ -7646,3 +7646,7 @@ The founder (2026-12-16), after seeing the built screens: "তুমি কা�
   cd276f7` is empty), so main is the app as it was before the UI
   polish. PR #44 is still open and now shows only its own three
   commits.
+- **Update, same day.** The founder: "PR #44 মার্জ করো". PR #44 is
+  merged as main ce39750, and main's tree is 5bf6653's tree, which
+  passed CI. The production app changes only with a new build, which
+  needs the founder's permission.
