@@ -168,7 +168,7 @@ describe("sync exposure presentation",()=>{
     mocks.read.mockReturnValue({pending:0,failed:3,stuck:0});
     mocks.list.mockReturnValue([...saleRows, undelivered({ id: "a1" })]);
     render(createElement(SyncExposureStatus,{session}));
-    const expected = "১টি বিক্রি ও ১টি কার্যকলাপের রেকর্ড সার্ভারে যায়নি".normalize("NFC");
+    const expected = "১টি বিক্রয় ও ১টি কার্যকলাপের রেকর্ড সার্ভারে যায়নি".normalize("NFC");
     expect(screen.getByText((text) => text.normalize("NFC") === expected)).toBeTruthy();
     expect(screen.getByRole("button",{name:"বিস্তারিত দেখুন"})).toBeTruthy();
   });

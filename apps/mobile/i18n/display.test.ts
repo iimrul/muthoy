@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BatchExpiryMismatchError, PurchaseNotVoidableError, SupplierPayableOutstandingError } from '../db/errors';
 import { catalog, type CatalogKey } from './catalog';
-import { countLabel, fillTemplate, localizeValidationMessage, paymentMethodLabel, returnReasonLabel, salePaymentTypeLabel, userFacingError, userFacingErrorKeepingDetail } from './display';
+import { countLabel, fillTemplate, localizeValidationMessage, paymentMethodLabel, returnReasonLabel, userFacingError, userFacingErrorKeepingDetail } from './display';
 
 const bn = (key: CatalogKey) => catalog.bn[key];
 
@@ -16,21 +16,6 @@ describe('B3 user-facing localization', () => {
       .toBe(catalog.bn.purchaseHasPaymentErrorLabel);
     expect(userFacingError(new BatchExpiryMismatchError('medicine', 'batch'), 'purchaseSaveFailedLabel', bn))
       .toBe(catalog.bn.batchExpiryMismatchErrorLabel);
-  });
-
-  it('names a sale payment type in words, never the stored slug', () => {
-    // Staff home printed `item.paymentType` raw ("cash", "credit") until the
-    // 2026-12-15 wording pass; sales history already had its own map.
-    expect(salePaymentTypeLabel('cash', bn)).toBe('নগদ');
-    expect(salePaymentTypeLabel('credit', bn)).toBe('বাকি');
-    expect(salePaymentTypeLabel('split', bn)).toBe(catalog.bn.paymentTypeSplit);
-    expect(salePaymentTypeLabel('free', bn)).toBe(catalog.bn.paymentTypeFree);
-    // A held draft has no payment type; an unknown slug is never shown raw.
-    expect(salePaymentTypeLabel(null, bn)).toBe(catalog.bn.paymentTypeDraft);
-    expect(salePaymentTypeLabel(undefined, bn)).toBe(catalog.bn.paymentTypeDraft);
-    expect(salePaymentTypeLabel('bkash', bn)).toBe(catalog.bn.paymentTypeDraft);
-    // Own keys only: an inherited name must not resolve to a function.
-    expect(salePaymentTypeLabel('toString', bn)).toBe(catalog.bn.paymentTypeDraft);
   });
 
   it('tells a blocked owner the plan is the reason, and keeps the two plan refusals apart', () => {

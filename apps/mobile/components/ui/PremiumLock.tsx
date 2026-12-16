@@ -8,7 +8,7 @@ import { GreenGradient } from './GreenGradient';
 
 export const PREMIUM_FEATURE_LABELS: Record<PremiumFeature, { bn: string; en: string }> = {
   multi_shop: { bn: 'একাধিক দোকান', en: 'Multi-shop' },
-  supplier_invoices: { bn: 'সাপ্লায়ার ইনভয়েস', en: 'Supplier invoices' },
+  supplier_invoices: { bn: 'সরবরাহকারী ইনভয়েস', en: 'Supplier invoices' },
   expenses: { bn: 'খরচ ট্র্যাকিং', en: 'Expense tracking' },
   reports: { bn: 'রিপোর্ট', en: 'Reports' },
   export: { bn: 'এক্সপোর্ট', en: 'Export' },

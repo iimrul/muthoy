@@ -32,24 +32,6 @@ export function paymentMethodLabel(method: string, t: Translate): string {
   return t(ownKey(labels, method) ?? 'paymentMethodOtherLabel');
 }
 
-/**
- * A sale's payment type as staff and owner read it, not as the column stores it.
- *
- * `sales.payment_type` is an enum slug (`cash`/`credit`/`split`/`free`) and a
- * held draft has none at all. Rendering the slug raw was D9's defect: a
- * Bangla-first screen showing "credit" is the same bug as showing "Credit".
- */
-const SALE_PAYMENT_TYPE_KEYS: Readonly<Record<string, CatalogKey>> = {
-  cash: 'paymentTypeCash',
-  credit: 'paymentTypeCredit',
-  split: 'paymentTypeSplit',
-  free: 'paymentTypeFree',
-};
-
-export function salePaymentTypeLabel(type: string | null | undefined, t: Translate): string {
-  return t((type ? ownKey(SALE_PAYMENT_TYPE_KEYS, type) : undefined) ?? 'paymentTypeDraft');
-}
-
 export function purchaseSourceLabel(source: string, t: Translate): string {
   return source === 'ocr' ? t('sourceOcrLabel') : t('sourceManualLabel');
 }

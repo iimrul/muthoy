@@ -163,7 +163,7 @@ describe("CSV import screen", () => {
     expect(napa).toContain("মেয়াদ: “31/12/2027” — তারিখ YYYY-MM-DD আকারে লিখুন");
     expect(napa).toContain("পরিমাণ: “ten” — পূর্ণ সংখ্যা হতে হবে");
     expect(screen.getByTestId("csv-issue-row-7").textContent).toContain("সারি ৭ · (নাম নেই)");
-    expect(screen.getByTestId("csv-issue-row-file").textContent).toContain("কলাম নেই: বিক্রির দাম (sale_price)");
+    expect(screen.getByTestId("csv-issue-row-file").textContent).toContain("কলাম নেই: বিক্রয় মূল্য (sale_price)");
     expect(screen.queryByTestId("csv-preview")).toBeNull();
   });
 

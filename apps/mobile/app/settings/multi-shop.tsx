@@ -105,7 +105,7 @@ export default function MultiShopScreen() {
     {accountLoading || loading || accountChanging ? <View className="items-center gap-2 py-12"><ActivityIndicator color="#059669" /><Text className="font-sans text-xs text-midGray">{bn ? 'দোকান লোড হচ্ছে…' : 'Loading shops…'}</Text></View> : null}
     {!accountLoading && !accountChanging && billingAccountId && !loading && !error && visibleItems.length === 0 ? <View className="items-center gap-2 rounded-2xl bg-white py-12"><Feather name="shopping-bag" size={30} color="#9CA3AF" /><Text className="font-sans-bold text-sm text-richBlack">{bn ? 'এখনো কোনো দোকান নেই' : 'No shops yet'}</Text><Text className="font-sans text-xs text-midGray">{bn ? 'উপরের + চাপুন' : 'Tap + above to add one'}</Text></View> : null}
     {active.length > 1 ? <View className="rounded-2xl bg-brand-deepGreen p-4"><Text className="mb-3 font-sans-bold text-sm text-white">{bn ? 'সব দোকানের সারসংক্ষেপ' : 'All Shops Summary'}</Text><View className="flex-row flex-wrap gap-3">{[
-      [bn ? 'আজকের বিক্রি' : "Today's Sales", formatMoney(totals.sales as never), 'trending-up'],
+      [bn ? 'আজকের বিক্রয়' : "Today's Sales", formatMoney(totals.sales as never), 'trending-up'],
       [bn ? 'বাকি' : 'Credit', formatMoney(totals.credit as never), 'credit-card'],
       [bn ? 'কম স্টক' : 'Low Stock', formatNumber(totals.low), 'alert-triangle'],
       [bn ? 'মেয়াদ' : 'Expiring', formatNumber(totals.expiring), 'clock'],
