@@ -546,7 +546,9 @@ export function InventoryCard({
                 key={batch.id}
                 className={`flex-row items-center px-2 py-2 ${isActiveBatch ? "bg-brand-softGreen/50" : ""}`}
               >
-                <View className="flex-1 flex-row items-center gap-1">
+                {/* flex-wrap: at 12 px the active pill no longer fits beside the batch
+                    number and was drawn over the expiry column; it now wraps below. */}
+                <View className="flex-1 flex-row flex-wrap items-center gap-1">
                   <Text className="font-sans-bold text-xs text-richBlack">#{batch.batchNo}</Text>
                   {isActiveBatch ? (
                     <View
