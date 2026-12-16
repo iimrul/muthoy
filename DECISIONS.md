@@ -7641,3 +7641,8 @@ The founder (2026-12-16), after seeing the built screens: "তুমি কা�
     before restoring the tree.
   - Stopping the Metro task leaves its node children (the Expo CLI and
     the tailwind watcher) running. Stop them by process id.
+- **Update, same day.** The founder allowed the merge: PR #43 is merged
+  as main cd276f7. Its tree is d7d4397's tree (`git diff d7d4397
+  cd276f7` is empty), so main is the app as it was before the UI
+  polish. PR #44 is still open and now shows only its own three
+  commits.
