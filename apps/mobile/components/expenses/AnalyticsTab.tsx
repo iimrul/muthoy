@@ -84,7 +84,7 @@ export function AnalyticsTab({ thisMonthTotal, thisMonthCount, lastMonthTotal, t
                       {label}
                     </Text>
                   </View>
-                  <Text className="flex-shrink-0 font-sans text-[11px] text-midGray">{percentage.toFixed(1)}%</Text>
+                  <Text className="flex-shrink-0 font-sans text-[12px] text-midGray">{percentage.toFixed(1)}%</Text>
                   <Text className="flex-shrink-0 font-mono text-sm font-bold text-richBlack">{formatMoney(total)}</Text>
                 </View>
                 <GradientBar percentage={percentage} />
@@ -98,7 +98,7 @@ export function AnalyticsTab({ thisMonthTotal, thisMonthCount, lastMonthTotal, t
         <View className="flex-1 rounded-lg bg-white p-4 shadow-sm">
           <Text className="mb-1 font-sans text-xs text-midGray">{t('totalExpenses')}</Text>
           <Text className="font-mono text-xl font-bold text-richBlack">{formatMoney(thisMonthTotal)}</Text>
-          <Text className="mt-0.5 font-sans text-[11px] text-midGray">
+          <Text className="mt-0.5 font-sans text-[12px] text-midGray">
             {formatNumber(thisMonthCount)} {locale === 'bn' ? 'টি ' : ''}{t('entries')}
           </Text>
         </View>

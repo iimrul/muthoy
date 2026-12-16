@@ -46,7 +46,7 @@ export function RoleCard({ accent, icon, title, subtitle, accessibilityLabel, on
       </View>
       <View className="ml-3 flex-1">
         <Text className={`${font('bold')} text-[15px] leading-tight text-richBlack`}>{title}</Text>
-        <Text className={`${font()} mt-0.5 text-[11px] leading-tight text-midGray`}>{subtitle}</Text>
+        <Text className={`${font()} mt-0.5 text-[12px] leading-tight text-midGray`}>{subtitle}</Text>
       </View>
       <MaterialCommunityIcons name="chevron-right" size={20} color={colors.authPlaceholder} />
     </Pressable>

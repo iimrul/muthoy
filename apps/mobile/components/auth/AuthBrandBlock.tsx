@@ -82,7 +82,7 @@ export function CloudReadyChip() {
     >
       <View className="h-2 w-2 rounded-full bg-brand-green" />
       <Text
-        className={`${font('bold')} text-[10px] text-brand-green ${locale === 'en' ? 'uppercase tracking-[1px]' : ''}`}
+        className={`${font('bold')} text-[12px] text-brand-green ${locale === 'en' ? 'uppercase tracking-[1px]' : ''}`}
       >
         {label}
       </Text>

@@ -242,7 +242,7 @@ function TemplateCard({ t, onShare }: { t: T; onShare: () => void }) {
             <Text className="font-sans text-xs text-midGray">{t(column.hint)}</Text>
           </View>
           <Text
-            className={`font-sans-semibold text-[10px] ${column.isRequired ? "text-error" : "text-midGray"}`}
+            className={`font-sans-semibold text-[12px] ${column.isRequired ? "text-error" : "text-midGray"}`}
           >
             {t(column.isRequired ? "csvRequiredTag" : "csvOptionalTag")}
           </Text>
@@ -290,7 +290,7 @@ function PreviewCard({
           </View>
           <View className="items-end gap-1">
             <Text className="font-mono text-sm text-brand-green">{formatMoney(row.salePrice)}</Text>
-            <Text className="font-sans-semibold text-[10px] text-midGray">
+            <Text className="font-sans-semibold text-[12px] text-midGray">
               {t(row.action === "create_medicine" ? "csvActionNew" : "csvActionAddBatch")}
             </Text>
           </View>
@@ -320,7 +320,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View className="flex-1 items-center rounded-xl bg-brand-softGreen py-2">
       <Text className="font-sans-bold text-lg text-richBlack">{value}</Text>
-      <Text className="font-sans text-[11px] text-midGray">{label}</Text>
+      <Text className="font-sans text-[12px] text-midGray">{label}</Text>
     </View>
   );
 }

@@ -50,7 +50,7 @@ export function PremiumLock({ feature, compact = false, overlay = false }: Premi
         {bn ? `${label.bn} প্রিমিয়াম ফিচার` : `${label.en} is a premium feature`}
       </Text>
       {!compact ? (
-        <Text className="mt-1 text-center font-sans text-[11px] text-[#9CA3AF]">
+        <Text className="mt-1 text-center font-sans text-[12px] text-[#9CA3AF]">
           {bn ? `${label.en} is a premium feature` : `${label.bn} প্রিমিয়াম ফিচার`}
         </Text>
       ) : null}

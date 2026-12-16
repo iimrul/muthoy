@@ -83,7 +83,7 @@ function AuthToneHeader({
         </Text>
         {subtitle ? (
           <Text
-            className={`${face} mt-0.5 text-center text-[11px] text-brand-deepGreen/70`}
+            className={`${face} mt-0.5 text-center text-[12px] text-brand-deepGreen/70`}
           >
             {subtitle}
           </Text>

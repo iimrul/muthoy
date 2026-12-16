@@ -394,7 +394,7 @@ export default function SaleEntryScreen() {
                 ) : null}
                 {item.activeBatchNo || item.activeBatch.expiryDate ? (
                   <Text
-                    className={`font-sans text-[10px] ${nearExpiry ? "font-sans-semibold text-error" : "text-midGray"}`}
+                    className={`font-sans text-[12px] ${nearExpiry ? "font-sans-semibold text-error" : "text-midGray"}`}
                   >
                     {item.activeBatchNo
                       ? `${t("batchNumberLabel")} #${item.activeBatchNo}`
@@ -408,19 +408,19 @@ export default function SaleEntryScreen() {
                 <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
                   {stock > 20 ? (
                     <View className="rounded bg-[#A6F2D1] px-2 py-0.5">
-                      <Text className="font-sans-bold text-[10px] uppercase tracking-wider text-[#237157]">
+                      <Text className="font-sans-bold text-[12px] uppercase tracking-wider text-[#237157]">
                         {t("inStockLabel")}: {formatNumber(stock)}
                       </Text>
                     </View>
                   ) : stock > 0 ? (
                     <View className="rounded bg-[#FFDAD7] px-2 py-0.5">
-                      <Text className="font-sans-bold text-[10px] uppercase tracking-wider text-[#7F2928]">
+                      <Text className="font-sans-bold text-[12px] uppercase tracking-wider text-[#7F2928]">
                         {t("lowStock")}: {formatNumber(stock)}
                       </Text>
                     </View>
                   ) : (
                     <View className="rounded bg-[#E5E7EB] px-2 py-0.5">
-                      <Text className="font-sans-bold text-[10px] uppercase tracking-wider text-[#6B7280]">
+                      <Text className="font-sans-bold text-[12px] uppercase tracking-wider text-[#6B7280]">
                         {t("outOfStockLabel")}
                       </Text>
                     </View>
@@ -428,7 +428,7 @@ export default function SaleEntryScreen() {
                   {item.promotionBps > 0 ? (
                     <View className="flex-row items-center gap-1 rounded bg-brand-green px-2 py-0.5">
                       <Feather name="tag" size={9} color="#FFFFFF" />
-                      <Text className="font-sans-bold text-[10px] uppercase tracking-wider text-white">
+                      <Text className="font-sans-bold text-[12px] uppercase tracking-wider text-white">
                         {formatNumber(Math.round(item.promotionBps / 100))}% {t("offLabel")}
                       </Text>
                     </View>
@@ -447,7 +447,7 @@ export default function SaleEntryScreen() {
                   {formatMoney(item.activeBatch.salePrice)}
                 </Text>
                 {item.promotionBps > 0 ? (
-                  <Text className="font-sans-bold text-[9px] uppercase tracking-wide text-brand-green">
+                  <Text className="font-sans-bold text-[12px] uppercase tracking-wide text-brand-green">
                     {t("saveLabel")} {formatMoney(asPaisa(item.originalUnitPrice - item.activeBatch.salePrice))}
                   </Text>
                 ) : null}

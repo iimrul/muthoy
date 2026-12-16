@@ -22,7 +22,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
           hitSlop={hitSlop}
           className={`rounded-full px-2 py-0.5 ${locale === 'bn' ? 'bg-brand-green' : ''}`}
         >
-          <Text className={`font-bangla-semibold text-[10px] ${locale === 'bn' ? 'text-white' : 'text-midGray'}`}>বাং</Text>
+          <Text className={`font-bangla-semibold text-[12px] ${locale === 'bn' ? 'text-white' : 'text-midGray'}`}>বাং</Text>
         </Pressable>
         <Pressable
           onPress={() => setLocale('en')}
@@ -32,7 +32,7 @@ export function LanguageToggle({ onDark = false, tone = 'default' }: { onDark?: 
           hitSlop={hitSlop}
           className={`rounded-full px-2 py-0.5 ${locale === 'en' ? 'bg-brand-green' : ''}`}
         >
-          <Text className={`font-sans-medium text-[10px] ${locale === 'en' ? 'text-white' : 'text-midGray'}`}>ENG</Text>
+          <Text className={`font-sans-medium text-[12px] ${locale === 'en' ? 'text-white' : 'text-midGray'}`}>ENG</Text>
         </Pressable>
       </View>
     );

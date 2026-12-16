@@ -138,7 +138,7 @@ export function SyncExposureStatus({ session }: { session: Session }) {
         </Text>
       </View>
     ) : null}
-    <Text className="font-sans text-[11px] leading-4 text-midGray">{notBackup}</Text>
+    <Text className="font-sans text-[12px] leading-4 text-midGray">{notBackup}</Text>
     {canShowDetails && current ? (
       <SyncFailureSheet
         visible={detailsOpen}

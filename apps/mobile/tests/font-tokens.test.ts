@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, relative, resolve, sep } from 'node:path';
 
 // Phase C Pass 1, the token half (D6). CLAUDE.md rule 6 is the only typography
@@ -294,5 +295,85 @@ describe('money typography', () => {
     // number through the same input. A percentage is not money.
     const source = readFileSync(join(ROOT, 'components/sale/DiscountFields.tsx'), 'utf8');
     expect(source).toContain("type === 'amount' ? 'font-mono' : 'font-sans'");
+  });
+});
+
+// The founder, 2026-12-16: "সব পেজে লেখার সাইজ 12 করে দিও" - no text on any
+// screen is smaller than 12. A too-small size renders without any error, so
+// this reads the source tree like the scans above.
+//
+// NativeWind inlines rem at 14 px (the withNativeWind default; metro.config.js
+// keeps it), so Tailwind's text-xs (0.75rem) would be 10.5 px.
+// tailwind.config.js pins text-xs to 12 px.
+describe('no text under 12 on any screen', () => {
+  const MIN_SIZE = 12;
+  const NATIVEWIND_REM = 14;
+  const ARBITRARY_PX = /text-\[(\d*\.?\d+)px\]/g;
+  const ARBITRARY_REM = /text-\[(\d*\.?\d+)rem\]/g;
+  const NUMERIC_FONT_SIZE = /fontSize\s*[:=]\s*\{?\s*(\d*\.?\d+)/g;
+
+  /** Every size in the source that renders under 12 on the phone. */
+  function sizesUnder12(source: string): string[] {
+    const found: string[] = [];
+    for (const match of source.matchAll(ARBITRARY_PX)) {
+      if (Number(match[1]) < MIN_SIZE) found.push(match[0]);
+    }
+    for (const match of source.matchAll(ARBITRARY_REM)) {
+      if (Number(match[1]) * NATIVEWIND_REM < MIN_SIZE) found.push(match[0]);
+    }
+    for (const match of source.matchAll(NUMERIC_FONT_SIZE)) {
+      if (Number(match[1]) < MIN_SIZE) found.push(match[0]);
+    }
+    return found;
+  }
+
+  /** A Tailwind font size ('12px' or '0.75rem') in phone pixels. */
+  function phonePixels(size: string): number {
+    const match = /^(\d*\.?\d+)(px|rem)$/.exec(size.trim());
+    if (!match) throw new Error(`unexpected font size ${size}`);
+    return match[2] === 'rem' ? Number(match[1]) * NATIVEWIND_REM : Number(match[1]);
+  }
+
+  it.each([
+    ['a 10 px class', 'className="text-[10px] text-midGray"'],
+    ['an 11.5 px class', "className={'text-[11.5px]'}"],
+    ['a rem class', 'className="text-[0.7rem]"'],
+    ['an SVG label', '<SvgText x={4} fontSize={9}>'],
+    ['a style object', 'style={{ fontSize: 11 }}'],
+  ])('the detector catches %s', (_name, source) => {
+    expect(sizesUnder12(source)).not.toEqual([]);
+  });
+
+  it.each([
+    'className="text-[12px]"',
+    'className="text-xs leading-[10px]"',
+    '<SvgText fontSize={12}>',
+    'style={{ fontSize: 16 }}',
+    'style={{ fontSize: size }}',
+  ])('the detector leaves %s alone', (source) => {
+    expect(sizesUnder12(source)).toEqual([]);
+  });
+
+  it('keeps NativeWind rem at its 14 px default', () => {
+    expect(readFileSync(join(ROOT, 'metro.config.js'), 'utf8')).not.toMatch(/inlineRem/);
+  });
+
+  it('makes every Tailwind font size at least 12 px on the phone', () => {
+    const require = createRequire(import.meta.url);
+    const resolveConfig = require('tailwindcss/resolveConfig') as (config: unknown) => {
+      theme: { fontSize: Record<string, string | [string, unknown]> };
+    };
+    const config: unknown = require(join(ROOT, 'tailwind.config.js'));
+    const small = Object.entries(resolveConfig(config).theme.fontSize)
+      .map(([name, value]) => [name, phonePixels(Array.isArray(value) ? value[0] : value)] as const)
+      .filter(([, size]) => size < MIN_SIZE);
+    expect(small).toEqual([]);
+  });
+
+  it('sets no size under 12 in any screen or component', () => {
+    const offenders = FILES
+      .map((file) => [file.path, sizesUnder12(file.source)] as const)
+      .filter(([, found]) => found.length > 0);
+    expect(offenders).toEqual([]);
   });
 });

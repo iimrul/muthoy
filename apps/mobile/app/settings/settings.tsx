@@ -99,11 +99,11 @@ function Row({
       ) : null}
       <View className="flex-1">
         <Text className="font-sans-semibold text-sm">{label}</Text>
-        {sub ? <Text className="mt-0.5 font-sans text-[11px] text-midGray">{sub}</Text> : null}
+        {sub ? <Text className="mt-0.5 font-sans text-[12px] text-midGray">{sub}</Text> : null}
       </View>
       {badge ? (
         <View className="rounded-full bg-[#F3E8FF] px-2 py-0.5">
-          <Text className="font-sans-bold text-[9px] tracking-wide text-[#7C3AED]">{badge}</Text>
+          <Text className="font-sans-bold text-[12px] tracking-wide text-[#7C3AED]">{badge}</Text>
         </View>
       ) : null}
       <Text className="font-sans text-xs text-midGray">

@@ -90,7 +90,7 @@ const styles = {
 function SummaryFigure({ label, value, color, isMoney }: { label: string; value: string; color: string; isMoney: boolean }) {
   return (
     <View className="flex-1 px-2">
-      <Text numberOfLines={1} className="font-sans text-[10px] uppercase tracking-wide text-midGray">
+      <Text numberOfLines={1} className="font-sans text-[12px] uppercase tracking-wide text-midGray">
         {label}
       </Text>
       <Text
@@ -123,7 +123,7 @@ function ActionTile({ label, icon, tint, onPress }: { label: string; icon: Feath
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <Text className="mb-2 px-1 font-sans-semibold text-[11px] uppercase tracking-wider text-midGray">
+    <Text className="mb-2 px-1 font-sans-semibold text-[12px] uppercase tracking-wider text-midGray">
       {children}
     </Text>
   );
@@ -132,7 +132,7 @@ function SectionLabel({ children }: { children: string }) {
 function SheetStat({ label, value, isMoney }: { label: string; value: string; isMoney: boolean }) {
   return (
     <View className="flex-1 items-center rounded-lg bg-brand-softGreen p-2">
-      <Text className="font-sans text-[10px] uppercase tracking-wide text-auth-heroEnd">{label}</Text>
+      <Text className="font-sans text-[12px] uppercase tracking-wide text-auth-heroEnd">{label}</Text>
       <Text
         numberOfLines={1}
         className={`mt-0.5 text-auth-heroEnd ${isMoney ? "font-mono-medium" : "font-sans-extrabold"}`}
@@ -297,9 +297,9 @@ export default function StaffHomeScreen() {
               </Text>
               <View className="mt-2 flex-row flex-wrap items-center gap-2">
                 <View className="rounded-full bg-white/20 px-2.5 py-1">
-                  <Text className="font-sans-bold text-[10px] uppercase tracking-wide text-white">{t("cashier")}</Text>
+                  <Text className="font-sans-bold text-[12px] uppercase tracking-wide text-white">{t("cashier")}</Text>
                 </View>
-                <Text className="font-sans text-[11px] text-white/80">
+                <Text className="font-sans text-[12px] text-white/80">
                   {t("shiftStarted")} {formatTime(shiftStart)}
                 </Text>
               </View>
@@ -314,7 +314,7 @@ export default function StaffHomeScreen() {
                 <Feather name="bell" size={18} color={colors.white} />
                 {unreadLabel ? (
                   <View className="absolute right-1 top-1 min-w-[18px] items-center rounded-full bg-error px-1">
-                    <Text className="font-sans-bold text-[10px] text-white">{unreadLabel}</Text>
+                    <Text className="font-sans-bold text-[12px] text-white">{unreadLabel}</Text>
                   </View>
                 ) : null}
               </Pressable>
@@ -352,7 +352,7 @@ export default function StaffHomeScreen() {
                   </View>
                   <View>
                     <Text className="font-sans-bold text-base text-white">{t("newSale")}</Text>
-                    <Text numberOfLines={1} className="font-sans text-[11px] text-white/80">{t("addItems")}</Text>
+                    <Text numberOfLines={1} className="font-sans text-[12px] text-white/80">{t("addItems")}</Text>
                   </View>
                 </View>
                 <Feather name="arrow-right" size={20} color={colors.white} />
@@ -407,7 +407,7 @@ export default function StaffHomeScreen() {
                     <Text numberOfLines={1} className="font-sans-semibold text-sm text-richBlack">
                       {item.medicineNames}
                     </Text>
-                    <Text className="mt-0.5 font-sans text-[11px] text-auth-placeholder">
+                    <Text className="mt-0.5 font-sans text-[12px] text-auth-placeholder">
                       {formatTime(item.createdAt)} · {item.paymentType}
                     </Text>
                   </View>
@@ -436,7 +436,7 @@ export default function StaffHomeScreen() {
             </View>
             <Text className="font-sans-bold text-base text-white">{t("endShift")}</Text>
             <View className="rounded-full bg-white/20 px-2 py-0.5">
-              <Text className="font-sans-bold text-[10px] tracking-wide text-white">{t("onShift")}</Text>
+              <Text className="font-sans-bold text-[12px] tracking-wide text-white">{t("onShift")}</Text>
             </View>
           </Pressable>
         </View>
