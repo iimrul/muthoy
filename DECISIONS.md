@@ -7560,3 +7560,84 @@ is open and not merged: it waits for the founder.
   
   Not checked: the staff home and end shift. They need a staff login.
 - **Lesson.** Metro started with CI=1 does not watch files. An edit made after it starts is not served, even after Reload. Restart Metro and grep the served bundle before trusting a phone check.
+
+## 2026-12-16 — App look and feel undone; only "no text under 12" kept (PR #43, PR #44)
+
+The founder (2026-12-16), after seeing the built screens: "তুমি কাজ করার
+আগে যেমন ছিলো তেমন করে দাও, একদম হুবুহু আগের মতো। তোমার কাজ আমার পছন্দ
+হয় নি। আগের UI restore করার পর তুমি শুধু একটি কাজ করো সব পেজে লেখার
+সাইজ 12 করে দিও".
+
+- **Undone.**
+  - PR #42 (steps 1b to 6) is closed without merging. Its branch stays.
+  - PR #43 reverts PR #41 (step 1, the words). Its commit 927210b has
+    the tree of d7d4397, which was main before #41, so
+    `git diff d7d4397 927210b` is empty. CI is green. Not merged yet:
+    it waits for the founder's yes.
+- **Kept: no text under 12** (PR #44, branch
+  feat/app-text-min-12-20261216 at 5bf6653, on top of 927210b). Not
+  merged yet: it waits for the founder, after #43.
+  The assistant read the request this way, and the founder can correct
+  it: text smaller than 12 becomes 12, and larger text keeps its size.
+  - 6b5bc7c:
+    - `text-xs` is 12 px with a 16 px line height (tailwind.config.js).
+      NativeWind's 14 px rem had made it 10.5 px. The class has 407 uses
+      in 80 files.
+    - `text-[8px]`, `text-[9px]`, `text-[10px]` and `text-[11px]` are now
+      `text-[12px]`: 118 classes in 39 files.
+    - The report charts' axis labels are 12 instead of 9.
+    - tests/font-tokens.test.ts gains a block that fails on any size
+      under 12.
+    - In app/ and components/, every changed line differs from main only
+      in that size. All 107 lines were compared.
+  - Two layout fixes, because the bigger text broke two places on the
+    phone. Each changes one class list.
+    - 63e87d2, Home bell badge: "১০+" broke onto two lines and covered
+      the bell. The bell button is now `flex-row`, and the badge sits at
+      `-top-2` without vertical padding. Cause: Yoga gives an absolute
+      child of a column box that box's width (FitContent), so the 36 px
+      button squeezed the badge. A row box does not.
+    - 5bf6653, Inventory batch table: the "সক্রিয়" pill covered the
+      expiry date. The batch-number cell now wraps, so the pill goes
+      under the number.
+  - No colour, font, word or logic change. Display only.
+- **Checks.**
+  - The new test failed first: text-xs was 10.5 px, and 40 files had text
+    under 12. It passes now (116 of 116), also after both fixes.
+  - tsc and eslint exit 0.
+  - Mobile suite: 4143 of 4144 pass. The one failure is the known
+    Windows line-ending test (h9-prod-preflight).
+  - CI on PR #44: green on 6b5bc7c, 63e87d2 and 5bf6653, each with 381
+    test files: 8519 tests passed, 7 skipped.
+- **Phone check** (the founder's phone, dev app on DEV). Sale, Home,
+  Inventory with its batch table, Expiry, More, Reports and the monthly
+  charts, Expenses, Devices, Multi-shop, Sync conflicts, Settings,
+  Plans, CSV import, medicine and batch edit, End of day (viewed only)
+  and the shop switcher.
+  - After the two fixes no text overlaps.
+  - Five More-menu labels and one batch-edit chip now take two lines.
+  - No sale, save or day close was made.
+  - Not seen: PIN sign-in and role select, staff home, the opening-cash
+    and previous-day popups, PremiumLock, TrialBanner and plan payment.
+  - That phone's font-size setting is 0.9, so 12 shows there at about
+    10.8.
+- **Lessons.**
+  - The founder approved a drawn design, then rejected the built
+    screens. Change the look one small step at a time, and show each
+    step on the phone.
+  - `grep -E` has no `\d`. A count that used it missed text-[8px] and
+    text-[9px]; the test, with a JS regex, caught them.
+  - The root vitest.config.ts runs an explicit list of files. A new test
+    file outside that list never runs, so the checks went into the
+    already-listed font-tokens test.
+  - Before taking over the founder's phone, check when it was last
+    touched (`dumpsys power`). The phone was in use, so the check waited.
+  - NativeWind's dev server rebuilds the style sheet from the files on
+    disk (a tailwindcss watcher), while Metro with CI=1 keeps the JS it
+    already read. The shared tree was restored before the phone loaded,
+    so the phone got the new JS with the old styles, and the first look
+    at the bell fix was wrong. Keep the branch files on disk for the
+    whole phone check, check the served bundle's styles, and stop Metro
+    before restoring the tree.
+  - Stopping the Metro task leaves its node children (the Expo CLI and
+    the tailwind watcher) running. Stop them by process id.
