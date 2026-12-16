@@ -469,15 +469,17 @@ export default function MorningDashboardScreen() {
               )}
               <SyncStatusDot state={liveSync} />
             </Pressable>
+            {/* flex-row: Yoga narrows an absolute child of a column box to the box's
+                width, which split the 12 px badge onto two lines over the bell. */}
             <Pressable
               onPress={() => router.push("/notifications")}
               accessibilityRole="button"
               accessibilityLabel={`${t("notifications")} ${unread > 0 ? formatNumber(unread) : ""}`}
-              className="relative h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
+              className="relative h-9 w-9 flex-row items-center justify-center rounded-full active:bg-white/10"
             >
               <Feather name="bell" size={18} color="#FFFFFF" />
               {unread > 0 ? (
-                <View className="absolute right-0 top-0 min-w-4 items-center rounded-full bg-error px-1 py-0.5">
+                <View className="absolute -top-2 right-0 min-w-4 items-center rounded-full bg-error px-1">
                   <Text className="font-sans-bold text-[12px] text-white">
                     {formatUnreadBadge(unread, formatNumber)}
                   </Text>
