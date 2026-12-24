@@ -7522,3 +7522,54 @@ The founder asked (2026-12-15): "১, ২, ৩, ৪ ঠিক করো। ত�
   - /pharmacies is 16 px too wide at 1440 px in English with very long test
     phone text. This is already on main.
   - `apps/admin/app/page.tsx` is 798 lines, near the 800-line limit.
+
+## 2026-12-24 — Bulk medicine upload by the field team: plan proposed, waiting for the founder
+
+The founder (2026-12-24): "এডমিন প্যানেল থেকে প্রত্যেক ফার্মেসিতে চাইলে বাল্কে
+মেডিসিন এড করে দিতে পারবে, দোকানে কি পরিমান মেডেসিন আছে এবং কি কি মেডিসিন আছে
+সেটি আমাদের মার্কেটিং টিম গিয়ে কালেক্ট করে আসবে। তারপর তারা এডমিন প্যানেল থেকে পুরো
+সব কিছু আপ্লোড করে দিতে পারবে। তুমি আমাকে কিভাবে এটার সলিউশন করা যায় তার একটা
+শর্ট প্ল্যান দাও"
+
+- **What was done.** A plan only.
+  - No code, no database change; DEV and PROD untouched.
+  - Full plan: `docs/plans/bulk-medicine-upload-plan-2026-12-24.md`.
+  - Evidence: workflow run `wf_ac9b312a-63d`. Four code readers, three designs, a
+    judge, and an adversarial checker that confirmed 39 of 41 code claims and
+    corrected 2. Risks 1 and 2 below were read again in the code afterwards.
+- **Recommended (design ক).**
+  - The panel checks the field team's sheet with the app's own rules plus
+    stricter ones, shows the pharmacy and totals, and makes ready files.
+  - The owner adds the files with the existing Inventory → Import CSV.
+  - The stock counts as opening stock: no cash, no purchase, no supplier due.
+  - No new table, no sync change and no app release. The owner's phone needs
+    the 2026-12-07 build or later (the file picker came in PR #26).
+  - About 10 working days. Team members signing in themselves adds about 3
+    more, plus hosting, migration 50 on PROD and a narrow role.
+- **Rule 11.** This is not exactly what was asked: the panel does not write stock
+  into a pharmacy by itself.
+  - Design গ (the panel writes directly) is not recommended. It would record the
+    owner as the author of stock they never saw, and it reverses "no admin write
+    to any shop table" (`docs/plans/admin-support-runbook.md:106`). A sheet sent
+    to the wrong shop would reach every phone with no review.
+  - Design খ (an in-app card the owner accepts) is the later upgrade. It needs a
+    migration, a sync deploy and a new app version.
+- **Rule 13.** The feature is in no P0/P1/P2 list, and the pilot has a feature
+  freeze. It needs the founder's explicit exception.
+- **Risks found in today's code.** These also affect the existing import.
+  - If the same CSV is imported on two owner phones, the second phone's push
+    fails for good (23505), and its pull gets stuck on the first phone's import
+    record.
+  - An import is applied in one server call. If that call takes longer than
+    2 seconds, other phones can skip its earliest rows for good (the 2-second
+    pull window).
+  - Each fix changes sync or app code and needs its own approval. Until then:
+    one file, one phone, small parts.
+- **Waiting for the founder.**
+  - The scope exception.
+  - Design ক now with খ later, or খ now.
+  - Expiry required on every line.
+  - The counting unit, and what to do when the buying price is unknown.
+  - Who uploads in Phase 1, and owner consent.
+  - The earlier admin questions are still open, including a PR for this branch
+    (a prerequisite).
