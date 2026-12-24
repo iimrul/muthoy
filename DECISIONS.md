@@ -7650,3 +7650,73 @@ The founder (2026-12-16), after seeing the built screens: "তুমি কা�
   merged as main ce39750, and main's tree is 5bf6653's tree, which
   passed CI. The production app changes only with a new build, which
   needs the founder's permission.
+
+## 2026-12-24 — Kaggle/MedEx medicine dataset checked: 6 of 49 columns are useful, and the licence blocks it
+
+The founder (2026-12-24), sharing archive.zip: "আমি মেডিসিন ডেটাবেস
+হিসেবে এটি এড করতে চাচ্ছি। তুমি দেখো তো এখান থেকে কি কি নেওয়া উচিত
+এপের জন্য। ... তুমি ভালো করে যাচাই বাচাই করে আমাকে জানাও".
+
+- **Report only.** Nothing was imported, and no code, schema, data or
+  server was touched. The check ran as 9 agents: 4 profiles
+  (medicine.csv; generic.csv and the lookups; the app's catalogue code;
+  the licence), 4 independent re-measurements and 1 completeness check.
+  Their outputs stay in the session's temporary scratch folder, not in
+  the repo.
+- **The file.** Kaggle dataset 1978382 version 5 (2022-07-24), scraped
+  from medex.com.bd. archive.zip is 3,101,350 bytes, SHA-256
+  75dc5b2fa47cd43d0db41cdae0840e566ec94b7a29b704552203f2ee19e05aaf,
+  downloaded 2026-09-29. Six CSVs: medicine 21,714 rows (allopathic
+  21,363, herbal 351), generic 1,711, manufacturer 240, dosage form
+  113, drug class 453, indication 2,043. No veterinary products.
+- **Licence: gate E7 stays BLOCKED for this file.**
+  - Kaggle shows "CC0: Public Domain", and has since at least
+    2022-05-09. So the repo's "no stated licence" (provenance.md:40,
+    muthoy-batch-2-plan.md:974 and the section "The medicine catalogue
+    does not violate rule 9") is inaccurate. The conclusion stands: the
+    CC0 is the uploader's own label and cannot license MedEx's content.
+  - MedEx's terms in 2022: personal, non-commercial use only, and "Any
+    reproduction or distribution of the contents of this site without
+    our approval is strictly prohibited." Since 2023 they also forbid
+    data extraction without written consent and warn of legal action.
+  - B6-01 says "Never scrape an unlicensed database". Using this file
+    would contradict it, and only the founder can decide that.
+  - The repo's DGDA statements are out of date too. DGDA's allopathic
+    database now has a public "Export All to Excel (CSV)": 41,794 rows
+    with company, trade name, generic with strength, dosage form and
+    DAR No; no pack size, no price, no open licence. DGHS lists 39,195
+    products.
+- **What to take, once a licence is settled:** 6 of the 49 columns, all
+  from medicine.csv: brand name, generic, strength, dosage form and
+  manufacturer, plus one unit word (piece, bottle, vial, tube,
+  ampoule...) cut from package container.
+  - Drop: the 15 clinical-text columns of generic.csv (95% of its
+    8.5 MB; MedEx's prose, and dosing advice inside a POS); the 2022
+    prices (stale, DGDA reports 1,200 price rises in Nov 2026, and the
+    catalogue has no price column); ids; slugs; Package Size (an exact
+    copy of package container); the four lookup files.
+  - Drug class: optional and later. The form has no category field.
+- **Fixes the transform needs** (measured):
+  - 63 percent strengths damaged by a spreadsheet (0.025% shows as
+    0.03%, 9 show 0.00%), repairable from the slug.
+  - 213 cells with extra spaces.
+  - The app's row id would silently overwrite 67 rows, so the file must
+    hold one line per id: 21,647 lines.
+  - Raw package text gives a unit for 0 rows; the one-word transform
+    for 98.5%.
+  - Size: about 3.7 MB as JSONL (0.3 MB zipped), about 11 MB on the
+    phone (desktop measurement).
+- **Age:** 4.4 years. It holds 82.8% of MedEx's current allopathic
+  brand count (21,363 of 25,793) and none of the brands launched in
+  Dec 2026.
+- **App gaps found** (each needs a rule-10 plan): nothing in production
+  loads a catalogue onto a phone (the importer is called only from
+  tests); the empty-result message would still say "not connected yet"
+  with data loaded; a re-import never removes old rows.
+- **Repo safety:** archive.zip is kept out of git by a local-only line
+  in .git/info/exclude, added by the main session. The repo is public.
+- **Waiting for the founder:** the licence route (MedEx's written
+  permission, DGDA's permission for its export, or this file anyway,
+  which changes B6-01); keep the 351 herbal and 126 hygiene rows or
+  not; eye, ear and nose drops shown as "bottle" or "drop" (978 rows);
+  no prices (recommended); drug class later.
