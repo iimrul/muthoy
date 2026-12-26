@@ -27,6 +27,31 @@ export type { CatalogNaturalKey } from "../domain/catalogRow";
 
 const SEARCH_LIMIT = 50;
 
+/** Longer than any product line a person types. A paste is cut off here. */
+const MAX_TYPED_CHARS = 100;
+
+/**
+ * Every typed word is one more pass over the index, and the query runs on the
+ * thread that draws the screen. Asked without a limit on a PC, the index of
+ * 21,639 rows took 0.3 to 0.8 s for 200 repeats of a common word and more
+ * than 17 s for 2,000. A brand, a strength and a dosage form together are
+ * well under eight words.
+ */
+const MAX_TYPED_WORDS = 8;
+
+/**
+ * SQL for "domain/catalogRow.ts ended this row's key in its brand typed as one
+ * word". It writes that word for a brand that holds both a character of
+ * 0-9A-Za-z and a character that is not one: "A-Clox" gets "aclox". A brand
+ * of one such word gets none, and neither does a brand in another script.
+ */
+const KEY_ENDS_IN_JOINED_UP_BRAND =
+  "c.brand_name GLOB '*[^0-9A-Za-z]*' AND c.brand_name GLOB '*[0-9A-Za-z]*'";
+
+function firstWords(text: string): string {
+  return text.trim().split(/\s+/).slice(0, MAX_TYPED_WORDS).join(" ");
+}
+
 /** Everything a catalogue row holds. Read on selection, never on every keystroke. */
 export interface CatalogEntry {
   id: string;
@@ -61,13 +86,21 @@ interface CatalogSearchRow {
  * land in one comparison space. Falls back to the raw query when folding yields
  * nothing (a query of only punctuation), so a stray keystroke cannot produce an
  * empty MATCH expression — which is a SQLite syntax error, not a no-op.
+ *
+ * Reads the first 100 characters of the query and, of those, the first eight
+ * words. The search box sets no limit of its own, and a pasted page must
+ * neither hold the screen nor make SQLite refuse the query.
  */
 export async function searchCatalog(
   query: string,
   limit: number = SEARCH_LIMIT,
 ): Promise<MedicineSearchResult[]> {
-  const folded = medicineSearchKey(query);
-  const matchQuery = toFtsPrefixQuery(folded || query);
+  // SQLite reads a NUL as the end of the text: the index would then see a
+  // quoted word that never closes and fail. The fold already turns it into a
+  // space; the unfolded text below needs the same.
+  const typed = query.split("\u0000").join(" ").slice(0, MAX_TYPED_CHARS);
+  const folded = firstWords(medicineSearchKey(typed));
+  const matchQuery = toFtsPrefixQuery(folded || firstWords(typed));
   if (!matchQuery) return [];
   // People type the brand first ("napa 500mg"), so the first word gets a say
   // of its own when the whole text is not the start of any brand.
@@ -76,14 +109,28 @@ export async function searchCatalog(
   // ORDER: a short brand name is one of hundreds of rows its letters match
   // ("Ace" also begins a generic and a maker), and relevance alone left it
   // below the 50 rows a screen shows. A row's search_key begins with its folded
-  // brand, so "the brand begins with what was typed" is a prefix test on the
-  // key. The folded text holds only a-z, 0-9 and spaces, so it carries no LIKE
+  // brand and goes straight on into the generic, so "the brand begins with
+  // what was typed" is a prefix test on the key, asked only of a row whose
+  // brand is long enough to hold the typed text. The fold never makes a name
+  // in Latin letters longer, so a shorter brand cannot begin with that text;
+  // without the length test "zef p" would take the plain Zef for a match,
+  // because its generic begins with "p". In step 1 the brand goes on after
+  // the typed text, so there it has to be longer, not only as long. The test
+  // goes by the brand as written, which the fold can shorten ("Zef (DS)" is
+  // eight characters and reads as six): it stops a brand that is too short
+  // as written, not every brand that ends before the typed text does. The
+  // folded text holds only a-z, 0-9 and spaces, so it carries no LIKE
   // wildcard. Best first:
   //   0  the brand begins with all the typed words        "zef" -> Zef, Zef Extra
+  //      or is the typed word once its marks are left out "zclox" -> Z-Clox
   //   1  ... with the typed text, last word unfinished    "zef" -> Zefa, Zefadol
   //   2  the brand's first word is the first typed word   "zef 500mg" -> Zef
+  //      or the brand without its marks is that word      "zclox 500mg" -> Z-Clox
   //   3  the brand begins with the first typed word       "zef 500mg" -> Zefa
   //   4  every other match (through the generic or the maker)
+  // The second lines of steps 0 and 2 read the last word of the key, which is
+  // the brand without its spaces and marks in the rows that
+  // KEY_ENDS_IN_JOINED_UP_BRAND names and something else in every other row.
   // Inside 0 to 3 the shortest brand comes first; after that, relevance. When
   // the fold could read nothing of what was typed, the empty text "begins"
   // every key, so every row ties in step 1; the brand-length rule is switched
@@ -91,17 +138,23 @@ export async function searchCatalog(
   const rows = sqliteConnection.getAllSync<CatalogSearchRow>(
     `SELECT c.id AS id, c.brand_name AS brandName, c.generic_name AS genericName,
             c.manufacturer AS manufacturer, c.strength AS strength,
-            c.dosage_form AS dosageForm, c.pack_size AS packSize
+            c.dosage_form AS dosageForm, c.pack_size AS packSize,
+            CASE WHEN length(c.brand_name) >= length($typed)
+                      AND (c.search_key = $typed OR c.search_key LIKE $typed || ' %') THEN 0
+                 WHEN ${KEY_ENDS_IN_JOINED_UP_BRAND}
+                      AND c.search_key LIKE '% ' || $typed THEN 0
+                 WHEN length(c.brand_name) > length($typed)
+                      AND c.search_key LIKE $typed || '%' THEN 1
+                 WHEN c.search_key LIKE $firstWord || ' %' THEN 2
+                 WHEN ${KEY_ENDS_IN_JOINED_UP_BRAND}
+                      AND c.search_key LIKE '% ' || $firstWord THEN 2
+                 WHEN c.search_key LIKE $firstWord || '%' THEN 3
+                 ELSE 4 END AS rankStep
        FROM medicine_catalog_fts
        JOIN medicine_catalog AS c ON c.rowid = medicine_catalog_fts.rowid
       WHERE medicine_catalog_fts MATCH $matchQuery
-      ORDER BY CASE WHEN c.search_key = $typed OR c.search_key LIKE $typed || ' %' THEN 0
-                    WHEN c.search_key LIKE $typed || '%' THEN 1
-                    WHEN c.search_key LIKE $firstWord || ' %' THEN 2
-                    WHEN c.search_key LIKE $firstWord || '%' THEN 3
-                    ELSE 4 END,
-               CASE WHEN $typed <> '' AND c.search_key LIKE $firstWord || '%'
-                    THEN length(c.brand_name) END,
+      ORDER BY rankStep,
+               CASE WHEN rankStep < 4 AND $typed <> '' THEN length(c.brand_name) END,
                bm25(medicine_catalog_fts),
                c.brand_name, c.strength
       LIMIT $limit`,

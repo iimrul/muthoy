@@ -226,7 +226,8 @@ interface RestoredPercent {
  * digits rounds to the value shown. Anything else is left as it is.
  */
 function restoredPercent(row: SourceRow): RestoredPercent | null {
-  const shown = /^(\d+)\.(\d{2})%$/.exec(row.strength);
+  const strength = tidy(row.strength);
+  const shown = /^(\d+)\.(\d{2})%$/.exec(strength);
   if (!shown) return null;
   const prefix = slugPart(row.brandName) + slugPart(row.dosageForm);
   if (!row.slug.startsWith(prefix)) return null;
@@ -247,7 +248,7 @@ function restoredPercent(row: SourceRow): RestoredPercent | null {
     });
   }
   const [only, ...others] = readings;
-  if (!only || others.length > 0 || only.strength === row.strength) return null;
+  if (!only || others.length > 0 || only.strength === strength) return null;
   return only;
 }
 

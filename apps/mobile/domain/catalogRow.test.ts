@@ -65,11 +65,11 @@ describe('catalogRowId', () => {
 });
 
 describe('CATALOG_KEY_RECIPE', () => {
-  it('is 2', () => {
+  it('is 3', () => {
     // A prepared catalogue file carries this number, and the phone refuses a
     // file made with another one. Whoever has to change an id, a search key or
     // a checksum that this file pins must raise the number in the same change.
-    expect(CATALOG_KEY_RECIPE).toBe(2);
+    expect(CATALOG_KEY_RECIPE).toBe(3);
   });
 });
 
@@ -158,10 +158,35 @@ describe('prepareCatalogRow', () => {
     expect(row?.searchKey).toBe('jeta alfa jetalfa');
   });
 
+  it('ends the key of a brand with a mark in its joined-up spelling, also when another name reads the same', () => {
+    // "Zeta-Fix" joined up is "zetafix", folded "jetafix", and so is the
+    // generic. The search takes the last word of such a key for the joined-up
+    // brand, so the word is written again; left out as a repeat, the key
+    // would end in the dosage form.
+    const row = prepareCatalogRow({ brandName: 'Zeta-Fix', genericName: 'Zetafix', dosageForm: 'Syrup' });
+
+    expect(row?.searchKey).toBe('jeta fix jetafix sirup jetafix');
+  });
+
+  it('ends the key of a brand whose only mark is at its end in the brand again', () => {
+    const row = prepareCatalogRow({ brandName: 'Zeta.', dosageForm: 'Syrup' });
+
+    expect(row?.searchKey).toBe('jeta sirup jeta');
+  });
+
   it('keeps a digit in the joined-up brand', () => {
     const row = prepareCatalogRow({ brandName: 'Zeta-3' });
 
     expect(row?.searchKey).toBe('jeta 3 jeta3');
+  });
+
+  it('writes no joined-up brand for a brand with no Latin letter or digit', () => {
+    // A name in Bangla letters has no spelling as one Latin word. The search
+    // reads the last word of a key as that spelling only for a brand that
+    // holds a Latin letter or digit, and this is the other half of the rule.
+    const row = prepareCatalogRow({ brandName: 'কমলা', dosageForm: 'Syrup' });
+
+    expect(row?.searchKey).toBe('kmla sirup');
   });
 
   it('adds nothing for a strength and a brand that are already written joined up', () => {

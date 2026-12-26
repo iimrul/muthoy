@@ -30,8 +30,10 @@ const CHECKSUM_NAMESPACE = "3d8f1b6c-2e47-5a90-b1c3-0f9e8d7a6b54";
  * 1: the key held the names and the strength.
  * 2: the key also holds the dosage form, the strength without spaces and the
  *    brand without spaces or marks.
+ * 3: where a key holds the brand without spaces or marks, that is always its
+ *    last word, also when another name of the row reads the same.
  */
-export const CATALOG_KEY_RECIPE = 2;
+export const CATALOG_KEY_RECIPE = 3;
 
 /** The natural key of a catalogue row, before hashing. */
 export interface CatalogNaturalKey {
@@ -88,9 +90,17 @@ function withoutSpaces(value: string | null | undefined): string | null {
   return value ? value.replace(/\s+/g, "") : null;
 }
 
-/** "A-Clox" the way people type it: "AClox". */
-function lettersAndDigitsOnly(value: string): string {
-  return value.replace(/[^0-9A-Za-z]+/g, "");
+/**
+ * "A-Clox" the way people type it, folded: "aclox". Only the characters
+ * 0-9A-Za-z of the brand are kept. Empty for a brand that is one word of them
+ * already (its key begins with that word) and for a brand that holds none of
+ * them, such as a name in Bangla letters. db/medicineCatalog.ts asks the same
+ * two things of a row (KEY_ENDS_IN_JOINED_UP_BRAND) before it reads the last
+ * word of its key as this spelling.
+ */
+function joinedUpBrand(brandName: string): string {
+  const joined = brandName.replace(/[^0-9A-Za-z]+/g, "");
+  return joined === brandName ? "" : medicineSearchKey(joined);
 }
 
 /**
@@ -106,13 +116,16 @@ function lettersAndDigitsOnly(value: string): string {
  * spellings are made from the text as written and THEN folded, the order a
  * typed query goes through, so a doubled letter at a joint becomes one on both
  * sides. The brand stays first: db/medicineCatalog.ts ranks a row by whether
- * its key begins with what was typed.
+ * its key begins with what was typed. The joined-up brand, where there is
+ * one, comes last, and it is written even when another name reads the same:
+ * that search reads the last word of such a row's key as the brand typed as
+ * one word.
  *
  * The checksum covers every field as written, so a changed pack size or generic
  * shows up as a changed row even though the id and the key stay the same.
  */
 export function prepareCatalogRow(fields: CatalogRowFields): CatalogRow | null {
-  const searchKey = medicineSearchKeys([
+  const names = medicineSearchKeys([
     fields.brandName,
     fields.brandNameBn,
     fields.genericName,
@@ -122,9 +135,10 @@ export function prepareCatalogRow(fields: CatalogRowFields): CatalogRow | null {
     fields.strength,
     fields.dosageForm,
     withoutSpaces(fields.strength),
-    lettersAndDigitsOnly(fields.brandName),
   ]);
-  if (!searchKey) return null;
+  if (!names) return null;
+  const joined = joinedUpBrand(fields.brandName);
+  const searchKey = joined ? `${names} ${joined}` : names;
 
   const checksumInput = [
     fields.brandName,

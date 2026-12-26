@@ -24,7 +24,7 @@ const YOTA = {
 };
 
 const HEADER_OF_TWO =
-  '{"format":1,"source":"made-up","sourceVersion":"7","rows":2,"keyRecipe":2,' +
+  '{"format":1,"source":"made-up","sourceVersion":"7","rows":2,"keyRecipe":3,' +
   '"columns":["id","brandName","genericName","manufacturer","strength","dosageForm","packSize","searchKey","rowChecksum"]}';
 // id: uuid5 of "jeta fix plus|500 mg|tablet|example farma ltd"
 // checksum: uuid5 of the nine fields as written, second names empty, joined by NUL

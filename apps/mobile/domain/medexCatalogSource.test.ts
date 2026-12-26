@@ -210,6 +210,20 @@ describe('rule 3: a percent strength the site rounded or padded is restored from
     expect(counts).toMatchObject({ percentValuesRestored: 0, percentPaddingRemoved: 1 });
   });
 
+  it('restores a value whose cell rule 2 had to tidy first', () => {
+    const { records, counts } = medexCatalogRecords(csv([cream(' 0.03% ', 'zetacream0025')]));
+
+    expect(records[0]?.strength).toBe('0.025%');
+    expect(counts).toMatchObject({ cellsTidied: 1, percentValuesRestored: 1 });
+  });
+
+  it('counts no repair for a tidied cell that already shows what the slug says', () => {
+    const { records, counts } = medexCatalogRecords(csv([cream(' 0.25% ', 'zetacream025')]));
+
+    expect(records[0]?.strength).toBe('0.25%');
+    expect(counts).toMatchObject({ cellsTidied: 1, percentValuesRestored: 0, percentPaddingRemoved: 0 });
+  });
+
   it('reads the brand and the form in the slug the way the site writes them', () => {
     // Spaces become hyphens, other signs are dropped, and nothing stands
     // between the brand and the form: "zeta-co-plus" + "eye-drops" + digits.
