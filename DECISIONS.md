@@ -7786,3 +7786,94 @@ entry: "তোমার লাইসেন্স নিয়ে টেনশন
   Production step is asked for separately, later.
 - The measurements were made with scratch scripts in the session's
   temporary folder. They are not in the repo.
+
+## 2026-12-26 — App size: a Play Store download is already near 50 MB, and the catalogue can take half the phone storage (measured, nothing built)
+
+The founder (2026-12-26), after reading "about 12 MB" in the catalogue
+plan: "এপে যদি শুধু এই ডেটাবেস ১২ এমবি নেই তাহলে তো অনেক বেশি। এপ তো তাইলে
+ইউজার যখন প্লে স্টোর থেকে ডাউনলোড করবে অনেক বড় ফাইল হয়ে যাবে। এটা কি তুমি
+আর কমাতে পারো না? এপের আইডিয়াল সাইজ ৪০-৫০ এমবি করা সম্ভব কিনা? এটা কিভাবে
+করা যায়?"
+
+- **Answered, nothing built.** No code, schema, build, server or phone
+  was touched. Sizes below are MiB (1,048,576 bytes); a store that
+  counts in MB of 1,000,000 bytes shows about 5% more.
+- **The 12 MB is phone storage, not download.** It is the space the
+  catalogue takes inside the app's database after loading. The file
+  that travels is 5.5 MiB (1.6 compressed): inside the app in options A
+  and C, a separate one-time download in option B.
+- **Catalogue storage, measured** on the 21,639 real rows in throwaway
+  databases on the PC (plain SQLite 3.50.4, WAL, 200 rows per
+  transaction, not vacuumed; the phone's SQLCipher pages hold slightly
+  less, so expect 1 to 2% more):
+  - today's tables (migration 0032) with the plan's values: 12.7.
+    Parts after VACUUM: table 8.2, search index (four columns, with
+    positions) 2.2, source index 0.95, generic index 0.6, brand index
+    0.3. No query in `db/medicineCatalog.ts` or
+    `db/medicineCatalogImport.ts` uses the three plain indexes.
+  - same tables, shorter stamp values (source "medex", version "1",
+    8-character checksum, date-only times): 10.1. Short source and
+    version alone: 11.3.
+  - slim tables (integer key, the text id kept unique, the per-row
+    stamps kept once in the import ledger, no plain indexes, a search
+    index over the key column only and without positions): 6.2. With
+    the raw words added to the key (next point) 6.55 after VACUUM, so
+    about 6.8 as loaded.
+  - further, without the raw words: key text not stored (contentless
+    FTS5 with `contentless_delete`) 4.5; id as 16 bytes 3.6. Needs
+    SQLite 3.43 or newer inside the phone build (not checked) and
+    another column for the ordering. Not recommended now.
+- **Search on the slim tables, measured.** 44,457 half-typed prefixes
+  (every prefix of every word in brand, generic, maker and strength)
+  were folded with the app's own `medicineSearchKey` and run against
+  both designs. A key-only index finds fewer rows for 95 of them and
+  never more: "p" gives 5,855 rows against 16,898, because "ph" folds
+  to "f" and today's raw columns still match "p". With each row's raw
+  words added to the key where they differ from the folded ones
+  (495 KB of text, 20,114 rows), all 44,457 give the same rows as
+  today. Loading took 1.4 s against 3.0 s on the PC. The 14 test
+  searches take about the same time or less with an ordering that does
+  not call `bm25()` ("a": 31 ms against 57 ms); with `bm25()` they are
+  slower (77 ms), because an index without positions reads every
+  matched row again.
+- **Why now.** The catalogue tables are empty on every phone, so a new
+  local migration that recreates them converts nothing. After the
+  catalogue ships, the same change costs a reload on every phone.
+- **App size, measured** from the production APK of main afb0dff
+  (242.0 MiB, 1,856 entries): assets 10.5, dex 59.7, libraries arm64
+  53.9, armv7 36.6, x86 55.7, x86_64 57.1, resources 8.4. That file is
+  the hand-install APK (`production-smoke`): four CPU types, two of
+  them only for emulators, libraries stored uncompressed.
+- **Play Store.** `eas.json`'s `production` profile already builds an
+  app bundle, so a phone downloads only its own CPU's part,
+  compressed. Estimate from the same contents (every entry deflated at
+  level 9): 48.9 on an arm64 phone (dex 21.6, libraries 18.6, assets
+  5.0, resources 3.6) and 45.9 on an armv7 phone. Play's own figure can
+  differ a little; no bundle has been built or uploaded yet. Installed,
+  the same contents are about 133 unpacked.
+- **Ways to go lower.** None started. Each needs the founder's yes, a
+  test build asked for separately, and a full check on the phone.
+  1. R8 code shrinking and resource shrinking, both off today (minSdk
+     26, no setting in `app.json` or the three plugins). Dex is the
+     largest part of the download. The saving is an estimate, 5 to 12;
+     one test build measures it. Risk: R8 can remove code that is only
+     reached by reflection, which shows at run time, not at build time.
+  2. Hand-install APK only: without x86 and x86_64 it is 129, and with
+     compressed libraries 55 to 74 (both from the 2026-12-08 audit).
+     Emulators need x86_64, so the development and preview profiles
+     keep it.
+  3. Small and not measured: unused fonts (two files of 1.25 and 0.92
+     unpacked), the second OCR library and the image library it brings.
+  4. Not recommended: ML Kit models fetched by Google Play services
+     instead of bundled (about 6 to 7 of the download). The first scan
+     would need the internet, which breaks offline-first.
+- **Recommended.** Put the slim tables into the catalogue plan (rule
+  10: a change to the plan of 8ebf840, which the founder has not
+  approved yet). Treat app size as its own small task: one preview
+  test build with R8 on, measure, check on the phone. It is not part
+  of the catalogue work and not P0 (rule 13); the founder decides when.
+- **Asked of the founder:** slim tables in the plan, yes or no; an R8
+  test build on the preview profile, yes or no. Still open from the
+  earlier entry: approve the plan, A/B/C, the search step, the 8 rows.
+- The measurements were made with scratch scripts in the session's
+  temporary folder. They are not in the repo.
