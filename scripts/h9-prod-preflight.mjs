@@ -112,6 +112,8 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261201020000_movement_keeps_batch_edit_time.sql',
   // Migration 50: admin sign-in accounts made in the panel.
   '20261215000000_admin_accounts.sql',
+  // Migration 51: the team adds a pharmacy's medicines from the panel.
+  '20261226000000_admin_medicine_upload.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //

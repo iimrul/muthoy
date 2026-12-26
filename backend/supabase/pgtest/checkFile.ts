@@ -118,6 +118,9 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // Migration 50: admin sign-in accounts made in the panel (founder
   // 2026-12-15). One table, service_role only, no DELETE; class A.
   '20261215000000_admin_accounts.sql',
+  // Migration 51: the team adds a pharmacy's medicines from the panel (founder
+  // 2026-12-26). One table and four functions, service_role only; class B.
+  '20261226000000_admin_medicine_upload.sql',
 ]);
 
 /**

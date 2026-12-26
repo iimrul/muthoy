@@ -3,7 +3,7 @@
   "gate": "E4-B",
   "supersedesManifest": "backend/supabase/migrations/e4-source-hashes.json",
   "counts": {
-    "migrations": 15,
+    "migrations": 16,
     "supersededEvidenceFiles": 8
   },
   "files": {
@@ -21,12 +21,13 @@
     "20261201000000_held_sale_completion_order.sql": "016bb5bb799806c99a0c9604d561638ac4126308ae144b111bc0c591a1968395",
     "20261201010000_staff_price_floor_everywhere.sql": "2526c266dc8b623bd178998476b01457122bd019b5eacc6acd3d9593cf811b67",
     "20261201020000_movement_keeps_batch_edit_time.sql": "2cae65685d10a8a4cedce3ebdc64b75b704722df291148bcb676fcc9770c190a",
-    "20261215000000_admin_accounts.sql": "88a44227b0450111c0b97175ec7336c7c9c4694043eccccb85d431b479f6dc4c"
+    "20261215000000_admin_accounts.sql": "88a44227b0450111c0b97175ec7336c7c9c4694043eccccb85d431b479f6dc4c",
+    "20261226000000_admin_medicine_upload.sql": "c000b2899c934ef838e34c9bad19aa3eafe27ad4154c6dcf8b247277e3ff03fa"
   },
   "supersedes": {
     "scripts/h9-prod-preflight.mjs": {
       "e4": "bac816d16d670af8ed464e75cafeb2a85455610f733afcd8aabcb5e5c44ad41d",
-      "now": "9f16b9ca6efc698efcffb077b9ae22ea3e39af85cfc9835eefe537857b9b99cd"
+      "now": "112f4a7224ab19ac251a31ca9d93033bb4e7bc9b9cd0276283eb8e4fe66df8b5"
     },
     "apps/mobile/tests/h9-prod-preflight.test.ts": {
       "e4": "6533208977871917d430c1446a1223890adcb70fe090cd4f7d9e7155cb2f5db7",
@@ -34,27 +35,27 @@
     },
     "backend/supabase/migrations/rollback-classification.json": {
       "e4": "08c50fd579a5d6e0a24ffdefade12d8ac126503c15765b081e286b7d5f010d75",
-      "now": "b2ba07fd51e33dd48f8689ba123b7234fa4b640200aaa10226a1e8377a3da5a2"
+      "now": "bffb36da219cefca12ba4067dc08e334754804d7f038ae574c2bd492c6616cb7"
     },
     "backend/supabase/migrations/ROLLBACK.md": {
       "e4": "9b61681b89bee9394b9093b4932d39a70cac31f699931419f1619f084f9f5d0a",
-      "now": "b7366f85434ef79464e46d26617856f35d06a042e89e78ad4cc4129e0f0bd67b"
+      "now": "3d7ea381a57baca4bfa16b172a415d6a0b01b38a62f6c1e7573417eb6066ab4f"
     },
     "backend/supabase/migrations/README.md": {
       "e4": "9114aafed4be01c0abe3ff4f4e0388d868ebb7fcabd9221278ec528d0c80f51f",
-      "now": "5d791a3dbc173dbdd4c8357a887f3a4d91d21caddc845b639c8c34e19268b65d"
+      "now": "1ae2c2636017856cf0198bc7c8c5d05edae55462b8db0b77e67be614710dcb5b"
     },
     "apps/mobile/tests/migration-rollback-classification.test.ts": {
       "e4": "17db87a58ea6242d4f8fbbcb60651fbc3f8ba7244bdeed83b470debda7c5c9ce",
-      "now": "0f1d383a7d080acadb3e54c75c36effc6d439dda7f0a21cfcbbaea121ed93276"
+      "now": "5f06315e1364ac02c4cbb1ba552dee7e09f02f640b1cdb7d0c1f729a09a3d506"
     },
     "backend/supabase/pgtest/checkFile.ts": {
       "e4": "4157698d9275e4e77003f879bffdb39a27b7dad81094b37de43ac8523f4deff4",
-      "now": "9a8be40eb43fc5d7c876269e024e5d9a4dceeec1ae04594729f7b190e1726623"
+      "now": "d23711467743c2935144d26acc2a605bcd141b78214450f3108516461bac1409"
     },
     ".gitattributes": {
       "e4": "1fb9331e11aaebe9786d9364b874985a3a274f7b2afb67050e51adcf2dc331a4",
-      "now": "5ec2d119e57b341719bb175216a9df5dbf4172a7cb1c71c61855ebde79f05515"
+      "now": "108354f11aa47090830115a3a2e0741997799df94eef5b10ed1cdc8bb7d40dbe"
     }
   }
 }
