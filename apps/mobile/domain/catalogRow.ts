@@ -20,6 +20,19 @@ const CATALOG_ID_NAMESPACE = "9f1c6e3a-7b4d-5a28-9c10-0a1b2c3d4e5f";
 /** Namespace for row checksums — reuses uuidV5 rather than adding a hash. */
 const CHECKSUM_NAMESPACE = "3d8f1b6c-2e47-5a90-b1c3-0f9e8d7a6b54";
 
+/**
+ * Which recipe `prepareCatalogRow` follows. A prepared catalogue file
+ * (domain/catalogFile.ts) carries the number it was made with, so the phone
+ * can refuse a file whose ids, search keys or checksums it would not produce
+ * itself. Raise it in the same change that makes this module give a different
+ * id, key or checksum for the same record.
+ *
+ * 1: the key held the names and the strength.
+ * 2: the key also holds the dosage form, the strength without spaces and the
+ *    brand without spaces or marks.
+ */
+export const CATALOG_KEY_RECIPE = 2;
+
 /** The natural key of a catalogue row, before hashing. */
 export interface CatalogNaturalKey {
   brandName: string;

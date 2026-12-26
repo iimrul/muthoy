@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogRowId, prepareCatalogRow } from './catalogRow';
+import { CATALOG_KEY_RECIPE, catalogRowId, prepareCatalogRow } from './catalogRow';
 
 // Every expected value in this file comes from outside the code under test.
 // The names were folded by hand with the rules of packages/utils/src/bengali.ts
@@ -61,6 +61,15 @@ describe('catalogRowId', () => {
     // uuid5 of "ab|c||", then of "a|bc||"
     expect(catalogRowId({ brandName: 'ab', strength: 'c' })).toBe('d0a228fb-ac13-5fb7-96b4-78bc7486fff3');
     expect(catalogRowId({ brandName: 'a', strength: 'bc' })).toBe('4efd92a2-8d9f-5cc0-aa65-ccfe477683a0');
+  });
+});
+
+describe('CATALOG_KEY_RECIPE', () => {
+  it('is 2', () => {
+    // A prepared catalogue file carries this number, and the phone refuses a
+    // file made with another one. Whoever has to change an id, a search key or
+    // a checksum that this file pins must raise the number in the same change.
+    expect(CATALOG_KEY_RECIPE).toBe(2);
   });
 });
 
