@@ -7328,3 +7328,19 @@ The founder asked (2026-12-07): "সকল কিছু কি ঠিকমত�
   entry of its own. It had happened by 2026-11-25, when the first PROD shop
   was registered. When it was done, and what was checked, is not recorded
   here.
+
+## 2026-12-08 — PRs #38 and #39 merged
+
+The founder: "#38 মার্জ করো, তারপর #39 ঠিক করে মার্জ করো".
+
+- **#38** (the backup report check and the backup fix plan). CI
+  (lint-and-typecheck) passed on 33c3ebd. Merged → main e2a603d.
+- **#39** (the documentation check above).
+  - Main was merged into it first. The only conflict was the end of this
+    file, where both PRs added entries.
+  - Both sides were kept, #38's two entries first (its commit was a minute
+    earlier). A script confirmed that every line of both sides is in the
+    result: 6,392 of 6,392.
+  - The control-byte test passed (52/52), and CI passed on 5a0cd97.
+  - Merged → main d7d4397, whose tree is identical to the tested 5a0cd97.
+- No code, database or app change: nothing to build or install.
