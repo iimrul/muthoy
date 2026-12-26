@@ -1,8 +1,14 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../ui/AppTextInput";
 import Feather from "@expo/vector-icons/Feather";
 import { useI18n } from "../../state/localeStore";
+import {
+  getCatalogLoadState,
+  subscribeCatalogLoadState,
+  useCatalogLoadState,
+} from "../../state/catalogLoadState";
+import { emptySearchTextOf } from "../../domain/catalogLoadState";
 import { createLatestRequestGuard } from "../../domain/latestRequestGuard";
 import {
   unavailableMedicineSearchProvider,
@@ -33,19 +39,34 @@ function detailLine(result: MedicineSearchResult): string {
 }
 
 // Search Medicine — the UI half of W2-02. The medicine reference catalogue is
-// a real table with a real FTS index now (db/medicineCatalog.ts), but it ships
-// with ZERO rows: no licensed dataset has been cleared (gate E7). So a query
-// against a fresh install finds nothing and still lands on the explicit
-// "not connected yet" state with a way into Manual Entry — this component
-// never shows a fake or fixture match, and never shows that state in place of
-// a failure it should report instead.
+// a real table with a real FTS index (db/medicineCatalog.ts). Rows reach it
+// through db/medicineCatalogLoad.ts, which loads the catalogue file that an
+// app build carries; a build without the file leaves the table empty.
+//
+// So a search that finds nothing can mean three things, and the card says
+// which (domain/catalogLoadState.ts): no catalogue row is on this phone
+// ("not connected yet", as before), rows are still going in, or the medicine
+// is not among the rows that are there. Each of them keeps the way into
+// Manual Entry. This component never shows a fake or fixture match, and
+// never shows the card in place of a failure it should report instead.
 export function SearchMedicineTab({
   onSelect,
   onSwitchToManual,
   onScan,
   provider = unavailableMedicineSearchProvider,
 }: SearchMedicineTabProps) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
+  const catalogLoad = useCatalogLoadState();
+  const emptyText = emptySearchTextOf(catalogLoad);
+  // While rows are still going in, a medicine may simply not be in yet: the
+  // line is shown above a list of results as well as in the empty card.
+  const loadingLine =
+    catalogLoad.phase === "loading"
+      ? t("medicineDatabaseLoading").replace(
+          "{percent}",
+          formatNumber(catalogLoad.percent),
+        )
+      : null;
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<MedicineSearchResult[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
@@ -54,32 +75,57 @@ export function SearchMedicineTab({
   // one and overwrite it, so the newest keystroke's results are the only ones
   // allowed to land. Same guard app/(tabs)/sale.tsx's search already uses.
   const [searchGuard] = useState(() => createLatestRequestGuard());
+  // The text as it stands, for a search that no keystroke asks for (below).
+  const typed = useRef("");
+
+  const runSearch = useCallback(
+    (text: string) => {
+      const requestId = searchGuard.start();
+      if (!text.trim()) {
+        setResults([]);
+        setHasSearched(false);
+        setSearchError(null);
+        return;
+      }
+      setHasSearched(true);
+      setSearchError(null);
+      void provider
+        .search(text)
+        .then((matches) => {
+          if (searchGuard.isLatest(requestId)) {
+            setResults(matches);
+          }
+        })
+        .catch(() => {
+          if (searchGuard.isLatest(requestId)) {
+            setResults([]);
+            setSearchError(t("medicineSearchFailedRetryLabel"));
+          }
+        });
+    },
+    [provider, searchGuard, t],
+  );
 
   const handleChangeText = (text: string) => {
     setQuery(text);
-    const requestId = searchGuard.start();
-    if (!text.trim()) {
-      setResults([]);
-      setHasSearched(false);
-      setSearchError(null);
-      return;
-    }
-    setHasSearched(true);
-    setSearchError(null);
-    void provider
-      .search(text)
-      .then((matches) => {
-        if (searchGuard.isLatest(requestId)) {
-          setResults(matches);
-        }
-      })
-      .catch(() => {
-        if (searchGuard.isLatest(requestId)) {
-          setResults([]);
-          setSearchError(t("medicineSearchFailedRetryLabel"));
-        }
-      });
+    typed.current = text;
+    runSearch(text);
   };
+
+  // An answer on the screen was found in the rows that were in at that
+  // moment. When the catalogue goes from one phase to another (a load begins
+  // or ends), the same text is searched again, so "no medicine found" is
+  // never said of rows that came in afterwards. Not while only the percent
+  // moves: that would be a search after every write of the load.
+  useEffect(() => {
+    let phase = getCatalogLoadState().phase;
+    return subscribeCatalogLoadState(() => {
+      const next = getCatalogLoadState().phase;
+      if (next === phase) return;
+      phase = next;
+      runSearch(typed.current);
+    });
+  }, [runSearch]);
 
   return (
     <View className="gap-3">
@@ -104,6 +150,9 @@ export function SearchMedicineTab({
           <Feather name="maximize" size={16} color="#FFFFFF" />
         </Pressable>
       </View>
+      {loadingLine && results.length > 0 ? (
+        <Text className="font-sans text-xs text-midGray">{loadingLine}</Text>
+      ) : null}
       {results.length > 0 ? (
         <View className="gap-2">
           {results.map((result) => {
@@ -148,10 +197,10 @@ export function SearchMedicineTab({
       {hasSearched && results.length === 0 && !searchError ? (
         <View className="gap-3 rounded-xl bg-white p-4">
           <Text className="font-sans-medium text-sm text-richBlack">
-            {t("medicineDatabaseNotConnected")}
+            {loadingLine ?? t(emptyText.title)}
           </Text>
           <Text className="font-sans text-xs text-midGray">
-            {t("medicineDatabaseNotConnectedHint")}
+            {t(emptyText.hint)}
           </Text>
           <Pressable
             onPress={onSwitchToManual}
