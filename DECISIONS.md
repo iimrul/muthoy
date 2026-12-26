@@ -8123,3 +8123,89 @@ No new instruction came since. This entry records what was built on it.
   the data file and the wiring. Slimmer catalogue tables: yes or no.
   One R8 test build on the preview profile: yes or no. The merge of
   PR #45.
+
+## 2026-12-27 — Medicine catalogue: the security review of steps 3 and 5 found no defect; seven conditions for the wiring step
+
+No new instruction from the founder. The project's review rule asks for
+a security review of code that writes the database. Steps 1, 2 and 6
+had one. Steps 3 and 5 had three general reviews and none for security
+until now.
+
+- **Asked.** A security-reviewer agent read the delta
+  `b29d90d..ec8a3a0` (the reader of the prepared file, the loader, the
+  state and the service, the Search tab), read-only and without this
+  session's conclusions. It did not read the test files and ran
+  nothing.
+- **Verdict.** No critical, high or medium defect. Two low points, and
+  seven conditions for the step that is not built yet.
+- **Found sound.** Its main points were compared with the code of
+  `ec8a3a0` again:
+  - no raw SQL and no `console` call in the production files of the
+    delta; every value reaches SQL as a bound parameter;
+  - the loader and the importer write `medicine_catalog` and
+    `medicine_catalog_imports` and no other table;
+  - the hash is the first check, and nothing is parsed before it fits;
+    a refused file writes nothing, except a damaged line met after the
+    first writes, as documented;
+  - a row line is taken only as a list of nine values of the right
+    kind, and no parsed line is merged into an object;
+  - the Owner's importer still asks for the Owner and has no caller
+    outside its tests; nothing but tests calls the loader or its
+    service;
+  - `begin` stands outside the `try`, so a failed `begin` never rolls
+    back someone else's transaction.
+  Also in its report: the ledger's reason holds SQLite's or the
+  loader's own words and no bound value, capped at 500 characters; the
+  Search tab's second search goes through the same limits, cannot
+  loop, and stops when the tab closes.
+- **Low 1, not changed: a rollback that fails is passed over without
+  asking whether a transaction is still open.** If one were, later
+  writes of the app would join it. The reviewer found no state that
+  causes it. SQLite's own rule is that an explicit rollback fails when
+  the transaction is already gone, which is the very case the loader
+  passes over, and the database runs in WAL mode, where a rollback
+  writes no file. The library's `db.transaction`, used in 67 places,
+  has the same gap. A check in the loader alone
+  (`isInTransactionSync`) would name that state and not end it. It
+  belongs with the app-wide point of the previous entry, if the
+  founder wants that work. For the wiring step: the comment in
+  `inOneTransaction` should give SQLite's rule as its reason.
+- **Low 2, known.** A file that can never be complete is loaded again
+  at every start (previous entry). The answer is the test over the
+  whole file that comes with the data file, not a change of the
+  loader.
+- **Conditions for the wiring step** (the reviewer's list, taken):
+  1. hash the very bytes that are then decoded: one read, one buffer,
+     never a stored or copied hash;
+  2. decode as UTF-8 and fail on a bad sequence; change no line
+     ending;
+  3. the hash is 64 lower-case hex characters on both sides, and a
+     test pins the manifest's form: the loader compares two strings,
+     and two empty ones would be equal;
+  4. the manifest is a constant of the build and the reader reads only
+     the bundled file: never the network, a picked file, a link or an
+     over-the-air update (the app has none today). The loader has no
+     Owner gate and trusts both;
+  5. a test over the whole shipped file: every row made again, ids
+     unique, hash and row count as the manifest says, and limits on
+     the length of a line and of a value;
+  6. a failure of the reader is thrown before the ledger line exists
+     and reaches the caller: do not show it on a screen, and take file
+     paths out before it is reported;
+  7. start only after the database is ready and not while a recovery
+     swaps the file: `db` points at whichever database is current
+     after each pause.
+- **Measured for two points it could not verify.** The prepared file
+  (21,639 rows, SHA-256 `4bbe93ce…445674d`) holds no NUL, no control
+  character and no carriage return in any value, and 21,639 different
+  ids. Its longest line is 449 bytes; the longest values are 104
+  characters (generic) and 187 (search key). Deflated at level 9 it is
+  1.63 MiB. Whether a phone's memory copes with about 21,600 inserts
+  in one load is for the phone check (plan step 8).
+- **The two open pull requests.** A merge of the tips of PR #45
+  (`ec8a3a0`) and PR #46 (`20a4138`), made in memory only, has no
+  conflict, and PR #45 onto main `ce39750` has none either. GitHub
+  shows PR #45 as mergeable with its checks green. A merge still needs
+  the founder's yes.
+- **No code changed** after this review. PR #45 still ends at
+  `ec8a3a0`.
