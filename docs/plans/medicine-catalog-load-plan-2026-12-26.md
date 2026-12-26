@@ -1,7 +1,13 @@
 # Loading the medicine catalogue so Add Medicine fills in generic and company: plan (2026-12-26)
 
 Status: **approved by the founder on 2026-12-26 with option A, step 6 in and the 8
-rows out (see "Founder's answers" below). Nothing is built yet.**
+rows out (see "Founder's answers" below).**
+
+Built and tested on the PC by 2026-12-27: steps 1, 2, 3, 5 and 6 (PR #45, branch
+`feat/medicine-catalog-load`, not merged). Not built: the wiring that calls the
+loader, the data file in git (the repository is still public), and steps 8 to
+10. Where the code departs from this plan is listed in `DECISIONS.md`, entry of
+2026-12-27.
 
 ## The ask
 

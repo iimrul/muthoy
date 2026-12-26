@@ -7934,3 +7934,192 @@ The founder (2026-12-26): "ক, রিপো প্রাইভেট করব,
 - Sources for the GitHub figures: docs.github.com, "GitHub Actions
   billing", "GitHub-hosted runners" and "Setting repository
   visibility", read 2026-12-26.
+
+## 2026-12-27 — Medicine catalogue: steps 1, 2, 3, 5 and 6 are built and tested on the PC (PR #45); nothing is on a phone, no data file is in git, the repository is still public
+
+The founder (2026-12-26): "ক, রিপো প্রাইভেট করব, খোঁজা ঠিক করো, স্যালাইন বাদ".
+No new instruction came since. This entry records what was built on it.
+
+- **State.** Branch `feat/medicine-catalog-load`, from main `ce39750`,
+  seven commits: `06db339` (step 2), `17a4e53` (step 6), `f2234be`
+  (step 1), `b29d90d` (their review fixes), `eba22b3` (reading the
+  prepared file back), `de74b6f` (step 3, the loader) and `ec8a3a0`
+  (step 5). PR #45 is open and not merged; a merge needs the founder's
+  yes. CI on `b29d90d` was green (run 52002708500: 384 test files,
+  8,687 tests passed, 7 skipped in a file this work does not touch,
+  887 s). CI on `ec8a3a0` is green too (run
+  52017161815, 2026-12-27 04:19 to 04:36: lint, type check and the
+  whole suite; 388 test files, 8,860 tests passed, the same 7 skipped,
+  903 s). Against the earlier run, file by file: four new test files
+  (65, 23, 14 and 26 tests) and `catalogFile.test.ts` grown from 7
+  tests to 52, together the 173 more; no other file's count moved and
+  no catalogue test printed a warning.
+- **Not done, on purpose.** Nothing calls the loader, so no phone loads
+  anything and every screen behaves as it did. No data file, no
+  manifest and no new dependency is in git. No schema change, no server
+  change, no EAS build, nothing on DEV or Production, nothing installed
+  on a phone.
+- **Why it stops here.** The repository is still public (checked
+  2026-12-27 04:28 without a sign-in: the app repository answers, the
+  private backup repository refuses). The data file goes into git only
+  after the repository is private. The wiring (the reader of the
+  bundled file, the manifest, the Metro asset type, `expo-asset`, the
+  call at app start) needs that file and changes the lock file, so it
+  comes after.
+- **Step 2, one row module** (`apps/mobile/domain/catalogRow.ts`): how
+  a catalogue row's id, search key and checksum are made. The phone's
+  importer calls it, so the PC script cannot drift from the app.
+- **Step 6, the search fix** (`apps/mobile/db/medicineCatalog.ts`): the
+  search key also holds the dosage form, the strength without spaces
+  and the brand without spaces or marks (key recipe 3). Order of
+  results: the brand that begins with what was typed comes first,
+  shortest first. Only the first 100 characters and eight words of the
+  typed text are read.
+- **Step 1, the PC script** (`apps/mobile/domain/medexCatalogSource.ts`,
+  `domain/catalogFile.ts`, `scripts/medicine-catalog/build.ts`). On the
+  PC, from the founder's file (21,714 rows, SHA-256 `fa076728…0b8791`):
+  21,639 rows out, 5,574,107 bytes, SHA-256
+  `4bbe93ceec51f8a3f43087fbae25f507bbc6f72ac0ecc616910ed5413445674d`,
+  the same bytes on a second run and from a separate Python
+  calculation. Counts: 8 "Not for sale" rows out, 17 exact repeats
+  dropped, 49 products that were written more than once made one row
+  each (50 rows merged away), 213 cells tidied, 63 percent values restored, 539 percent paddings
+  removed, 978 units taken from the "drop" label, 1,436 dosage labels
+  extended, 44 units and 5 generics emptied because two rows of one
+  product disagreed, 186 records with a unit the app does not know.
+  The file is not in git. The data is loaded by the founder's decision
+  of 2026-12-26; the licence condition of
+  `docs/plans/medicine-catalog-provenance.md` is not met.
+- **Step 3, the loader** (`apps/mobile/db/medicineCatalogLoad.ts`), as
+  the plan has it: the file must be the one the build names (SHA-256,
+  header, line count, about 25 rows made again by the app); rows go in
+  200 at a time, each write one transaction together with the load's
+  place in the ledger; a stopped load goes on from its last write; no
+  Owner gate; it writes the two catalogue tables and nothing else.
+- **Step 5, what an empty search says.** One of three things: no
+  catalogue row is on this phone (the old text), rows are still going
+  in, or no medicine has this name. Each keeps the way into Manual
+  Entry. Four new texts, for the founder to judge on the phone later:
+  - "Medicine database is loading ({percent}%)" /
+    "মেডিসিন ডেটাবেস লোড হচ্ছে ({percent}%)"
+  - "This medicine may not be in yet. Search again in a moment, or add
+    it manually below." / "ওষুধটি হয়তো এখনো আসেনি। একটু পরে আবার
+    খুঁজুন, অথবা নিচে ম্যানুয়ালি যোগ করুন।"
+  - "No medicine found with this name" /
+    "এই নামে কোনো ওষুধ পাওয়া যায়নি"
+  - "You can add it manually below." /
+    "নিচে ম্যানুয়ালি যোগ করতে পারেন।"
+- **Departures from the plan, steps 3 and 5:**
+  1. The rows of an older file are told by the time their load began,
+     which every row of a load carries, and not by the version. Two
+     files with one source and one version are then told apart too.
+  2. "Already loaded" is exact: that load finished, its rows are all
+     there as it wrote them, and the source holds no other row.
+  3. A damaged line that the first look did not reach ends the load as
+     a refusal ("row"). The rows before it stay.
+  4. The plan says rows of other sources are not touched. They are
+     never removed, but a product that another source holds too
+     becomes this file's row: a row's id comes from the product (brand,
+     strength, dosage form, maker), not from its source, so one product
+     is one row. The Owner's importer does the same.
+  5. The loader runs its own begin and commit, not the library's
+     transaction (see "Found on the way").
+  6. A file without rows is refused.
+  7. Whatever waits gets a turn after every write, the last one too,
+     and the screen never says 100% while a load is at work.
+  8. A fourth state, "incomplete": rows are on the phone but this
+     build's whole file is not in, because its load was refused or
+     failed. The card then says "no medicine found", not "not
+     connected".
+  9. When the catalogue goes from one state to another, the Search tab
+     searches the typed text again.
+  10. The loader's tests are in a file of their own
+      (`db/medicine-catalog-load.sqlite.test.ts`, 939 lines; six older
+      test files of the app are longer).
+- **Departures from the plan, steps 1, 2 and 6** (in PR #45 since
+  2026-12-26): the unit rules are fitted to the one pinned file and the
+  script refuses any other input; the order of results goes beyond the
+  plan's table; the limits on the typed text; `tsx` is not a declared
+  dependency and the runner is outside CI's type check and lint; 1,436
+  dosage labels were extended where the plan said 1,444.
+- **Checked.** 362 tests in eight catalogue test files (20, 52, 106,
+  56, 65, 23, 14, 26), made-up rows only, each made-up name checked
+  not to be a name in the file. 447 deliberate breaks, one change at a
+  time (257 for steps 1, 2 and 6; 190 for steps 3 and 5): 445 caught
+  by a test. Of the other two, one keeps a line feed that JSON ignores,
+  and one only removed a line that did nothing; that line is gone.
+  `tsc --noEmit` for the app and eslint on the catalogue files: clean.
+- **Reviews of steps 3 and 5.** Two reviewer agents read the code. Ten
+  findings, each checked against the code and fixed test-first:
+  "already loaded" was also true for another file with the same source,
+  version and row count; a failure to mark the ledger replaced the
+  first failure; the library's failed rollback hid the real cause; the
+  ledger named the wrapper before the root; no turn between the last
+  write and the last step, and "loading (100%)"; no test for the
+  default pause; a file with no rows would have emptied the source and
+  been called loaded; "not connected yet" while rows were on the phone;
+  "no medicine found" for a search that ran before the rows came in; a
+  comment that said rows of other sources are never touched. A third
+  reviewer read the fixes: no defect, four small points (a test that
+  did not pin its fix, three comments), all taken.
+- **Review points left as they are, with the reason:**
+  - a refusal found before any write leaves no line in the ledger and
+    the answer carries only the kind of refusal: the caller is to
+    report it (wiring step);
+  - a failure before the ledger line exists is not recorded: the
+    caller gets it;
+  - a file that can never be complete would be loaded again at every
+    start: that needs a broken build, the file writer refuses two rows
+    with one id, and the whole-file test comes with the data file;
+  - no time limit around reading the file, and a screen's listener
+    that throws: neither exists in the app today.
+- **Measured on the PC only.** One typed letter takes 56 to 122 ms on
+  the 21,639 rows ("a": 7,404 matches), two letters and more under
+  20 ms. Not measured on a phone: that search, the length of a load
+  (109 writes, each followed by a turn), how long one write holds the
+  screen, and the check at every start (it reads the load time of every
+  row of the source). Plan step 8.
+- **Found on the way, not changed.**
+  - drizzle-orm 0.45.2: when SQLite has already rolled a transaction
+    back (no room left, an I/O error, no memory), `db.transaction`
+    throws its own failed "rollback" in place of the first error. The
+    app calls it in 67 places. No data is harmed, SQLite did roll back;
+    the message that reaches a log or a screen is the wrong one.
+  - The older code of the Search tab shows "Medicine search failed"
+    and reports that failure nowhere.
+- **For the wiring step.** Start the load only when no recovery can
+  swap the database, and run it again after a restore in the same run
+  of the app (the state for screens is in memory and would go on
+  saying "loaded"). The native reader must hash the same bytes it
+  decodes. Report refused and failed loads. Measure the points above
+  on the phone.
+- **Incident, shared folder.** A `git status --ignored` of this session
+  (started 2026-12-27 01:49, stopped 01:53) left an empty
+  `.git/index.lock`. It blocked the admin session's commits until that
+  session moved the lock away at about 03:08. Nothing was lost. Rule
+  taken: never run `git status --ignored` in this folder.
+- **Shared folder, as agreed with the admin session.** Both sides
+  commit by explicit paths; no stash, reset, clean or branch switch.
+  This session's commits are made through a temporary index, so the
+  shared index and the working files stay as they are. The admin
+  session does not touch `package.json` or the lock file and is told
+  before the lock file changes.
+- **Kept out of git on this PC** (`.git/info/exclude`): `/archive.zip`,
+  `medicine-catalog.jsonl`, `medicine-catalog.manifest.json`.
+- **Whole suite.** The one local run of the whole suite (2026-12-27
+  00:01 to 00:43, shared folder, before the review fixes of steps 1, 2
+  and 6) ended with 5 failures in 4 files, none in a catalogue file:
+  `apps/admin/lib/adminLabels.test.ts` ("MUTATION: every fabrication
+  the reviewers found is now rejected", 5 s timeout),
+  `apps/admin/lib/medicineUploadCard.test.ts` ("says why the last
+  column has to stay…"), `apps/admin/lib/medicineUploadTool.test.ts`
+  ("asks for the check it promised…" and "sends the very same bytes
+  again after no answer came") and
+  `apps/mobile/tests/h9-prod-preflight.test.ts` ("refuses a policy
+  whose line endings alone differ"). CI on the pushed branch, which is
+  main plus this work alone, is the whole-suite check since then.
+- **Waiting on the founder:** how to pay for GitHub Actions once the
+  repository is private (previous entry), and the switch itself; then
+  the data file and the wiring. Slimmer catalogue tables: yes or no.
+  One R8 test build on the preview profile: yes or no. The merge of
+  PR #45.
