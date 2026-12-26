@@ -16,39 +16,16 @@ import { eq, sql } from "drizzle-orm";
 import { medicineSearchKey } from "@muthoy/utils";
 import { db, sqliteConnection } from "./client";
 import { medicineCatalog } from "./schema";
-import { uuidV5 } from "../domain/deterministicId";
 import { toFtsPrefixQuery } from "../domain/ftsQuery";
 import type { MedicineSearchResult } from "../domain/medicineSearchProvider";
 
+// How a row's id is made lives in domain/catalogRow.ts, which the script that
+// prepares the catalogue file on a PC also calls. It is re-exported here
+// because a reader of the catalogue needs it to look a product up by id.
+export { catalogRowId } from "../domain/catalogRow";
+export type { CatalogNaturalKey } from "../domain/catalogRow";
+
 const SEARCH_LIMIT = 50;
-
-/** Fixed namespace so a row's id is stable across machines and re-imports. */
-const CATALOG_ID_NAMESPACE = "9f1c6e3a-7b4d-5a28-9c10-0a1b2c3d4e5f";
-
-/** The natural key of a catalogue row, before hashing. */
-export interface CatalogNaturalKey {
-  brandName: string;
-  strength?: string | null;
-  dosageForm?: string | null;
-  manufacturer?: string | null;
-}
-
-/**
- * Deterministic row id. Two imports of the same product — from the same file or
- * a later revision of it — produce the same id, which is what makes the importer
- * idempotent via `on conflict (id) do update` instead of accumulating duplicates.
- *
- * The key is FOLDED before hashing (`medicineSearchKey`), so "Napa 500mg Tablet"
- * and "napa 500 mg tablet" are one product rather than two. Fields are joined
- * with a separator that cannot appear in a folded key, so ("ab","c") and
- * ("a","bc") cannot collide.
- */
-export function catalogRowId(key: CatalogNaturalKey): string {
-  const parts = [key.brandName, key.strength, key.dosageForm, key.manufacturer].map(
-    (part) => (part ? medicineSearchKey(part) : ""),
-  );
-  return uuidV5(CATALOG_ID_NAMESPACE, parts.join("|"));
-}
 
 /** Everything a catalogue row holds. Read on selection, never on every keystroke. */
 export interface CatalogEntry {

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { catalogRowId, prepareCatalogRow } from './catalogRow';
+
+// Every expected value in this file comes from outside the code under test.
+// The names were folded by hand with the rules of packages/utils/src/bengali.ts
+// (lower case, punctuation to spaces, z -> j, ph -> f, a doubled letter to
+// one), and each UUID was made with Python's uuid.uuid5 from the text shown
+// beside it. The product is made up; it is not a row of any data file. The
+// three "second name" fields hold plain letters here so that the test does not
+// lean on the Bangla letter table.
+
+const FULL = {
+  brandName: 'Zeta-Fix Plus',
+  brandNameBn: 'Alt Brand',
+  genericName: 'Paracetamol + Caffeine',
+  genericNameBn: 'Alt Generic',
+  manufacturer: 'Example Pharma Ltd.',
+  manufacturerBn: 'Alt Maker',
+  strength: '500 mg',
+  dosageForm: 'Tablet',
+  packSize: 'strip',
+};
+
+// uuid5 of "jeta fix plus|500 mg|tablet|example farma ltd"
+const FULL_ID = '24c34362-2993-5837-9344-098a84b82c4b';
+// uuid5 of "jeta fix plus|||"
+const BRAND_ONLY_ID = 'de64b051-1219-5646-a6ec-836a777a09ed';
+// brand, second brand name, generic, second generic name, maker, second maker
+// name, strength: each folded on its own, in this order, joined by a space
+const FULL_KEY =
+  'jeta fix plus alt brand paracetamol cafeine alt generic example farma ltd alt maker 500 mg';
+
+describe('catalogRowId', () => {
+  it('hashes the folded brand, strength, dosage form and maker, and nothing else', () => {
+    expect(catalogRowId(FULL)).toBe(FULL_ID);
+  });
+
+  it('gives one id to spellings that fold alike', () => {
+    const sameProductSpeltAnotherWay = {
+      brandName: 'ZETA FIX  PLUS',
+      strength: '500 MG',
+      dosageForm: 'tablet',
+      manufacturer: 'Example Farma Ltd',
+    };
+
+    expect(catalogRowId(sameProductSpeltAnotherWay)).toBe(FULL_ID);
+  });
+
+  it('reads an absent, null or empty part as empty text', () => {
+    expect(catalogRowId({ brandName: 'Zeta-Fix Plus' })).toBe(BRAND_ONLY_ID);
+    expect(
+      catalogRowId({ brandName: 'Zeta-Fix Plus', strength: null, dosageForm: null, manufacturer: null }),
+    ).toBe(BRAND_ONLY_ID);
+    expect(
+      catalogRowId({ brandName: 'Zeta-Fix Plus', strength: '', dosageForm: '', manufacturer: '' }),
+    ).toBe(BRAND_ONLY_ID);
+  });
+
+  it('keeps a letter on its own side of a field border', () => {
+    // uuid5 of "ab|c||", then of "a|bc||"
+    expect(catalogRowId({ brandName: 'ab', strength: 'c' })).toBe('d0a228fb-ac13-5fb7-96b4-78bc7486fff3');
+    expect(catalogRowId({ brandName: 'a', strength: 'bc' })).toBe('4efd92a2-8d9f-5cc0-aa65-ccfe477683a0');
+  });
+});
+
+describe('prepareCatalogRow', () => {
+  it('returns the fields as written, with the id, search key and checksum', () => {
+    expect(prepareCatalogRow(FULL)).toEqual({
+      id: FULL_ID,
+      brandName: 'Zeta-Fix Plus',
+      brandNameBn: 'Alt Brand',
+      genericName: 'Paracetamol + Caffeine',
+      genericNameBn: 'Alt Generic',
+      manufacturer: 'Example Pharma Ltd.',
+      manufacturerBn: 'Alt Maker',
+      strength: '500 mg',
+      dosageForm: 'Tablet',
+      packSize: 'strip',
+      searchKey: FULL_KEY,
+      // uuid5 of the nine fields as written, joined by the NUL character
+      rowChecksum: '98d5a062-1749-5d4a-907b-163ef2ebf0ab',
+    });
+  });
+
+  it('stores null for every field that is absent', () => {
+    expect(prepareCatalogRow({ brandName: 'Zeta-Fix Plus' })).toEqual({
+      id: BRAND_ONLY_ID,
+      brandName: 'Zeta-Fix Plus',
+      brandNameBn: null,
+      genericName: null,
+      genericNameBn: null,
+      manufacturer: null,
+      manufacturerBn: null,
+      strength: null,
+      dosageForm: null,
+      packSize: null,
+      searchKey: 'jeta fix plus',
+      // uuid5 of the brand followed by eight NUL characters
+      rowChecksum: 'f33b3cad-3031-5c08-9210-21756b3a761d',
+    });
+  });
+
+  it('changes the checksum, and neither the id nor the key, when only the pack size changes', () => {
+    const row = prepareCatalogRow({ ...FULL, packSize: 'bottle' });
+
+    expect(row?.rowChecksum).toBe('d5915733-e049-5542-9a8b-367259610832');
+    expect(row?.id).toBe(FULL_ID);
+    expect(row?.searchKey).toBe(FULL_KEY);
+  });
+
+  it('reads the checksum fields in their written order', () => {
+    // The same nine texts with the last two exchanged.
+    const row = prepareCatalogRow({ ...FULL, dosageForm: 'strip', packSize: 'Tablet' });
+
+    expect(row?.rowChecksum).toBe('bc314f36-467c-59dc-8057-7d0f097f8fa7');
+  });
+
+  it('does not repeat a name that folds like an earlier one', () => {
+    const row = prepareCatalogRow({ brandName: 'Zeta-Fix Plus', brandNameBn: 'ZETA FIX PLUS' });
+
+    expect(row?.searchKey).toBe('jeta fix plus');
+  });
+
+  it('refuses a record that no search could find', () => {
+    expect(prepareCatalogRow({ brandName: '---' })).toBeNull();
+  });
+});

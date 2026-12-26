@@ -132,6 +132,24 @@ describe('W2-02 import', () => {
     expect(shopTableSnapshot()).toBe(before);
   });
 
+  it('stores the id, search key and row checksum that the written recipe gives', () => {
+    // The expected values come from outside this code. The names were folded
+    // by hand ("Example Pharma" -> "example farma"; the Bangla brand folds to
+    // the same "napa", so it is not repeated), and the two UUIDs were made with
+    // Python's uuid.uuid5 from the namespaces in the code. A change to the
+    // fold, the field order, a joiner or a namespace must fail here: the PC
+    // that prepares the catalogue file and every phone have to agree on them.
+    const row = sqlite
+      .prepare(`SELECT id, search_key, row_checksum FROM medicine_catalog WHERE brand_name = 'Napa'`)
+      .get();
+
+    expect(row).toEqual({
+      id: 'ae915937-fe2e-5387-9da1-915352fa8bc5',
+      search_key: 'napa paracetamol example farma 500mg',
+      row_checksum: '76808e08-1c0d-5428-9420-dc46e5722274',
+    });
+  });
+
   it('is idempotent: re-importing the same products does not duplicate rows', async () => {
     const id = catalogRowId({ brandName: 'Napa', strength: '500mg', dosageForm: 'Tablet', manufacturer: 'Example Pharma' });
     expect(await getCatalogEntry(id)).not.toBeNull();
