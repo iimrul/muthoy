@@ -182,6 +182,9 @@ export default defineConfig({
       "apps/mobile/db/staff-price-floor.sqlite.test.ts",
       "apps/mobile/db/environment-binding.test.ts",
       "apps/mobile/db/medicine-catalog.sqlite.test.ts",
+      // The loader of the catalogue file that an app build carries
+      // (db/medicineCatalogLoad.ts), on real SQLite (founder 2026-12-26).
+      "apps/mobile/db/medicine-catalog-load.sqlite.test.ts",
       // W2-03: the folded-key migration, its backfill and the union query,
       // on real SQLite against a POPULATED pre-0033 fixture.
       "apps/mobile/db/w203-shop-medicine-search.sqlite.test.ts",

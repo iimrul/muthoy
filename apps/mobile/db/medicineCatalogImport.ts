@@ -69,12 +69,15 @@ function toRecord(value: unknown): MedicineCatalogRecord | null {
 }
 
 /** A catalogue row plus where it came from and when it was written. */
-interface PreparedRow extends CatalogRow {
+export interface StoredCatalogRow extends CatalogRow {
   source: string;
   sourceVersion: string;
   createdAt: string;
   updatedAt: string;
 }
+
+/** What rows are written through: a transaction, or the database inside one the caller opened. */
+export type CatalogWriter = Pick<typeof db, "insert">;
 
 /**
  * The id, search key and checksum come from domain/catalogRow.ts, the same
@@ -86,41 +89,51 @@ function prepare(
   source: string,
   sourceVersion: string,
   now: string,
-): PreparedRow | null {
+): StoredCatalogRow | null {
   const row = prepareCatalogRow(record);
   if (!row) return null;
   return { ...row, source, sourceVersion, createdAt: now, updatedAt: now };
 }
 
-/** One chunk, one transaction. Idempotent by deterministic id. */
-function writeChunk(rows: readonly PreparedRow[]): void {
+/**
+ * Writes rows inside the caller's transaction. Idempotent by deterministic id:
+ * a row that is there already is updated in place and keeps its `created_at`.
+ * The loader of the file built into the app (db/medicineCatalogLoad.ts) writes
+ * through this too, so both paths store a row the same way. That loader tells
+ * the rows of one load from older rows by `updated_at`, so a row that is
+ * written again must get the new `updated_at`.
+ */
+export function upsertCatalogRows(tx: CatalogWriter, rows: readonly StoredCatalogRow[]): void {
+  for (const row of rows) {
+    tx.insert(medicineCatalog)
+      .values(row)
+      .onConflictDoUpdate({
+        target: medicineCatalog.id,
+        set: {
+          brandName: row.brandName,
+          brandNameBn: row.brandNameBn,
+          genericName: row.genericName,
+          genericNameBn: row.genericNameBn,
+          manufacturer: row.manufacturer,
+          manufacturerBn: row.manufacturerBn,
+          strength: row.strength,
+          dosageForm: row.dosageForm,
+          packSize: row.packSize,
+          searchKey: row.searchKey,
+          source: row.source,
+          sourceVersion: row.sourceVersion,
+          rowChecksum: row.rowChecksum,
+          updatedAt: row.updatedAt,
+        },
+      })
+      .run();
+  }
+}
+
+/** One chunk, one transaction. */
+function writeChunk(rows: readonly StoredCatalogRow[]): void {
   if (rows.length === 0) return;
-  db.transaction((tx) => {
-    for (const row of rows) {
-      tx.insert(medicineCatalog)
-        .values(row)
-        .onConflictDoUpdate({
-          target: medicineCatalog.id,
-          set: {
-            brandName: row.brandName,
-            brandNameBn: row.brandNameBn,
-            genericName: row.genericName,
-            genericNameBn: row.genericNameBn,
-            manufacturer: row.manufacturer,
-            manufacturerBn: row.manufacturerBn,
-            strength: row.strength,
-            dosageForm: row.dosageForm,
-            packSize: row.packSize,
-            searchKey: row.searchKey,
-            source: row.source,
-            sourceVersion: row.sourceVersion,
-            rowChecksum: row.rowChecksum,
-            updatedAt: row.updatedAt,
-          },
-        })
-        .run();
-    }
-  });
+  db.transaction((tx) => upsertCatalogRows(tx, rows));
 }
 
 interface PreviousProgress {
@@ -221,7 +234,7 @@ export async function importMedicineCatalog(input: {
   // in the 600-row crash test, which is how this was found.
   let flushedLines = resumed.lineCursor;
   let rejected = 0;
-  let chunk: PreparedRow[] = [];
+  let chunk: StoredCatalogRow[] = [];
 
   const flush = (): void => {
     writeChunk(chunk);
