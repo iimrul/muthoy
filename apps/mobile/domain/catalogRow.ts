@@ -70,12 +70,30 @@ export function catalogRowId(key: CatalogNaturalKey): string {
   return uuidV5(CATALOG_ID_NAMESPACE, parts.join("|"));
 }
 
+/** "500 mg" the way people type it: "500mg". */
+function withoutSpaces(value: string | null | undefined): string | null {
+  return value ? value.replace(/\s+/g, "") : null;
+}
+
+/** "A-Clox" the way people type it: "AClox". */
+function lettersAndDigitsOnly(value: string): string {
+  return value.replace(/[^0-9A-Za-z]+/g, "");
+}
+
 /**
  * The row for one record, or null when no search could ever find it.
  *
  * Every name field feeds the one folded key, so an English, Bangla or Banglish
  * query all reach the row. A record whose names fold to nothing is unreachable
  * by search and is refused rather than stored unfindable.
+ *
+ * The key also holds what people type and the columns do not: the dosage form
+ * ("napa syrup"), the strength without its space ("500mg" for "500 mg") and
+ * the brand without spaces or marks ("aclox" for "A-Clox"). The joined-up
+ * spellings are made from the text as written and THEN folded, the order a
+ * typed query goes through, so a doubled letter at a joint becomes one on both
+ * sides. The brand stays first: db/medicineCatalog.ts ranks a row by whether
+ * its key begins with what was typed.
  *
  * The checksum covers every field as written, so a changed pack size or generic
  * shows up as a changed row even though the id and the key stay the same.
@@ -89,6 +107,9 @@ export function prepareCatalogRow(fields: CatalogRowFields): CatalogRow | null {
     fields.manufacturer,
     fields.manufacturerBn,
     fields.strength,
+    fields.dosageForm,
+    withoutSpaces(fields.strength),
+    lettersAndDigitsOnly(fields.brandName),
   ]);
   if (!searchKey) return null;
 

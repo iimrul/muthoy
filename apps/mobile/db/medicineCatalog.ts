@@ -69,7 +69,25 @@ export async function searchCatalog(
   const folded = medicineSearchKey(query);
   const matchQuery = toFtsPrefixQuery(folded || query);
   if (!matchQuery) return [];
+  // People type the brand first ("napa 500mg"), so the first word gets a say
+  // of its own when the whole text is not the start of any brand.
+  const firstWord = folded.split(" ", 1)[0] ?? "";
 
+  // ORDER: a short brand name is one of hundreds of rows its letters match
+  // ("Ace" also begins a generic and a maker), and relevance alone left it
+  // below the 50 rows a screen shows. A row's search_key begins with its folded
+  // brand, so "the brand begins with what was typed" is a prefix test on the
+  // key. The folded text holds only a-z, 0-9 and spaces, so it carries no LIKE
+  // wildcard. Best first:
+  //   0  the brand begins with all the typed words        "zef" -> Zef, Zef Extra
+  //   1  ... with the typed text, last word unfinished    "zef" -> Zefa, Zefadol
+  //   2  the brand's first word is the first typed word   "zef 500mg" -> Zef
+  //   3  the brand begins with the first typed word       "zef 500mg" -> Zefa
+  //   4  every other match (through the generic or the maker)
+  // Inside 0 to 3 the shortest brand comes first; after that, relevance. When
+  // the fold could read nothing of what was typed, the empty text "begins"
+  // every key, so every row ties in step 1; the brand-length rule is switched
+  // off for that case and relevance alone decides.
   const rows = sqliteConnection.getAllSync<CatalogSearchRow>(
     `SELECT c.id AS id, c.brand_name AS brandName, c.generic_name AS genericName,
             c.manufacturer AS manufacturer, c.strength AS strength,
@@ -77,9 +95,17 @@ export async function searchCatalog(
        FROM medicine_catalog_fts
        JOIN medicine_catalog AS c ON c.rowid = medicine_catalog_fts.rowid
       WHERE medicine_catalog_fts MATCH $matchQuery
-      ORDER BY bm25(medicine_catalog_fts), c.brand_name
+      ORDER BY CASE WHEN c.search_key = $typed OR c.search_key LIKE $typed || ' %' THEN 0
+                    WHEN c.search_key LIKE $typed || '%' THEN 1
+                    WHEN c.search_key LIKE $firstWord || ' %' THEN 2
+                    WHEN c.search_key LIKE $firstWord || '%' THEN 3
+                    ELSE 4 END,
+               CASE WHEN $typed <> '' AND c.search_key LIKE $firstWord || '%'
+                    THEN length(c.brand_name) END,
+               bm25(medicine_catalog_fts),
+               c.brand_name, c.strength
       LIMIT $limit`,
-    { $matchQuery: matchQuery, $limit: limit },
+    { $matchQuery: matchQuery, $typed: folded, $firstWord: firstWord, $limit: limit },
   );
 
   // Strength, dosage form and pack size travel with the result because without

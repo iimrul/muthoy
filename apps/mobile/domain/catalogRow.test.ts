@@ -26,9 +26,10 @@ const FULL_ID = '24c34362-2993-5837-9344-098a84b82c4b';
 // uuid5 of "jeta fix plus|||"
 const BRAND_ONLY_ID = 'de64b051-1219-5646-a6ec-836a777a09ed';
 // brand, second brand name, generic, second generic name, maker, second maker
-// name, strength: each folded on its own, in this order, joined by a space
+// name, strength, dosage form, the strength without spaces, the brand without
+// spaces or marks: each folded on its own, in this order, joined by a space
 const FULL_KEY =
-  'jeta fix plus alt brand paracetamol cafeine alt generic example farma ltd alt maker 500 mg';
+  'jeta fix plus alt brand paracetamol cafeine alt generic example farma ltd alt maker 500 mg tablet 500mg jetafixplus';
 
 describe('catalogRowId', () => {
   it('hashes the folded brand, strength, dosage form and maker, and nothing else', () => {
@@ -94,7 +95,7 @@ describe('prepareCatalogRow', () => {
       strength: null,
       dosageForm: null,
       packSize: null,
-      searchKey: 'jeta fix plus',
+      searchKey: 'jeta fix plus jetafixplus',
       // uuid5 of the brand followed by eight NUL characters
       rowChecksum: 'f33b3cad-3031-5c08-9210-21756b3a761d',
     });
@@ -118,7 +119,46 @@ describe('prepareCatalogRow', () => {
   it('does not repeat a name that folds like an earlier one', () => {
     const row = prepareCatalogRow({ brandName: 'Zeta-Fix Plus', brandNameBn: 'ZETA FIX PLUS' });
 
-    expect(row?.searchKey).toBe('jeta fix plus');
+    expect(row?.searchKey).toBe('jeta fix plus jetafixplus');
+  });
+
+  it('adds the dosage form, so that "zeta syrup" can find the syrup', () => {
+    const row = prepareCatalogRow({ brandName: 'Zeta', dosageForm: 'Syrup' });
+
+    // The fold writes y as i, for the typed query as well as for the key.
+    expect(row?.searchKey).toBe('jeta sirup');
+  });
+
+  it('adds the strength written without spaces, so that "500mg" finds "500 mg"', () => {
+    const row = prepareCatalogRow({ brandName: 'Zeta', strength: '100 mg/5 ml' });
+
+    expect(row?.searchKey).toBe('jeta 100 mg 5 ml 100mg 5ml');
+  });
+
+  it('adds the brand written without spaces or marks, so that "zclox" finds "Z-Clox"', () => {
+    const row = prepareCatalogRow({ brandName: 'Z-Clox' });
+
+    expect(row?.searchKey).toBe('j clox jclox');
+  });
+
+  it('folds the joined-up brand like typed text, so a doubled letter at the joint becomes one', () => {
+    // "Zeta Alfa" joined up is "ZetaAlfa"; a person typing "zetaalfa" has it
+    // folded to "jetalfa", so that is what the key must hold.
+    const row = prepareCatalogRow({ brandName: 'Zeta Alfa' });
+
+    expect(row?.searchKey).toBe('jeta alfa jetalfa');
+  });
+
+  it('keeps a digit in the joined-up brand', () => {
+    const row = prepareCatalogRow({ brandName: 'Zeta-3' });
+
+    expect(row?.searchKey).toBe('jeta 3 jeta3');
+  });
+
+  it('adds nothing for a strength and a brand that are already written joined up', () => {
+    const row = prepareCatalogRow({ brandName: 'Zeta', strength: '500mg' });
+
+    expect(row?.searchKey).toBe('jeta 500mg');
   });
 
   it('refuses a record that no search could find', () => {
