@@ -12,7 +12,7 @@ trusting any page.
 | --- | --- | --- |
 | `/` | Dashboard — headline tiles, five computed checks, 30-day charts, the newest pharmacies | `shops.read` |
 | `/accounts`, `/accounts/[id]` | Owners — one row per owner with all of their pharmacies, and each owner's plan | `accounts.read` / `subscriptions.write` to give a plan |
-| `/pharmacies`, `/shops/[id]` | Pharmacy Management, with the drill-down | `shops.read` |
+| `/pharmacies`, `/shops/[id]` | Pharmacy Management, with the drill-down; a pharmacy's page also adds its medicines from a sheet | `shops.read` / `medicines.upload` to add medicines |
 | `/subscriptions` | Subscriptions, with next billing and renewal history | `subscriptions.read` |
 | `/revenue` | Revenue & Billing, plus W4-04's separately-labelled pharmacy section | `revenue.read` |
 | `/analytics` | Analytics, k=5 suppressed | `analytics.read` |
@@ -79,13 +79,16 @@ How that is enforced, not just intended:
 - `lib/env.ts`, `lib/supabaseAdmin.ts` and `lib/queries.ts` all start with
   `import 'server-only'` — importing any of them from a `'use client'` file is a
   **build** failure, not a runtime surprise.
-- There are no client components at all; both pages are server components.
-- `lib/serviceRoleExposure.test.ts` asserts each of the above on every test run.
+- Pages are server components. The few client components are listed one by one
+  in `lib/serviceRoleExposure.test.ts`, which fails when one is added or when
+  one reaches a server module, and asserts each of the above on every test run.
 - Errors are sanitised in `lib/errors.ts`: the browser gets a fixed sentence,
   the detail goes to the server log.
 
-RLS is untouched and the panel only reads — it never writes. The service-role
-key bypasses RLS by design; that is exactly why it is confined to the server.
+RLS is untouched. The panel mostly reads; its writes are the audited actions of
+`lib/adminActions.ts`, its own admin and support tables, and, since 2026-12-26,
+adding a pharmacy's medicines from a sheet (below). The service-role key
+bypasses RLS by design; that is exactly why it is confined to the server.
 
 ## Database privileges
 
@@ -235,6 +238,47 @@ so.
 A name that could never be a panel account (it breaks the username rule
 above) is answered without a database query. That tells nobody whether the
 name belongs to a server admin: the rule is public and the same for every name.
+
+## Medicines from a sheet (migration 51, 2026-12-26)
+
+On a pharmacy's page a super_admin or a support admin uploads the sheet that the
+field team filled in at the pharmacy, and the medicines go straight into its
+stock. The steps for the person who does it are in
+`docs/plans/admin-support-runbook.md`; this is how it is built.
+
+**Apply migration 51 on DEV before running this build; apply it on PROD only
+with the founder's approval**
+(`backend/supabase/migrations/20261226000000_admin_medicine_upload.sql`). Until
+it is applied, the card says that the pharmacy's medicines could not be read, and
+the rest of the page works.
+
+| Step | Where |
+| --- | --- |
+| bytes to numbered lines with named cells | `lib/medicineSheetRead.ts`, `lib/medicineSheetColumns.ts` |
+| every cell read and judged | `lib/medicineSheetCells.ts`, `lib/medicineSheetDates.ts`, `lib/medicineSheetCheck.ts` |
+| which medicine a line is, repeated lines, parts of 500 | `lib/medicineSheetPlan.ts` |
+| permission, first or later sheet, adding, the audit record | `lib/medicineUploadActions.ts` |
+| the two routes | `lib/medicineUploadRoutes.ts` |
+| what the page says about an answer | `lib/medicineUploadView.ts`, `lib/medicineUploadPresentation.ts` |
+
+- **The rule** (founder 2026-12-26): the first sheet of a pharmacy that has a
+  mistake is only checked, and the database remembers it in
+  `admin_medicine_uploads`. From then on every sheet goes in, mistakes and all.
+  Each mistake has a safe value: no stock, no date or ৳0 rather than a wrong one.
+- **It only adds.** `service_role` has no privilege on `medicines`, `batches` or
+  `inventory_movements`; `admin_upload_medicines` is the only door. A batch that
+  is already there is left as it is, and the same file sent twice adds nothing.
+- **What one sheet may be:** CSV, 2 MB, 5,000 lines. The whole panel waits while
+  a file is read, so the readers are tested with files made to hold them up.
+- **The rows are filed under the pharmacy's oldest live owner,** because the
+  tables ask for a person of the shop. The shop's own log line says that the
+  panel did it.
+
+Known limits: no undo button (the way back is in the migration's header); no
+`.xlsx`; a medicine that is in a pharmacy twice under the same name, generic,
+company and kind gets its new batches on the older entry; and a phone that was
+off while another phone edited a medicine can stop receiving updates (DECISIONS,
+2026-12-27).
 
 ## Environment
 

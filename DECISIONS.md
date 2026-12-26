@@ -7573,3 +7573,122 @@ The founder (2026-12-24): "এডমিন প্যানেল থেকে �
   - Who uploads in Phase 1, and owner consent.
   - The earlier admin questions are still open, including a PR for this branch
     (a prerequisite).
+
+## 2026-12-27 — Medicines from a sheet: the panel puts them into the pharmacy (migration 51, DEV first)
+
+The founder (2026-12-26), answering the four questions of the 2026-12-24 plan:
+"১। ক এক্সেপ্ট করছি, কিন্তু প্যানেল প্রতিটা লাইন যাচাই করে কোন ভুল থাকলে কোন কলাম কিংবা
+রো তে কি ভুল আছে স্পেসিপিক করে বলে দিবে ১ম বার। ২য় বার থেকে আর আটকাবে না আপলোড হয়ে
+যাবে। ভুল থাকলেও সমস্যা নেই। দরকার পরলে পরে দোকানদার এডিট করে ঠিক করতে পারবে। এবং
+দোকানদারের কোন বোতাম চাপতে হবে না। এডমিন চাইলেই করে দিতে পারবে এবং সব ঔষোধ ইনভেন্টরিতে
+যুক্ত হয়ে যাবে। ২। না করার দরকার নেই। ৩। হ্যা ৪। আগে কাজ শেষ করো তারপর গিটের কাজ করো"
+
+- **What that decides.**
+  - The panel adds the medicines itself and the owner presses nothing. So this is
+    the checking of design ক with the writing of design গ, not ক as the plan
+    recommended it.
+  - The first sheet of a pharmacy that has a mistake only gets checked: the panel
+    names the line, the column and the mistake, and nothing goes in. From the
+    second sheet on, everything goes in, mistakes included.
+  - The expiry date is not required. Stock and prices are per smallest unit: a
+    tablet, a piece.
+  - Finish the work first, then git.
+- **Rule 13 (scope).** This answer is the founder's explicit exception. The
+  feature is in no P0/P1/P2 list.
+- **Rule 10 (approval).** It covers migration 51 and that one way of writing. It
+  does not cover a change to how phones sync, and none was made.
+- **Rule 11 (a reversal).** Our documents said that no admin write to any shop
+  table exists, by design. That is no longer true, and they now say so: the
+  support runbook, the pre-RC master plan and `apps/admin/README.md`.
+- **What was built.**
+  - A card on the pharmacy's page: take the pharmacy's own sheet, upload it, read
+    the mistakes on the page or download them as a list.
+  - CSV, up to 2 MB and 5,000 lines, added in parts of 500. If the connection
+    drops, the same file is uploaded again and nothing is added twice.
+  - One database function that only adds. It cannot change or remove a medicine,
+    a price or a stock that the pharmacy already has.
+  - Stock opens the way the owner's own CSV import does it: a batch at zero, then
+    one `csv_import` movement. No cash, no purchase and no supplier due.
+  - A mistake gets a safe value (no stock, no date or ৳0), never a guessed one.
+  - These are always refused: a file that cannot be read, the sheet of another
+    pharmacy, the downloaded list of mistakes, and a pharmacy that is gone,
+    read-only or without an owner.
+  - Who may: super_admin and support (`medicines.upload`).
+- **Whose name.** The tables need a person of the shop, so the rows are filed
+  under the pharmacy's oldest live owner. They do not claim that this owner did
+  it: the shop's log line is `inventory_team_upload` from `admin_panel`. The
+  admin's name is in `admin_medicine_uploads` and in the panel's own log.
+- **Found: a phone can stop receiving updates.** Tried with 600 lines on the app's
+  own sync code.
+  - A phone that opens after the upload gets everything, with the right stock.
+  - A phone that was closed while another phone edited one of those medicines gets
+    stuck. The edited medicine now comes on a later page than its batches, so the
+    page fails and is asked for again for ever. Its own sales still go up. One
+    sign-out and sign-in repairs it.
+  - It is in today's sync and can follow the app's own import too. An upload makes
+    it more likely, because it adds many rows at once.
+  - Proposed, neither approved nor built: the server's pull puts the missing
+    medicine into the same page as its batches. Read in the app's code: a phone
+    already installed accepts such a page, applies a medicine before its batches,
+    and takes its next position from the server. So this needs one small
+    migration and one deploy of the `sync` function, and no app build.
+- **Reviews.** Two independent ones. Each finding got a failing test first, then
+  the fix. What they caught, in short:
+  - wrong values that would have gone in: packs such as 10x10, decimal commas, a
+    strength inside the name, ditto marks, spreadsheet errors, a batch number that
+    Excel had shortened, headings spread over two rows, three decimals;
+  - files that made the whole panel wait: two of 96 and 67 seconds, now 3.2 and
+    0.5;
+  - a second, different sheet that added nothing hid its mistakes and said that
+    all of it was in;
+  - a clean first sheet that added nothing was not remembered as the first.
+- **Known, left as is.**
+  - No undo of a whole upload. The way back is in the migration's header.
+  - No .xlsx. Save the sheet as CSV.
+  - The app has no field to change a medicine's kind (tablet, syrup). That one has
+    to be right in the sheet, and the panel says so at the mistake.
+  - A line without a sale price goes in at ৳0, and the app then sells it for
+    nothing. The panel lists those lines apart from the rest.
+  - A medicine that a pharmacy has twice under the same name, generic, company and
+    kind gets new batches on the older entry. A batch it holds under the younger
+    one is added again.
+  - A phone that holds an unsent batch while a sheet brings the same batch number
+    gets stuck in the same way (the risk of 2026-12-24). The card asks that the
+    owner open the app with internet first.
+- **Checks.**
+  - Whole suite, in 12 parts: 429 files, 10,616 tests, 10,614 pass. The other two
+    by name: `adminLabels.test.ts`, "MUTATION: every fabrication the reviewers
+    found is now rejected", ran past its 5 seconds under load and passes alone;
+    `h9-prod-preflight.test.ts`, "refuses a policy whose line endings alone
+    differ", fails on Windows only, as before.
+  - After the last wording changes: all 3,398 panel tests, the type check and lint
+    again, green. The database tests of migration 51: 73 of 73.
+- **DEV.** Migration 51 went on at 02:12 on 2026-12-27 (50 to 51). What was there
+  did not change, and only `service_role` may call the two functions. PROD was
+  not touched.
+  - The panel on this computer, against DEV. A sheet with 12 mistakes: the first
+    upload listed all 12 and added nothing, the second added 6 medicines, 6
+    batches and 212 pieces, and the same file once more added nothing. Refused:
+    another pharmacy's sheet, a file that is no sheet, a request from another
+    website, an account without the right, and a pharmacy that is read-only.
+  - A sheet of 3,000 lines (1,500 medicines, 161,820 pieces) went in in 6.5
+    seconds.
+  - What a phone gets. This computer had no memory left for an emulator, so the
+    app's own sync code and screen queries ran here on a real SQLite, with the
+    rows that DEV's own pull function sends. A phone in use before that upload, a
+    phone that signs in after it and a manager's phone each got all 1,500
+    medicines, 3,000 batches and 161,820 pieces. The stock screen lists them and
+    the sale screen finds them.
+  - Correcting later. On the small sheet, the app's own functions changed a
+    medicine's name, company, prices, expiry and stock, and then sold it.
+  - **Not seen yet on a real phone.**
+  - TEST medicines stay on DEV in three test pharmacies: 7, 1,500 and 6.
+- **Waiting for the founder.**
+  - Merging the pull request.
+  - PROD, one approval for each step: migration 50, migration 51, the panel's PROD
+    settings, where the panel runs, and the founder's own new admin password.
+  - The fix for the phone that stops receiving updates.
+  - An undo for a whole upload, if it is wanted.
+  - Still open from 2026-12-15: what "ফ্রি এবং প্রোডাকশন সব একই এডমিন প্যানেলে" means,
+    owner names on /accounts, and whether 72 hours is right for a one-time
+    password.

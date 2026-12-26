@@ -1,6 +1,19 @@
 # Bulk medicine upload by the field team: plan (2026-12-24)
 
-Status: **plan only. Nothing is built. Waiting for the founder.**
+Status: **answered by the founder on 2026-12-26, and built differently from what
+this plan recommends.** What was built is in `DECISIONS.md` (2026-12-27),
+`apps/admin/README.md` ("Medicines from a sheet") and
+`docs/plans/admin-support-runbook.md`. The rest of this page is the plan as it was
+proposed, kept for its reasons and for the risks it found.
+
+What the founder chose, in short:
+
+- The panel itself puts the medicines into the pharmacy (design গ below, not ক).
+  The owner presses nothing.
+- The first sheet with mistakes is only checked, and the panel names every line
+  and column. From the second sheet on, everything goes in.
+- The expiry date is not required.
+- Stock and prices are per smallest unit: a tablet, a piece.
 
 ## The ask
 
