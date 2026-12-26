@@ -7877,3 +7877,60 @@ plan: "এপে যদি শুধু এই ডেটাবেস ১২ এ�
   earlier entry: approve the plan, A/B/C, the search step, the 8 rows.
 - The measurements were made with scratch scripts in the session's
   temporary folder. They are not in the repo.
+
+## 2026-12-26 — Medicine catalogue: the founder chose option A, the search fix and 21,639 rows; a private repository puts CI and the Production backup on one monthly allowance
+
+The founder (2026-12-26): "ক, রিপো প্রাইভেট করব, খোঁজা ঠিক করো, স্যালাইন বাদ".
+
+- **Founder decisions** (plan of 8ebf840, questions 2 to 4):
+  1. Where the file lives: A, inside the app. The founder will make the
+     GitHub repository private.
+  2. The search step (step 6) is in.
+  3. The 8 government "Not for sale" IV fluids stay out: 21,639 rows.
+- **Read as approval of the plan.** Question 1 (approve steps 1 to 3, 5
+  and 7 to 10) was not answered in words. Choosing A and "fix the
+  search" are read as approval, including the loader without an Owner
+  gate. The founder was told this reading and can stop it.
+- **Not answered, so not approved:** slimmer catalogue tables and an R8
+  test build (both asked in the previous entry). The table design stays
+  as the plan has it until the founder answers.
+- **Nothing built yet.** No code, schema, data, server, phone or GitHub
+  setting was touched. GitHub was read with the stored sign-in
+  (read-only: workflow runs, jobs, repository settings).
+- **What follows from A.** The data file is committed only after the
+  repository is checked to be private. Until then it stays out of git
+  like `archive.zip`, and tests use made-up rows. Steps 1, 2 and 6 come
+  first because they need no data file in git.
+- **Checked before the switch to private:**
+  - nothing in the app, the admin panel, the scripts or CI reads the
+    repository through a public URL; there are no forks, stars, Pages,
+    rulesets or branch protection (main is not protected today);
+  - secret scanning and its push protection are on today. GitHub's
+    documents sell them for private repositories only on the Team and
+    Enterprise plans, so a personal account's private repository loses
+    them (read in the documents, not tested on the account);
+  - **GitHub Actions** is free and unlimited only for public
+    repositories. A private repository on the Free plan draws on 12 USD
+    of included use a month: about 2,000 minutes at 0.006 USD a minute
+    for the standard Linux runner, which has 2 cores for private
+    repositories and 4 for public ones. CI used 1,448 minutes in its
+    busiest 30 days (121 runs, 2026-11-16 to 12-16, median 13 minutes).
+    The test step is about 89% of a run (690 to 889 s of 771 to 989 s)
+    and `maxWorkers: "50%"` gives it one worker on 2 cores instead of
+    two, so expect about twice the minutes: an estimate, 2,500 to
+    2,900. The first private run will measure it. With no payment
+    method GitHub blocks Actions for the whole account once the
+    allowance is used, until the billing month ends. The daily
+    Production backup runs on the same allowance (private backup
+    repository, 102 minutes in the last 30 days) and would stop too.
+- **Choices put to the founder before switching:** a payment method
+  with a small budget; fewer CI minutes (a separate change, needs
+  approval); or option B, which keeps the repository public.
+- **Shared folder.** The admin session is moving five rule files from
+  `apps/mobile/domain` to `packages/utils` with re-exports. No file of
+  the catalogue plan is among them. It was told the catalogue paths and
+  asked to commit by explicit paths. Catalogue code enters the folder
+  only after it answers.
+- Sources for the GitHub figures: docs.github.com, "GitHub Actions
+  billing", "GitHub-hosted runners" and "Setting repository
+  visibility", read 2026-12-26.

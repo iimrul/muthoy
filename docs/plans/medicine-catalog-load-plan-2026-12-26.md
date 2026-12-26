@@ -1,6 +1,7 @@
 # Loading the medicine catalogue so Add Medicine fills in generic and company: plan (2026-12-26)
 
-Status: **plan only. Nothing is built. Waiting for the founder.**
+Status: **approved by the founder on 2026-12-26 with option A, step 6 in and the 8
+rows out (see "Founder's answers" below). Nothing is built yet.**
 
 ## The ask
 
@@ -324,6 +325,47 @@ and a DECISIONS entry after each step.
 4. The 8 "Not for sale" rows stay out: yes or no.
 
 Later, each on its own: every EAS build; for B, each Production step.
+
+## Founder's answers (2026-12-26) and what follows
+
+Founder: "ক, রিপো প্রাইভেট করব, খোঁজা ঠিক করো, স্যালাইন বাদ".
+
+1. Step 4: **A**. The founder will make the GitHub repository private.
+2. Step 6: **yes**.
+3. The 8 "Not for sale" rows stay out (21,639 rows).
+4. Item 1 was not answered in words. The choices and "fix the search" are read
+   as approval of steps 1 to 3, 5 and 7 to 10, including the loader without an
+   Owner gate (step 3). The founder was told this reading and can stop it.
+
+Not answered, so not part of this plan: slimmer catalogue tables and an R8 test
+build (DECISIONS.md, 2026-12-26, app size).
+
+Order that follows from A:
+
+- The data file is committed only after the repository is checked to be
+  private. Until then it stays out of git like `archive.zip`. Tests use made-up
+  rows, never rows of the file.
+- Steps 1, 2 and 6 (build script, pure module, key recipe) need no data file in
+  git and come first. Steps 3 and 5 follow.
+- Step 8 needs the shared folder on main plus this work.
+
+Checked before the switch to private (read-only, 2026-12-26):
+
+- Nothing in the app, the admin panel, the scripts or CI reads the repository
+  through a public URL. There are no forks, stars, Pages, rulesets or branch
+  protection.
+- Secret scanning's push protection is on today. GitHub's documents sell it for
+  private repositories only on the Team and Enterprise plans, so it is lost.
+- GitHub Actions is free only for public repositories. A private repository on
+  the Free plan draws on 12 USD of included use a month, about 2,000 minutes of
+  the standard Linux runner, and that runner has 2 cores, not the 4 a public
+  repository gets. CI used 1,448 minutes in its busiest 30 days on the 4-core
+  runner; expect about twice that when private (estimate). With no payment
+  method GitHub then blocks all Actions on the account until the billing month
+  ends, and that includes the daily Production backup.
+
+The founder decides before switching: a payment method with a small budget,
+fewer CI minutes, or option B instead of A.
 
 ## Known limits that this plan does not remove
 
