@@ -7720,3 +7720,69 @@ The founder (2026-12-24), sharing archive.zip: "আমি মেডিসিন 
   which changes B6-01); keep the 351 herbal and 126 hygiene rows or
   not; eye, ear and nose drops shown as "bottle" or "drop" (978 rows);
   no prices (recommended); drug class later.
+
+## 2026-12-26 — Medicine catalogue: the founder chose the Kaggle/MedEx file; a plan is written, nothing is built
+
+The founder (2026-12-26), answering the questions of the 2026-12-24
+entry: "তোমার লাইসেন্স নিয়ে টেনশন করতে হবে না আমি যা বলেছি তা-ই করো, এই
+ফাইলই ইউজ করবা। ২। রাখো ৩। ড্রপ ৪। জেনেরিক আর কোম্পানি আগে থেকে ভরে
+দেওয়া। তুমি আমাকে আগে প্ল্যান দাও কিভাবে করবে।"
+
+- **Founder decisions.**
+  1. The catalogue source is this file (archive.zip, Kaggle dataset
+     1978382 version 5). The founder sets the licence concern aside.
+     For this one source this overrides gate E7 and B6-01's "Never
+     scrape an unlicensed database" (ledger :267). It is the founder's
+     decision, not a licence: the provenance document's licence
+     condition stays unmet, and no document may call the data licensed
+     or the count verified.
+  2. The 351 herbal and 126 hygiene products stay in.
+  3. Eye, ear and nose drops (978 rows) get the unit "drop".
+  4. "Medicine database" means Add Medicine fills in generic and
+     company. No drug-information screen.
+- **Assumed, not yet confirmed:** the 8 government "Not for sale" IV
+  fluids are left out, which gives 21,639 rows from 21,714.
+- **Plan only:** `docs/plans/medicine-catalog-load-plan-2026-12-26.md`.
+  No code, schema, data, server or phone was touched. Rule 10: nothing
+  is built before the founder approves.
+- **What the plan found.**
+  - Item 4 is already built and tested (Add Medicine opens on Search;
+    a picked result fills name, generic, manufacturer, strength, type
+    and unit; nothing is saved before Save). Only the data is missing.
+  - The importer cannot run on a phone as it is: preparing the rows
+    with the app's own fold and id code takes 29 s on the PC, and the
+    phone would do it for minutes on the thread that draws the screen.
+    So the PC prepares the file (ids, search keys, checksums) and the
+    phone only inserts. Target, to be measured on the founder's phone:
+    under 60 s, no pause over 100 ms.
+  - Staff phones need the catalogue too, so the loader for this one
+    hash-pinned file has no Owner gate. That departs from the
+    documented Owner-only importer, which stays unchanged for a file
+    somebody picks. Needs the founder's approval.
+  - The empty state says "not connected yet" for every search with no
+    result; it gets three states (loaded, loading, not loaded).
+  - Search on the real rows today: "napa syrup", "napa 500mg" and
+    "aclox" find nothing, and "Ace" shows 4 of its 7 rows at places 36
+    to 39 of 440. A wider search key and brand-first ordering fix all
+    four (checked on the real rows in a throwaway database). Proposed
+    as a step the founder can strike.
+  - A new version must delete the older rows of the same source; today
+    a re-import only upserts.
+- **Open choice for the founder: where the file lives.** An EAS build
+  takes only committed files, and the GitHub repository is public
+  (checked 2026-12-26). A: inside the app, after the repository is made
+  private (recommended). B: downloaded once from our own Supabase
+  Storage after sign-in (more to build; DEV first, Production only with
+  the founder's yes). C: inside the app with the repository public,
+  which publishes the file and cannot be undone.
+- **Shared folder.** The admin session is building in `D:\Muthoy` on
+  `feat/admin-redesign-20261208`. None of the plan's files differ
+  between that branch and main except the root `vitest.config.ts`. The
+  phone check and any build must run from main plus this work, because
+  that branch lacks main's PR #44. The admin work needs no catalogue on
+  the server.
+- **Asked of the founder:** approve the plan; choose A, B or C; search
+  step yes or no; the 8 rows out, yes or no. Every EAS build and every
+  Production step is asked for separately, later.
+- The measurements were made with scratch scripts in the session's
+  temporary folder. They are not in the repo.
