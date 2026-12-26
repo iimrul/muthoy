@@ -160,6 +160,8 @@ export const support: Record<string, string> = {
   'Monthly figures not published': 'মাসিক হিসাব প্রকাশ হয়নি',
   'Form sent from another website': 'অন্য ওয়েবসাইট থেকে ফর্ম পাঠানো হয়েছে',
   'Form was too large': 'ফর্মটি খুব বড় ছিল',
+  'Medicine sheet checked, nothing added': 'ওষুধের শিট যাচাই হয়েছে, কিছু যোগ হয়নি',
+  'Medicine sheet uploaded': 'ওষুধের শিট আপলোড হয়েছে',
   // Migration 50: admins added from the panel, and their sessions.
   'Session ended: account not found': 'সেশন শেষ: অ্যাকাউন্ট পাওয়া যায়নি',
   'Session ended: role not allowed': 'সেশন শেষ: এই ভূমিকা অনুমোদিত নয়',
@@ -183,6 +185,7 @@ export const support: Record<string, string> = {
   'Log downloads': 'লগ ডাউনলোড',
   'Monthly figures': 'মাসিক হিসাব',
   'Refused forms': 'ফিরিয়ে দেওয়া ফর্ম',
+  'Medicine sheets': 'ওষুধের শিট',
 
   // ── activity log: one pharmacy's own log ──
   'One pharmacy’s own log': 'একটি ফার্মেসির নিজের লগ',

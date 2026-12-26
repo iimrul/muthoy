@@ -42,6 +42,9 @@ const clientBox = vi.hoisted(() => ({
   rowsByTable: {} as Record<string, Record<string, unknown>[]>,
   /** `b4_effective_tier`'s answer per billing account id; unset means 'free'. */
   effectiveTierByAccount: {} as Record<string, string>,
+  /** What any other database function answers, by its name; null when a test says nothing. */
+  rpcAnswers: {} as Record<string, unknown>,
+  rpcCalls: [] as string[],
   error: undefined as string | undefined,
   // GATE 5 FINDING 13. `error` used to fail EVERY table, including
   // `admin_role_assignments` — which IS the authorization gate (§4.3 reads it
@@ -175,15 +178,17 @@ vi.mock('../lib/supabaseAdmin', () => ({
       // the second implementation the change exists to delete. Unset means
       // 'free', which is what the function itself answers for an account with
       // no snapshot.
-      rpc: (name: string, args: Record<string, unknown>) =>
-        Promise.resolve(
+      rpc: (name: string, args: Record<string, unknown>) => {
+        clientBox.rpcCalls.push(name);
+        return Promise.resolve(
           name === 'b4_effective_tier'
             ? {
               data: clientBox.effectiveTierByAccount[String(args.p_billing_account_id)] ?? 'free',
               error: null,
             }
-            : { data: null, error: null },
-        ),
+            : { data: clientBox.rpcAnswers[name] ?? null, error: null },
+        );
+      },
     };
   },
 }));
@@ -314,6 +319,8 @@ beforeEach(() => {
   clientBox.calls = [];
   clientBox.rowsByTable = {};
   clientBox.effectiveTierByAccount = {};
+  clientBox.rpcAnswers = {};
+  clientBox.rpcCalls = [];
   clientBox.error = undefined;
   clientBox.healthyTables = ['admin_role_assignments', 'admin_audit_log'];
   vi.resetModules();
@@ -1662,6 +1669,57 @@ describe('§8.2 the drill-down shows support notes and withholds the location', 
 
     expect(html).toContain('Banani Pharmacy');
     expect(html.includes(`href="/audit?shop=${SHOP_ID}"`)).toBe(expectLink);
+  });
+
+  // 2026-12-26 (founder): a sheet from the marketing team goes straight into
+  // the pharmacy's stock, so who is offered it is part of this page's contract.
+  const UPLOAD_CONTEXT = {
+    shop_name: 'Banani Pharmacy', refusal: null, checked_before: false, medicine_count: 12, medicines: null,
+  };
+
+  test.each([
+    ['founder', 'super_admin', true],
+    ['support', 'support', true],
+    ['biller', 'billing', false],
+    ['viewer', 'read_only', false],
+  ] as const)('the medicine upload follows medicines.upload (%s / %s)', async (username, role, isOffered) => {
+    setEnvironment({ [username]: role });
+    seedPlatform();
+    clientBox.rpcAnswers.admin_medicine_upload_context = UPLOAD_CONTEXT;
+    await signInAs(username, role);
+
+    const html = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+
+    expect(html).toContain('Banani Pharmacy');
+    expect(html.includes('href="#add-medicines"')).toBe(isOffered);
+    expect(html.includes('type="file"')).toBe(isOffered);
+    expect(html.includes('This pharmacy already has 12 medicines.')).toBe(isOffered);
+    // For a role that may not add medicines they are not even counted.
+    expect(clientBox.rpcCalls.includes('admin_medicine_upload_context')).toBe(isOffered);
+  });
+
+  test('the upload card has a Bengali sentence for each of its own', async () => {
+    cookieStore.locale = 'bn';
+    clientBox.rpcAnswers.admin_medicine_upload_context = UPLOAD_CONTEXT;
+    await signInAs('founder', 'super_admin');
+
+    // The render fails on any sentence the dictionary lacks.
+    const html = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+
+    expect(html).toContain('শিট থেকে ওষুধ যোগ করুন');
+    expect(html).toContain('এই ফার্মেসিতে আগে থেকেই 12টি ওষুধ আছে।');
+  });
+
+  test('a pharmacy whose medicines cannot be read still has its page', async () => {
+    // No answer from the function, as on a database without migration 51.
+    await signInAs('founder', 'super_admin');
+
+    const html = await renderWithParams('./shops/[id]/page', { id: SHOP_ID });
+
+    expect(html).toContain('This pharmacy’s medicines could not be read. Load the page again.');
+    expect(html).not.toContain('type="file"');
+    expect(html).toContain('People with access');
+    expect(html).not.toContain('role="alert"');
   });
 
   test('a malformed route parameter reaches no query', async () => {

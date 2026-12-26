@@ -97,6 +97,11 @@ export function auditActionWord(action: string, t: Translate): AuditWord {
       return known(t('Form sent from another website'));
     case 'admin_form.oversized':
       return known(t('Form was too large'));
+    // Migration 51: the field team's sheets.
+    case 'shop_medicines.check':
+      return known(t('Medicine sheet checked, nothing added'));
+    case 'shop_medicines.add':
+      return known(t('Medicine sheet uploaded'));
     default:
       return { text: t('Other action'), isKnown: false };
   }
@@ -130,6 +135,8 @@ export function auditFamilyWord(family: string, t: Translate): AuditWord {
       return known(t('Monthly figures'));
     case 'admin_form.':
       return known(t('Refused forms'));
+    case 'shop_medicines.':
+      return known(t('Medicine sheets'));
     default:
       return { text: humanizeKey(family.replace(/\.$/, '')), isKnown: false };
   }

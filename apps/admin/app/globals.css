@@ -254,6 +254,11 @@
   .admin-card[data-flush='on'] .admin-filter { @apply px-5 pb-4 sm:px-6; }
   .admin-card[data-flush='on'] .admin-pager { @apply mt-0 rounded-none border-t border-black/10 px-5 py-3 sm:px-6; }
 
+  /* Things to do, in order: a number in a circle before each. */
+  .admin-steps { @apply m-0 grid list-none gap-5 p-0 text-body; counter-reset: step; }
+  .admin-steps > li { @apply relative min-w-0 pl-11; counter-increment: step; }
+  .admin-steps > li::before { content: counter(step); @apply absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full bg-brand-softGreen text-small font-semibold text-brand-deepGreen; }
+
   .admin-icon { @apply shrink-0; }
   .admin-icon-square { @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-brand-softGreen text-brand-deepGreen; }
   .admin-icon-square[data-tone='info'] { @apply bg-infoBg text-info; }

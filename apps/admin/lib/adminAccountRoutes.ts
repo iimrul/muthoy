@@ -18,8 +18,7 @@ import 'server-only';
 // checked by the action itself, FIRST, before it reads the payload.
 
 import { type AdminWriteResult } from './adminAssignments';
-import { recordAdminAction, type AdminAuditSink } from './adminAudit';
-import { durableAuditSinks } from './adminAuditStore';
+import { type AdminAuditSink } from './adminAudit';
 import {
   changeAdminAccountRole,
   changeOwnPassword,
@@ -32,9 +31,10 @@ import {
   type PasswordChangeResult,
 } from './adminAccountActions';
 import { ACCOUNT_PASSWORD_PAGE, ADMIN_ACCOUNT_FORM_PREFIX, ADMIN_ACCOUNT_PATHS } from './adminAccountRules';
-import { AdminPasswordChangeRequiredError, type AdminEnvironment } from './adminAuthz';
+import { type AdminEnvironment } from './adminAuthz';
+import { auditRefusal, declaresMoreThan, jsonAnswer, thrownAnswer } from './adminJsonRoute';
 import { expiredSessionCookie } from './adminLogin';
-import { clientSource, hasAllowedOrigin } from './adminOrigin';
+import { hasAllowedOrigin } from './adminOrigin';
 import { outcomeFor, outcomeQuery, type AdminWriteOutcome } from './adminOutcomes';
 import { AdminDataError, AdminForbiddenError, AdminUnauthenticatedError } from './errors';
 
@@ -71,37 +71,10 @@ function actionsFor(deps: AdminAccountRouteDeps): AdminAccountRouteActions {
   };
 }
 
-/** Recorded like lib/adminFormRoute.ts's refusals. Nothing has been proven yet. */
-function auditRefusal(
-  request: Request,
-  path: string,
-  reason: 'bad_origin' | 'oversized',
-  sinks: readonly AdminAuditSink[] | undefined,
-): void {
-  recordAdminAction({
-    actor: 'unknown',
-    actorVerified: false,
-    action: 'admin_form.' + reason,
-    outcome: 'failure',
-    meta: { source: clientSource(request), path: path.slice(0, 96) },
-  }, sinks ?? durableAuditSinks());
-}
-
 function plain(status: number, body: string): Response {
   return new Response(body, {
     status,
     headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-  });
-}
-
-function json(status: number, body: Readonly<Record<string, unknown>>): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-    },
   });
 }
 
@@ -111,10 +84,7 @@ function seeOther(location: string, cookie?: string): Response {
   return new Response(null, { status: 303, headers });
 }
 
-function oversized(request: Request): boolean {
-  const declared = Number(request.headers.get('content-length') ?? Number.NaN);
-  return Number.isFinite(declared) && declared > MAX_ACCOUNT_REQUEST_BYTES;
-}
+const oversized = (request: Request): boolean => declaresMoreThan(request, MAX_ACCOUNT_REQUEST_BYTES);
 
 /** The body as a plain JSON object, or null: wrong type, too long, not JSON, or not an object. */
 async function readJsonObject(request: Request): Promise<unknown> {
@@ -141,17 +111,6 @@ const REFUSAL_STATUS: Readonly<Record<AccountRefusal, number>> = Object.freeze({
   failed: 500,
 });
 
-/** What a THROWN error means to the script: signed out, not allowed, or failed. */
-function thrownJson(error: unknown): Response {
-  if (error instanceof AdminUnauthenticatedError) return json(401, { ok: false, code: 'signed_out' });
-  if (error instanceof AdminPasswordChangeRequiredError) return json(403, { ok: false, code: 'password_change_required' });
-  if (error instanceof AdminForbiddenError) return json(403, { ok: false, code: 'forbidden' });
-  if (!(error instanceof AdminDataError)) {
-    console.error('[admin] an account request failed: ' + (error instanceof Error ? error.name : 'unknown'));
-  }
-  return json(500, { ok: false, code: 'failed' });
-}
-
 /** POST /api/admin/accounts/create and /reset-password: JSON in, JSON out, the password once. */
 export async function handleAdminAccountJsonRequest(
   request: Request,
@@ -162,26 +121,26 @@ export async function handleAdminAccountJsonRequest(
   const path = which === 'create' ? ADMIN_ACCOUNT_PATHS.create : ADMIN_ACCOUNT_PATHS.resetPassword;
   if (!hasAllowedOrigin(request, env)) {
     auditRefusal(request, path, 'bad_origin', deps.sinks);
-    return json(403, { ok: false, code: 'bad_origin' });
+    return jsonAnswer(403, { ok: false, code: 'bad_origin' });
   }
   if (oversized(request)) {
     auditRefusal(request, path, 'oversized', deps.sinks);
-    return json(413, { ok: false, code: 'too_large' });
+    return jsonAnswer(413, { ok: false, code: 'too_large' });
   }
 
   const payload = await readJsonObject(request);
   const actions = actionsFor(deps);
   try {
     const result = await (which === 'create' ? actions.create : actions.reset)(payload);
-    if (!result.ok) return json(REFUSAL_STATUS[result.code] ?? 500, { ok: false, code: result.code });
-    return json(200, {
+    if (!result.ok) return jsonAnswer(REFUSAL_STATUS[result.code] ?? 500, { ok: false, code: result.code });
+    return jsonAnswer(200, {
       ok: true,
       username: result.username,
       oneTimePassword: result.oneTimePassword,
       auditRecorded: result.auditRecorded,
     });
   } catch (error: unknown) {
-    return thrownJson(error);
+    return thrownAnswer(error, 'an account request');
   }
 }
 

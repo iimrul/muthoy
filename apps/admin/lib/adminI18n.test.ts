@@ -457,12 +457,13 @@ function offenders(breaksRule: (entry: Entry) => boolean): string[] {
 }
 
 describe('dictionary hygiene, over every area file', () => {
-  test('the ten area files are all loaded, and the two shared ones are filled', () => {
+  test('the eleven area files are all loaded, and the two shared ones are filled', () => {
     expect(Object.keys(BN_AREAS)).toEqual([
       'common',
       'shell',
       'dashboard',
       'pharmacies',
+      'medicines',
       'accounts',
       'billing',
       'revenue',

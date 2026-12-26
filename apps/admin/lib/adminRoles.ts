@@ -49,6 +49,12 @@ export const ADMIN_PERMISSIONS = [
   // `publications.write` lets a role decide that money is public. billing holds
   // the first and deliberately not the second.
   'publications.write',
+  // Migration 51, founder 2026-12-26. Putting the field team's sheet of
+  // medicines into a pharmacy: the ONLY permission in this list that adds rows
+  // to a pharmacy's own books. It adds and can do nothing else -- no existing
+  // medicine, batch or price is changed or removed (admin_upload_medicines).
+  // super_admin and support hold it; billing and read_only do not.
+  'medicines.upload',
 ] as const;
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 
@@ -64,6 +70,9 @@ export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 //     log leaves the panel;
 //   - `shop_audit.read` goes to `support` and NOT to `billing`: Volume 5 scopes
 //     the per-shop log to "support/debugging use only".
+//
+// 2026-12-26: `medicines.upload` goes to `support` too, because that role works
+// with the pharmacies the field team visits.
 const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermission[]>> = Object.freeze({
   super_admin: Object.freeze([...ADMIN_PERMISSIONS]),
   billing: Object.freeze([
@@ -92,6 +101,7 @@ const ROLE_PERMISSIONS: Readonly<Record<AdminRole, readonly AdminPermission[]>> 
     'shop_audit.read',
     'reports.read',
     'settings.read',
+    'medicines.upload',
   ] as const),
   read_only: Object.freeze([
     'shops.read',

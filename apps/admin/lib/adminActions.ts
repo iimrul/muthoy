@@ -20,7 +20,9 @@ import 'server-only';
 // A shop write would additionally need an `update` grant on shops, which does
 // not exist and would be a migration, which is sealed. That is why
 // location/map management is reported BLOCKED rather than built (plan §5.4),
-// and lib/adminGrants.test.ts asserts the grant's absence.
+// and lib/adminGrants.test.ts asserts the grant's absence. The one write the
+// panel makes into a shop is elsewhere and has its own door: adding medicines
+// from a sheet (lib/medicineUploadActions.ts, migration 51, founder 2026-12-26).
 //
 // Every action: permission FIRST, a validated uuid, then one call, then an
 // audit entry — on success AND on failure. Each is idempotent by construction,

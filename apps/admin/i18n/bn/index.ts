@@ -15,6 +15,7 @@ import { common } from './common';
 import { control } from './control';
 import { dashboard } from './dashboard';
 import { insight } from './insight';
+import { medicines } from './medicines';
 import { pharmacies } from './pharmacies';
 import { revenue } from './revenue';
 import { shell } from './shell';
@@ -28,6 +29,7 @@ export const BN_AREAS: Readonly<Record<string, BengaliArea>> = {
   shell,
   dashboard,
   pharmacies,
+  medicines,
   accounts,
   billing,
   revenue,

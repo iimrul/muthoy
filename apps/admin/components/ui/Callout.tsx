@@ -8,7 +8,7 @@
 // alert on a page that loaded normally.
 
 import type { ReactNode } from 'react';
-import type { Tone } from '../../lib/adminPresentation';
+import type { Tone } from '../../lib/adminTone';
 import Icon, { type IconName } from './Icon';
 import { isPresent } from './present';
 

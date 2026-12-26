@@ -25,7 +25,7 @@ const ADMIN_ROOT = join(import.meta.dirname, '..');
 // lib/adminAuthz.ts, lib/adminActions.ts, lib/adminIdentityActions.ts,
 // lib/adminAccountActions.ts, lib/adminSettingsActions.ts,
 // lib/adminSupportActions.ts, lib/publicationWriter.ts, lib/adminFormRoute.ts,
-// app/api/audit/export).
+// lib/medicineUploadActions.ts, app/api/audit/export).
 const KNOWN_ACTIONS = [
   'login', 'logout', 'login.throttled', 'login.oversized', 'login.bad_origin', 'authz.denied',
   'session.role_store_unavailable', 'session.role_mismatch', 'session.role_revoked',
@@ -37,7 +37,7 @@ const KNOWN_ACTIONS = [
   'settings.update', 'subscription.grant_plan', 'subscription.reconcile_limits',
   'payment.expire_stale_order', 'support.case_open', 'support.case_update', 'support.note_add',
   'audit.export', 'publication.publish', 'publication.refused', 'admin_form.bad_origin',
-  'admin_form.oversized',
+  'admin_form.oversized', 'shop_medicines.check', 'shop_medicines.add',
 ];
 
 // Migration 50 (founder 2026-12-15): the panel-made accounts' actions. Each
@@ -94,7 +94,7 @@ function recordedAdminsAndSessionActions(): string[] {
 }
 
 const FAMILIES = ['login', 'logout', 'authz.', 'session.', 'admins.', 'settings.', 'subscription.',
-  'payment.', 'support.', 'audit.', 'publication.', 'admin_form.'];
+  'payment.', 'support.', 'audit.', 'publication.', 'admin_form.', 'shop_medicines.'];
 
 describe('audit action words', () => {
   test('every recorded action has its own plain word, never its raw key', () => {
@@ -113,6 +113,11 @@ describe('audit action words', () => {
     for (const action of ['something.new', '', '__proto__', 'constructor']) {
       expect(auditActionWord(action, ENGLISH)).toEqual({ text: 'Other action', isKnown: false });
     }
+  });
+
+  test('an uploaded medicine sheet does not claim that medicines went in', () => {
+    // The same sheet sent again adds nothing, and is logged as done all the same.
+    expect(auditActionWord('shop_medicines.add', ENGLISH).text).toBe('Medicine sheet uploaded');
   });
 
   test('families and outcomes have words; an unknown family is humanised', () => {

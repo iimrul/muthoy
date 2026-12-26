@@ -251,7 +251,7 @@ describe('/admins: the admin accounts', () => {
     expect(card).toContain('Turned off');
     expect(count(card, 'Must choose a new password')).toBe(1);
     expect(card).toContain('Support');
-    expect(card).toContain('Pharmacies and support notes.');
+    expect(card).toContain('Pharmacies, their medicine sheets, and support notes.');
     expect(card).toContain('Billing');
     expect(card).toContain('Plans and money pages.');
     expect(card).toContain('2 hr ago');
@@ -360,7 +360,7 @@ describe('/admins: the admin accounts', () => {
     const card = section(html, 'add-admin', 'change-access');
     expect(card).toContain('Add an admin');
     expect(card).toContain('The panel makes a one-time password.');
-    for (const line of ['Plans and money pages.', 'Pharmacies and support notes.', 'Can only look. Cannot change anything.']) {
+    for (const line of ['Plans and money pages.', 'Pharmacies, their medicine sheets, and support notes.', 'Can only look. Cannot change anything.']) {
       expect(card).toContain(line);
     }
     expect(count(card, 'type="radio"')).toBe(3);

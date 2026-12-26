@@ -118,6 +118,14 @@ describe('service-role key exposure guards', () => {
     // translated labels. It imports only React — no lib/, i18n/ or server
     // module — computes no money and stores or sends nothing.
     'components/money/IncomeWhatIf.tsx',
+    // 2026-12-26 (migration 51): "Add medicines from a sheet" on /shops/[id].
+    // The mistakes of a sheet are shown next to the file that was just chosen,
+    // so the file is sent and the answer read in the browser. It asks one POST
+    // route (which checks the Origin, the session, medicines.upload and the
+    // file), stores nothing, and is given a pharmacy's id, two plain values
+    // and translated words. What it imports from lib/ is pure and holds no
+    // dictionary: the request, the answer's types and how a mistake reads.
+    'components/pharmacies/MedicineUploadTool.tsx',
   ];
 
   function clientFiles(): typeof SOURCE_FILES {
@@ -246,6 +254,9 @@ describe('service-role key exposure guards', () => {
     // Migration 50: the only module that reads or writes admin_accounts,
     // salts and hashes included.
     'lib/adminAccountStore.ts',
+    // Migration 51: the only way from the panel into a pharmacy's stock.
+    'lib/medicineUploadStore.ts',
+    'lib/medicineUploadActions.ts',
   ])('%s is marked server-only', (expectedPath) => {
     const file = SOURCE_FILES.find((candidate) => candidate.path === expectedPath);
 

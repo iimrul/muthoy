@@ -98,6 +98,7 @@ export const control: Record<string, string> = {
   'See the settings': 'সেটিংস দেখা',
   'Turn features on or off': 'ফিচার চালু বা বন্ধ করা',
   'Publish a money summary for good': 'টাকার সারাংশ স্থায়ীভাবে প্রকাশ করা',
+  'Add medicines to a pharmacy from a sheet': 'শিট থেকে ফার্মেসিতে ওষুধ যোগ করা',
 
   // ── /admins: the security history ──
   'Security history': 'নিরাপত্তার ইতিহাস',
@@ -219,7 +220,7 @@ export const control: Record<string, string> = {
   'Has not signed in yet': 'এখনো লগইন করেননি',
   'Added by': 'যোগ করেছেন',
   'Plans and money pages.': 'প্ল্যান আর টাকার পেজগুলো।',
-  'Pharmacies and support notes.': 'ফার্মেসি আর সাপোর্টের নোট।',
+  'Pharmacies, their medicine sheets, and support notes.': 'ফার্মেসি, তাদের ওষুধের শিট আর সাপোর্টের নোট।',
   'Can only look. Cannot change anything.': 'শুধু দেখতে পারেন। কিছুই বদলাতে পারেন না।',
   'Change role': 'ভূমিকা বদলান',
   'The new role applies on that person’s next page.': 'ওই ব্যক্তি পরের পেজ খুললেই নতুন ভূমিকা চালু হবে।',

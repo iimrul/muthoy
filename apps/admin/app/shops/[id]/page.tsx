@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import ErrorNotice from '../../../components/ErrorNotice';
+import MedicineUploadCard, { MEDICINE_UPLOAD_ANCHOR } from '../../../components/pharmacies/MedicineUploadCard';
 import ShopAccessBadge from '../../../components/pharmacies/ShopAccessBadge';
 import ShopFigures from '../../../components/pharmacies/ShopFigures';
 import ShopLocationCard from '../../../components/pharmacies/ShopLocationCard';
@@ -30,6 +31,7 @@ import { formatHumanDate } from '../../../lib/adminPresentation';
 import { getShopDetail } from '../../../lib/adminQueries';
 import type { SupportCaseSummary } from '../../../lib/adminSupport';
 import { isUuid, type ShopDetailView } from '../../../lib/adminViews';
+import { readUploadContext, type UploadContext } from '../../../lib/medicineUploadStore';
 import { formatPhone } from '../../../lib/platformStats';
 import { toDisplayMessage } from '../../../lib/errors';
 
@@ -50,6 +52,11 @@ import { toDisplayMessage } from '../../../lib/errors';
 // THE BLOCK IS STILL BUILT, and that is the point: enabling it later is a data
 // and policy change rather than new code. What it renders today is whether a
 // coordinate EXISTS and why it is withheld — never the coordinate.
+//
+// 2026-12-26: medicines from a sheet are added here, to the pharmacy the page
+// is about (components/pharmacies/MedicineUploadCard.tsx). Whether it can take
+// them is read only for a role with `medicines.upload`, and a failure of that
+// read costs the card and not the page.
 //
 // 2026-12-14 redesign: the same reads, drawn as a profile — hero with the
 // name and badges, four figures, then one card per idea. The cards live in
@@ -110,6 +117,16 @@ async function loadShop(id: string, mayReadLocation: boolean): Promise<BundleRes
   }
 }
 
+/** Null when it could not be read: the card then says so, and the rest of the page stands. */
+async function loadUploadContext(id: string): Promise<UploadContext | null> {
+  try {
+    return await readUploadContext(id, false);
+  } catch (error: unknown) {
+    console.error('[admin] medicine upload context failed to load:', error);
+    return null;
+  }
+}
+
 /** Ids and stored keys, for whoever has to look a pharmacy up in the database. */
 function technicalRows(detail: ShopDetailView): { id: string; label: string; value: string }[] {
   const { shop } = detail;
@@ -158,7 +175,12 @@ export default async function ShopDetailPage({ params }: ShopPageProps) {
   const back = { href: '/pharmacies', label: t('All pharmacies') };
 
   const mayReadLocation = permissions.includes('maps.read');
-  const result = await loadShop(id, mayReadLocation);
+  const mayUpload = permissions.includes('medicines.upload');
+  const maySeeAudit = permissions.includes('shop_audit.read');
+  const [result, uploadContext] = await Promise.all([
+    loadShop(id, mayReadLocation),
+    mayUpload ? loadUploadContext(id) : null,
+  ]);
   if (!result.ok) {
     return (
       <>
@@ -195,15 +217,26 @@ export default async function ShopDetailPage({ params }: ShopPageProps) {
           </>
         }
         actions={
-          // A-02: the per-shop audit view (`/audit?shop=`) is granted by
-          // shop_audit.read, which the nav's Audit entry (audit.read) does not
-          // cover — so for `support` this link is the ONLY way in. Presentation
-          // only: /audit re-checks the permission server-side either way.
-          permissions.includes('shop_audit.read') ? (
-            <Link href={`/audit?shop=${shop.id}`} className="admin-button" data-variant="ghost">
-              <Icon name="audit" size={18} />
-              {t('See who changed what')}
-            </Link>
+          mayUpload || maySeeAudit ? (
+            <>
+              {mayUpload ? (
+                <a href={'#' + MEDICINE_UPLOAD_ANCHOR} className="admin-button" data-variant="primary">
+                  <Icon name="plus" size={18} />
+                  {t('Add medicines')}
+                </a>
+              ) : null}
+              {/* A-02: the per-shop audit view (`/audit?shop=`) is granted by
+                  shop_audit.read, which the nav's Audit entry (audit.read) does
+                  not cover — so for `support` this link is the ONLY way in.
+                  Presentation only: /audit re-checks the permission server-side
+                  either way. */}
+              {maySeeAudit ? (
+                <Link href={`/audit?shop=${shop.id}`} className="admin-button" data-variant="ghost">
+                  <Icon name="audit" size={18} />
+                  {t('See who changed what')}
+                </Link>
+              ) : null}
+            </>
           ) : null
         }
       />
@@ -224,6 +257,8 @@ export default async function ShopDetailPage({ params }: ShopPageProps) {
           fineLang={fine}
           t={t}
         />
+
+        {mayUpload ? <MedicineUploadCard shop={shop} context={uploadContext} t={t} /> : null}
 
         <ShopPeopleCard memberships={detail.memberships} fineLang={fine} t={t} />
 

@@ -311,6 +311,9 @@ describe('admin write power is bounded at the source', () => {
       table: 'admin_accounts',
       operations: ['insert', 'update'],
     },
+    // Migration 51 (founder 2026-12-26): the record that a pharmacy's first
+    // sheet of medicines was checked. INSERT ONLY, like the audit log.
+    { module: 'lib/medicineUploadStore.ts', table: 'admin_medicine_uploads', operations: ['insert'] },
   ];
 
   /** The one module whose single update carries the stale-order guards. */
@@ -329,6 +332,12 @@ describe('admin write power is bounded at the source', () => {
     'billing_subscriptions',
     'billing_accounts',
     'plan_offerings',
+    // Migration 51: a pharmacy's stock changes through one function that only
+    // adds (the test below), never through a table.
+    'medicines',
+    'batches',
+    'inventory_movements',
+    'inventory_imports',
   ];
 
   /**
@@ -424,6 +433,20 @@ describe('admin write power is bounded at the source', () => {
       ));
 
     expect(destructive.map((entry) => entry.module)).toEqual([]);
+  });
+
+  // Migration 51 (founder 2026-12-26). The panel can now put medicines into a
+  // pharmacy. This is the whole of that power: one module, one function that
+  // reads and one that adds. Any other name, or any other module, is new power.
+  test('medicines reach a pharmacy through one module and one function that adds', () => {
+    const calls = ADMIN_SOURCES.flatMap((source) =>
+      [...source.code.matchAll(/'(admin_[a-z_]*medicine[a-z_]*)'/g)].map((match) => source.path + ' ' + (match[1] ?? '')));
+
+    expect(calls.sort()).toEqual([
+      'lib/medicineUploadStore.ts admin_medicine_upload_context',
+      'lib/medicineUploadStore.ts admin_medicine_uploads',
+      'lib/medicineUploadStore.ts admin_upload_medicines',
+    ]);
   });
 
   test('negative control C: a synthetic module writing shops is rejected', () => {

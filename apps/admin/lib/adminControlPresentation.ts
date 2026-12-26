@@ -66,6 +66,8 @@ export function permissionWord(permission: string, t: Translate): string {
       return t('Turn features on or off');
     case 'publications.write':
       return t('Publish a money summary for good');
+    case 'medicines.upload':
+      return t('Add medicines to a pharmacy from a sheet');
     default:
       return humanizeKey(permission.replace(/[._]/g, ' '));
   }

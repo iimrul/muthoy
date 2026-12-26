@@ -536,6 +536,10 @@ export default defineConfig({
       // the refusals (super_admin included) and the service_role-only grants
       // measured on the real chain (founder 2026-12-15).
       "backend/supabase/pgtest/admin-accounts.pgtest.ts",
+      // Migration 51: medicines the team adds to a pharmacy from the panel
+      // (founder 2026-12-26). The rows, the refusals, the repeats and the
+      // service_role-only grants measured on the real chain.
+      "backend/supabase/pgtest/admin-medicine-upload.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

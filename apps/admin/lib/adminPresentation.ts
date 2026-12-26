@@ -7,11 +7,9 @@
 // a status key) stay lookup keys: what a reader sees is always the human word.
 
 import type { Translate } from '../i18n/translate';
+import type { Tone } from './adminTone';
 
-// ──────────────────────────────────────────────────────────────────── tones
-
-/** The five ways the kit colours a state. Always shown with an icon and a word. */
-export type Tone = 'good' | 'attention' | 'problem' | 'neutral' | 'info';
+export type { Tone };
 
 /** Own-property lookup, so an inherited name cannot resolve to an entry. */
 function own<Value>(table: Readonly<Record<string, Value>>, key: string): Value | undefined {

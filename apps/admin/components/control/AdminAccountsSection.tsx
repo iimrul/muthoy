@@ -63,7 +63,7 @@ interface AdminAccountsSectionProps {
 /** One plain line per role: what a person with it can do. */
 export function accountRoleDuty(role: PanelAccountRole, t: Translate): string {
   if (role === 'billing') return t('Plans and money pages.');
-  if (role === 'support') return t('Pharmacies and support notes.');
+  if (role === 'support') return t('Pharmacies, their medicine sheets, and support notes.');
   return t('Can only look. Cannot change anything.');
 }
 
