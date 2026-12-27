@@ -58,8 +58,9 @@ const FTS_AUTOMERGE_OF_THE_APP = 4;
 
 /**
  * A command to the search index of the catalogue. Its number is part of the
- * text: a number that is bound reaches SQLite as a real, and the index takes
- * a whole number only.
+ * text, so the index gets a whole number wherever this runs. It takes
+ * nothing else, and how a bound number reaches SQLite is not the same
+ * everywhere: a whole number on an Android phone, a real in the tests.
  */
 function indexCommand(command: "automerge" | "merge", value: number): string {
   return `INSERT INTO medicine_catalog_fts(medicine_catalog_fts, rank) VALUES('${command}', ${value})`;

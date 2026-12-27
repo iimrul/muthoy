@@ -71,9 +71,11 @@ import type { Turns } from "../domain/turns";
 const LOAD_TURN_MAX_ROWS = 200;
 
 /**
- * How long one turn of work may go on before whatever waits gets its turn. A
- * screen is drawn 60 times a second, so a turn of this length costs it one
- * picture at most.
+ * How long one turn of work may go on before whatever waits gets its turn.
+ * The clock is asked between two statements, so a turn is this long and then
+ * the statement that was running and the commit: more than one picture of a
+ * screen that draws 90 of them a second (one every 11 ms). A start value:
+ * what a turn costs a phone is measured on a phone, and this is set from it.
  */
 const TURN_BUDGET_MS = 12;
 
