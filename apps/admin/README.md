@@ -1,17 +1,18 @@
 # apps/admin/
 
-Next.js 15 admin panel. Batch 3 built out Volume 5's P1 scope, so this is no
+Next.js 16 admin panel. Batch 3 built out Volume 5's P1 scope, so this is no
 longer the two-page P0 console.
 
-**Eleven pages, all CODE-COMPLETE, none PRODUCTION-VERIFIED.** The per-page
+**Twelve pages, all CODE-COMPLETE, none PRODUCTION-VERIFIED.** The per-page
 acceptance record — what each page does, the tests that prove it, and what is
 still missing — is `docs/plans/admin-architecture-rbac.md`. Read that before
 trusting any page.
 
 | Route | Page | Permission |
 | --- | --- | --- |
-| `/` | Dashboard — nine metrics, five computed alerts, two 30-day trends | `shops.read` |
-| `/pharmacies`, `/shops/[id]` | Pharmacy Management, with the drill-down | `shops.read` |
+| `/` | Dashboard — headline tiles, five computed checks, 30-day charts, the newest pharmacies | `shops.read` |
+| `/accounts`, `/accounts/[id]` | Owners — one row per owner with all of their pharmacies, and each owner's plan | `accounts.read` / `subscriptions.write` to give a plan |
+| `/pharmacies`, `/shops/[id]` | Pharmacy Management, with the drill-down; a pharmacy's page also adds its medicines from a sheet | `shops.read` / `medicines.upload` to add medicines |
 | `/subscriptions` | Subscriptions, with next billing and renewal history | `subscriptions.read` |
 | `/revenue` | Revenue & Billing, plus W4-04's separately-labelled pharmacy section | `revenue.read` |
 | `/analytics` | Analytics, k=5 suppressed | `analytics.read` |
@@ -22,9 +23,10 @@ trusting any page.
 | `/reports`, `/api/reports/export` | Reports, CSV and PDF | `reports.read` / `reports.export` |
 | `/settings` | Settings — flags editable, templates read-only | `settings.read` / `settings.write` |
 
-`/accounts`, `/accounts/[id]` and `/payments` are not in the top navigation and
-**lost no functionality**: `/payments` is linked from Revenue & Billing, and
-`/accounts/[id]` from the drill-down.
+`/payments` is not in the top navigation and **lost no functionality**: it is
+linked from Revenue & Billing. `/accounts` was out of it too until 2026-12-15,
+when the founder asked for one owner's pharmacies to show together; it is now
+the "Owners" entry, right after Dashboard.
 
 ## Dependencies Batch 3 added
 
@@ -77,13 +79,16 @@ How that is enforced, not just intended:
 - `lib/env.ts`, `lib/supabaseAdmin.ts` and `lib/queries.ts` all start with
   `import 'server-only'` — importing any of them from a `'use client'` file is a
   **build** failure, not a runtime surprise.
-- There are no client components at all; both pages are server components.
-- `lib/serviceRoleExposure.test.ts` asserts each of the above on every test run.
+- Pages are server components. The few client components are listed one by one
+  in `lib/serviceRoleExposure.test.ts`, which fails when one is added or when
+  one reaches a server module, and asserts each of the above on every test run.
 - Errors are sanitised in `lib/errors.ts`: the browser gets a fixed sentence,
   the detail goes to the server log.
 
-RLS is untouched and the panel only reads — it never writes. The service-role
-key bypasses RLS by design; that is exactly why it is confined to the server.
+RLS is untouched. The panel mostly reads; its writes are the audited actions of
+`lib/adminActions.ts`, its own admin and support tables, and, since 2026-12-26,
+adding a pharmacy's medicines from a sheet (below). The service-role key
+bypasses RLS by design; that is exactly why it is confined to the server.
 
 ## Database privileges
 
@@ -150,6 +155,131 @@ Honest limits, all three per-instance or environment-bound:
 - the `/audit` view is in-memory and per-instance. **stderr is the record of
   account** until the Batch 3 table exists.
 
+## Admin accounts (migration 50, 2026-12-15)
+
+A super_admin can give a new person access from the panel. Nobody else can.
+
+**Apply migration 50 on DEV before running this build; apply it on PROD only
+with the founder's approval**
+(`backend/supabase/migrations/20261215000000_admin_accounts.sql`). Until it is
+applied, a panel-made account cannot sign in (it gets "Those credentials were
+not accepted.", like a wrong password), /admins says the accounts could not be
+loaded, and the admins in `ADMIN_ACCOUNTS` / `ADMIN_ROLES` sign in exactly as
+before. The server log then notes, on each sign-in, that the account table
+could not be read; that note is expected until the migration is applied.
+
+**Add an admin** (/admins, "Add an admin"): a username (3 to 32 small letters,
+digits, `.`, `_` or `-`, starting with a letter), an optional name to show, and
+one role:
+
+| Role | Can |
+| --- | --- |
+| billing | plans and money pages |
+| support | pharmacies and support notes |
+| read_only | only look; cannot change anything |
+
+super_admin is never made here: it stays in the server settings, and a
+username that exists there cannot be used for a panel account. Each account
+records who added it (`created_by`): the adding super_admin's name exactly as
+the server settings spell it, capitals included (for example `Founder`).
+
+**The one-time password.** The server makes it: 16 characters from 31 symbols
+with no look-alikes (no 0, O, 1, l, I or L), shown as four groups of four, for
+example `ABCD-EFGH-JKMN-PQRS`. It is hashed like every admin password
+(PBKDF2-SHA256, 600,000 iterations, a fresh 16-byte salt) and shown **once**,
+with a Copy button. It is never logged, recorded in the audit log, put in an
+address, a cookie or a redirect, or stored as text. Copy it and give it to the
+person yourself. Lost it? "Make a new password" on that account makes a new
+one and signs the person out everywhere.
+
+A one-time password works for **72 hours** from when it was made
+(`ONE_TIME_PASSWORD_LIFETIME_HOURS` in `lib/adminAccountRules.ts`; the founder
+may change this number). After that, sign-in refuses it like a wrong password
+and /admins shows "Expired: make a new password" on that account. Making a new
+one starts a fresh 72 hours. A password the person chose never expires.
+
+**First sign-in.** With the one-time password the person can open nothing but
+/account/password until they choose their own: 12 to 128 characters, not
+containing their username, different from the current one. A wrong current
+password counts toward the same lockout as sign-in. After any password change
+every session of that account ends, and they sign in again. That includes a
+sign-in that was still in progress with the old password at the moment of the
+change: each session remembers which password it was signed in with (the
+account's password-change time, signed into the session cookie), every page
+and action compares it with the account, and a session from an older password
+is ended on its next request instead of lasting up to 8 hours. The activity
+log records that as "Session ended: signed out everywhere".
+
+**On each account:** change role, turn off / on, sign out everywhere, make a
+new password. All need `admins.write` (super_admin only) and are recorded in
+the audit log: who, what, which account, the old and new role, never a
+password. A role change applies on that person's next page: the account row
+is read on every request of its session. Turning an account off signs that
+person out everywhere at once and stops them signing in; nothing is deleted.
+Turning it on again lets them sign in with their password; no old session
+comes back. A new account's sign-out point starts at the moment it is made, so
+if an account is ever deleted outside the panel and made again under the same
+username, no session from the old account counts.
+
+**Failed sign-ins all look the same.** Every sign-in attempt, for any name,
+reads the account table once and checks one password, then answers. A wrong
+name, a wrong password, a turned-off account, an expired one-time password and
+an unreadable account table all get the same answer ("Those credentials were
+not accepted."). The reason is written only to the audit log and the server
+log. "Sign-in is unavailable right now" appears only after a right password,
+when a session cannot be given yet because a clock is ahead; it says nothing
+to someone who does not know the password.
+
+**Admins set on the server** are listed as "Set on the server; change it
+there", with no buttons. Their passwords change on the server
+(`scripts/admin-hash-password.mjs`); every admin's "Change password" link says
+so.
+
+A name that could never be a panel account (it breaks the username rule
+above) is answered without a database query. That tells nobody whether the
+name belongs to a server admin: the rule is public and the same for every name.
+
+## Medicines from a sheet (migration 51, 2026-12-26)
+
+On a pharmacy's page a super_admin or a support admin uploads the sheet that the
+field team filled in at the pharmacy, and the medicines go straight into its
+stock. The steps for the person who does it are in
+`docs/plans/admin-support-runbook.md`; this is how it is built.
+
+**Apply migration 51 on DEV before running this build; apply it on PROD only
+with the founder's approval**
+(`backend/supabase/migrations/20261226000000_admin_medicine_upload.sql`). Until
+it is applied, the card says that the pharmacy's medicines could not be read, and
+the rest of the page works.
+
+| Step | Where |
+| --- | --- |
+| bytes to numbered lines with named cells | `lib/medicineSheetRead.ts`, `lib/medicineSheetColumns.ts` |
+| every cell read and judged | `lib/medicineSheetCells.ts`, `lib/medicineSheetDates.ts`, `lib/medicineSheetCheck.ts` |
+| which medicine a line is, repeated lines, parts of 500 | `lib/medicineSheetPlan.ts` |
+| permission, first or later sheet, adding, the audit record | `lib/medicineUploadActions.ts` |
+| the two routes | `lib/medicineUploadRoutes.ts` |
+| what the page says about an answer | `lib/medicineUploadView.ts`, `lib/medicineUploadPresentation.ts` |
+
+- **The rule** (founder 2026-12-26): the first sheet of a pharmacy that has a
+  mistake is only checked, and the database remembers it in
+  `admin_medicine_uploads`. From then on every sheet goes in, mistakes and all.
+  Each mistake has a safe value: no stock, no date or ৳0 rather than a wrong one.
+- **It only adds.** `service_role` has no privilege on `medicines`, `batches` or
+  `inventory_movements`; `admin_upload_medicines` is the only door. A batch that
+  is already there is left as it is, and the same file sent twice adds nothing.
+- **What one sheet may be:** CSV, 2 MB, 5,000 lines. The whole panel waits while
+  a file is read, so the readers are tested with files made to hold them up.
+- **The rows are filed under the pharmacy's oldest live owner,** because the
+  tables ask for a person of the shop. The shop's own log line says that the
+  panel did it.
+
+Known limits: no undo button (the way back is in the migration's header); no
+`.xlsx`; a medicine that is in a pharmacy twice under the same name, generic,
+company and kind gets its new batches on the older entry; and a phone that was
+off while another phone edited a medicine can stop receiving updates (DECISIONS,
+2026-12-27).
+
 ## Environment
 
 Copy `.env.example` to `.env.local` for local work; set the real values in
@@ -208,6 +338,27 @@ Day 14 P0 code is complete. Still outstanding before Day 14 counts as verified:
 - Day 14's Testing Checklist item — register a test shop on the mobile app, sync
   it, confirm it appears here within one sync cycle — has not been run.
 - The panel has not been deployed to Vercel.
+
+## Design, language and browser safety (redesign, 2026-12-14)
+
+- **One kit.** Pages are built from `components/ui/*` (hero, cards, tiles,
+  callouts, disclosures, filter row, tables) and `components/charts/*`. Every
+  chart says its point in one sentence and keeps a "Show numbers" table, so
+  nothing is told by colour alone. Chart colours come from
+  `theme/palette.json`; day and night are server-applied from the
+  `muthoy_admin_appearance` cookie.
+- **Bengali.** The English | বাংলা switch writes `muthoy_admin_locale`; the
+  dictionaries in `i18n/bn/*.ts` are keyed by the English text, and a Bengali
+  render fails its test on any missing key. Bengali script uses Hind Siliguri;
+  digits stay Latin, so money is still DM Mono and every other number Plus
+  Jakarta Sans.
+- **Security headers** are set in `next.config.ts` (one Content-Security-Policy
+  with `frame-ancestors 'none'`, Permissions-Policy, Cross-Origin-Opener and
+  -Resource-Policy, `X-Robots-Tag: noindex`). They are fixed at `next build`:
+  changing `ADMIN_MAP_TILE_URL` needs a rebuild.
+- **Income what-if on `/revenue`: on.** The founder approved it on 2026-12-15
+  (CLAUDE.md rule 10). Commit `896a03d` had held it back; commit `4f7d2db`
+  turned it back on.
 
 ## Conventions
 

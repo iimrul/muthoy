@@ -91,7 +91,8 @@ const FUZZY_FOLDS: readonly (readonly [RegExp, string])[] = [
   [/([a-z])\1+/g, '$1'], // collapse doubled letters LAST
 ];
 
-function foldBengaliDigits(value: string): string {
+/** ০-৯ become 0-9; every other character, case included, stays as it is. */
+export function foldBengaliDigits(value: string): string {
   let out = '';
   for (const char of value) {
     const index = BENGALI_DIGITS.indexOf(char);

@@ -355,6 +355,12 @@ test asserts no report row carries a sale, a customer or a medicine.
 per §8.4, and **lost no functionality**: `/payments` is linked from Revenue &
 Billing as its order-level view, and `/accounts/[id]` from the drill-down.
 
+> **2026-12-15 (founder's instruction, reverses §8.4 for `/accounts` only).**
+> One owner's pharmacies must show together, not as separate shops, so
+> `/accounts` is back in the menu as "Owners", right after Dashboard, for every
+> role holding `accounts.read`: twelve entries. `/payments` stays out. See
+> DECISIONS.md, 2026-12-15.
+
 ---
 
 ## 6. A drift found in this batch, and why it matters

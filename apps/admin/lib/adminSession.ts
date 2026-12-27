@@ -28,6 +28,17 @@ export const MIN_SESSION_SECRET_BYTES = 32;
 /** Forward tolerance for clock drift between the signing and verifying hosts. */
 export const CLOCK_SKEW_MS = 60 * 1_000;
 
+/**
+ * Where the account behind a session lives (migration 50, founder 2026-12-15).
+ *   - 'env': the server environment (ADMIN_ROLES). Every cookie minted before
+ *     panel-made accounts existed carries no kind at all, and reads as 'env',
+ *     so no live session was ended by adding the field.
+ *   - 'db': an account made in the panel (`admin_accounts`). Its authority is
+ *     the row, read on every Node request; the environment never vouches for it.
+ */
+export type AdminSessionKind = 'env' | 'db';
+export const ADMIN_SESSION_KINDS: readonly AdminSessionKind[] = ['env', 'db'];
+
 export interface AdminSessionPayload {
   /** The username this cookie proves. Authority comes from ADMIN_ROLES, not from here. */
   sub: string;
@@ -37,6 +48,26 @@ export interface AdminSessionPayload {
   exp: number;
   lastSeen: number;
   epoch: number;
+  /** Signed with everything else and kept by every refresh. An unknown value is refused. */
+  kind: AdminSessionKind;
+  /**
+   * Present, and true, only on a 'db' session whose account must still choose
+   * its own password. The Edge middleware reads it to send every page to the
+   * password page; the Node gate reads the ROW and never trusts this claim.
+   * It cannot go stale: both ways it changes (a reset, or a change) also end
+   * every session issued before.
+   */
+  mustChangePassword?: true;
+  /**
+   * On every 'db' session, and on no other (S1): which password it was signed
+   * in with, as its account row's password_changed_at in epoch milliseconds,
+   * 0 while that is null (passwordChangeMark in lib/adminAccountRules.ts). The
+   * Node gate refuses the session once the row says otherwise, so a sign-in
+   * that was still under way with the old password when the password changed
+   * cannot outlive the change. The Edge middleware never reads it; every
+   * refresh keeps it.
+   */
+  pwc?: number;
 }
 
 export type SessionRejection =
@@ -142,6 +173,11 @@ export async function signAdminSession(
   return `${body}.${await hmac(secret, body)}`;
 }
 
+/** A password mark (`pwc`): a whole number of milliseconds, 0 or more. */
+function isPasswordChangeMark(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
 function parsePayload(body: string): AdminSessionPayload | null {
   const decoded = base64urlDecode(body);
   if (!decoded) return null;
@@ -161,6 +197,22 @@ function parsePayload(body: string): AdminSessionPayload | null {
     const value = candidate[field];
     if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   }
+  // Absent is 'env': the cookies minted before the field existed. Anything
+  // else that is not one of the two kinds is not a session this deployment
+  // issued, so it fails closed as malformed rather than falling back to 'env'.
+  const kind = candidate.kind === undefined ? 'env' : candidate.kind;
+  if (kind !== 'env' && kind !== 'db') return null;
+  // Only `true`, and only on a panel account. A `false` is never written, so
+  // one present is not ours either.
+  const mustChangePassword = candidate.mustChangePassword;
+  if (mustChangePassword !== undefined && (mustChangePassword !== true || kind !== 'db')) return null;
+  // REQUIRED on 'db' and refused on 'env' (S1). Every 'db' cookie ever issued
+  // carries it, so one without it is not ours: it fails closed rather than
+  // reading as some default password. Read from the cookie's OWN keys only,
+  // so nothing on Object.prototype can supply it.
+  const pwc = Object.hasOwn(candidate, 'pwc') ? candidate.pwc : undefined;
+  if (kind === 'db' && !isPasswordChangeMark(pwc)) return null;
+  if (kind === 'env' && pwc !== undefined) return null;
 
   return {
     sub: candidate.sub,
@@ -169,6 +221,9 @@ function parsePayload(body: string): AdminSessionPayload | null {
     exp: candidate.exp as number,
     lastSeen: candidate.lastSeen as number,
     epoch: candidate.epoch as number,
+    kind,
+    ...(mustChangePassword === true ? { mustChangePassword: true as const } : {}),
+    ...(isPasswordChangeMark(pwc) ? { pwc } : {}),
   };
 }
 
@@ -240,9 +295,33 @@ export async function verifyAdminSessionForRevocation(
   return verifySession(token, options, true);
 }
 
-export function newSessionPayload(
-  input: { sub: string; role: AdminRole; epoch: number; now: number },
-): AdminSessionPayload {
+interface NewSessionBase {
+  sub: string;
+  role: AdminRole;
+  epoch: number;
+  now: number;
+  /** Honoured only with kind 'db'. */
+  mustChangePassword?: boolean;
+}
+
+/**
+ * What a new session is minted from. A 'db' (panel-account) session MUST say
+ * which password it was signed in with (`pwc`; sign-in passes the mark of the
+ * row it checked the password against), so a minting path that forgets that
+ * binding does not compile, and throws if it runs anyway. An 'env' session
+ * never carries it: `pwc` and `mustChangePassword` are accepted there and
+ * ignored, so a caller holding a kind variable can pass both.
+ */
+export type NewSessionInput =
+  /** No kind is 'env', so every existing caller mints what it always did. */
+  | (NewSessionBase & { kind?: 'env'; pwc?: number })
+  | (NewSessionBase & { kind: 'db'; pwc: number });
+
+export function newSessionPayload(input: NewSessionInput): AdminSessionPayload {
+  const kind = input.kind ?? 'env';
+  if (input.kind === 'db' && !isPasswordChangeMark(input.pwc)) {
+    throw new RangeError('A panel session\'s password mark must be a whole number of milliseconds, 0 or more');
+  }
   return {
     sub: input.sub,
     role: input.role,
@@ -250,6 +329,9 @@ export function newSessionPayload(
     exp: input.now + ABSOLUTE_TTL_MS,
     lastSeen: input.now,
     epoch: input.epoch,
+    kind,
+    ...(kind === 'db' && input.mustChangePassword === true ? { mustChangePassword: true as const } : {}),
+    ...(input.kind === 'db' ? { pwc: input.pwc } : {}),
   };
 }
 

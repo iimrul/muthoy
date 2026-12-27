@@ -4,6 +4,7 @@ import {
   hasBengaliScript,
   medicineSearchKey,
   medicineSearchKeys,
+  foldBengaliDigits,
   normalizeBengali,
 } from './bengali';
 
@@ -14,6 +15,12 @@ import {
 
 const NAPA_BN = 'নাপা'; // নাপা
 const HASANTA_WORD = 'সার্ব'; // সার্ব — carries a hasanta
+
+describe('foldBengaliDigits', () => {
+  it('changes the digits and nothing else', () => {
+    expect(foldBengaliDigits('AB-০১২৩৪৫৬৭৮৯ নাপা')).toBe('AB-0123456789 নাপা');
+  });
+});
 
 describe('normalizeBengali', () => {
   it('strips zero-width joiners and non-joiners', () => {

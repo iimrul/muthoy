@@ -62,10 +62,16 @@ virtualStoreDirMaxLength: 24
 # independent pnpm-workspace.yaml/package.json (Vite + React 18 + Tailwind v4)
 # and must never be folded into this workspace's install.
 
-# Reviewed T03 resolutions; keep Next 15 and Expo SDK 57.
+# Reviewed T03 resolutions; keep Expo SDK 57.
+# The two next@ pins moved from Next 15.5.29 to 16.5.1 (2026-12-15) with the
+# same reviewed versions: postcss 8.5.26 (Next 16.5.1 pins 8.5.23) and sharp
+# 0.35.5 (Next 16.5.1 asks for ^0.35.6). apps/admin uses no next/image and
+# sharp's build stays disabled (allowBuilds, above). sharp 0.35.6 would pull
+# in semver 7.8.6, which pnpm then also hands to the mobile app's tooling;
+# this pin keeps the mobile resolution exactly as it was.
 overrides:
-  "next@15.5.29>postcss": "8.5.26"
-  "next@15.5.29>sharp": "0.35.5"
+  "next@16.5.1>postcss": "8.5.26"
+  "next@16.5.1>sharp": "0.35.5"
   "react-devtools-core>shell-quote": "1.11.0"
   "@xmldom/xmldom@>=0.8.0 <0.9.0": "0.8.15"
   "@xmldom/xmldom@>=0.9.0 <0.10.0": "0.9.12"

@@ -1,27 +1,36 @@
 import Link from 'next/link';
 import { adminReportExportQuerySchema } from '@muthoy/validation';
 import ErrorNotice from '../../components/ErrorNotice';
-import { EmptyState, FilterForm } from '../../components/PageParts';
+import ReportPicker, { reportWords } from '../../components/money/ReportPicker';
+import ReportResult from '../../components/money/ReportResult';
+import { FilterForm } from '../../components/PageParts';
+import Callout from '../../components/ui/Callout';
+import Card from '../../components/ui/Card';
+import Disclosure from '../../components/ui/Disclosure';
+import Icon from '../../components/ui/Icon';
+import PageHero from '../../components/ui/PageHero';
+import type { Translate } from '../../i18n/translate';
 import { requireAdminPermission } from '../../lib/adminAuthz';
+import { getTranslator } from '../../lib/adminLocale';
+import { knownOrHumanized } from '../../lib/adminPresentation';
 import { PDF_LATIN1_NOTICE } from '../../lib/adminPdf';
 import { platformReportData } from '../../lib/adminPlatformQueries';
 import {
   AdminReportFilterError,
-  ADMIN_REPORT_DEFINITIONS,
   ReportCompletenessError,
   buildReport,
   moneyColumnIndexes,
   reportDefinition,
   reportTextColumns,
   reportTextRows,
+  type ReportDefinition,
   type ReportTable,
 } from '../../lib/adminReports';
 import { featureState } from '../../lib/adminSettings';
-import { moneyWithholdingReason } from '../../lib/adminSuppression';
 import {
   COMMERCIAL_STATUSES,
-  EMPTY_VALUE,
   SUBSCRIPTION_STATUSES,
+  statusLabel,
 } from '../../lib/adminViews';
 import { toDisplayMessage } from '../../lib/errors';
 
@@ -49,10 +58,17 @@ function firstParam(value: string | string[] | undefined): string {
   return '';
 }
 
-const REPORT_OPTIONS = ADMIN_REPORT_DEFINITIONS.map((entry) => ({
-  value: entry.id,
-  label: entry.title,
-}));
+/** One plain sentence about which dates a report can take. */
+function periodHint(definition: ReportDefinition, t: Translate): string {
+  switch (definition.period) {
+    case 'month':
+      return t('This report counts whole months. Start on the 1st and end on the last day of a month.');
+    case 'snapshot':
+      return t('This report shows things as they are today, so it takes no dates.');
+    default:
+      return t('Pick the days to include, or leave the dates empty.');
+  }
+}
 
 type ReportResult =
   | { ok: true; table: ReportTable }
@@ -118,8 +134,13 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
     canExport = session.permissions.includes('reports.export');
   } catch (error: unknown) {
     console.error('[admin] reports denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
+
+  const { locale, t } = await getTranslator();
+  // English fine print inside a Bengali page is marked as English.
+  const fine = locale === 'bn' ? 'en' : undefined;
 
   const params = await searchParams;
   const reportId = firstParam(params.reportId);
@@ -149,161 +170,148 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   const textRows = result !== null && result.ok ? reportTextRows(result.table) : [];
   const textColumns = result !== null && result.ok ? reportTextColumns(result.table) : [];
 
-  return (
-    <>
-      <h1 className="text-xl font-semibold">Reports</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Platform aggregates and registration metadata. No per-pharmacy financial export is produced,
-        and no row carries a sale, a customer or a medicine.
-      </p>
-
-      <FilterForm
-        selects={[
-          {
-            name: 'reportId',
-            label: 'Report',
-            value: reportId,
-            options: [{ value: '', label: 'Choose a report' }, ...REPORT_OPTIONS],
-          },
+  const statusOptions =
+    definition === undefined || definition.statusFilter === null
+      ? []
+      : [
           {
             name: 'status',
-            label: 'Status',
+            label: t('Status'),
             value: firstParam(params.status),
-            // Round 13 finding 8: the real values, and BOTH families, because
-            // a report's `statusFilter` says which column its status means.
+            // Round 13 finding 8: the real values, and the family the report's
+            // `statusFilter` names. A report that cannot apply a status is
+            // not offered one, so it is never refused for it.
             options: [
-              { value: '', label: 'Any status' },
-              ...(definition?.statusFilter === 'subscription'
+              { value: '', label: t('Any status') },
+              ...(definition.statusFilter === 'subscription'
                 ? SUBSCRIPTION_STATUSES
                 : COMMERCIAL_STATUSES
-              ).map((status) => ({ value: status, label: status })),
+              ).map((status) => ({ value: status, label: t(knownOrHumanized(status, statusLabel(status))) })),
             ],
           },
-        ]}
-        range={{ from: firstParam(params.from), to: firstParam(params.to) }}
+        ];
+  const withoutFilters = '/reports?reportId=' + encodeURIComponent(reportId);
+  const pdfEnabled = canExport && pdfFlag === 'enabled';
+
+  return (
+    <>
+      <PageHero
+        eyebrow={t('Insight')}
+        title={t('Reports')}
+        lead={t('Pick a report, check it here, then download it.')}
       />
+      <div className="admin-stack">
+        <ReportPicker current={reportId} t={t} />
 
-      {result === null ? (
-        <EmptyState message="Choose a report above. Each one is an aggregate across pharmacies, or registration metadata." />
-      ) : !result.ok ? (
-        <>
-          <ErrorNotice
-            message={
-              result.incomplete
-                ? 'This report was NOT produced, because the read could not be proved complete. ' +
-                  result.message
-                : result.message
-            }
-          />
-          {result.incomplete ? (
-            <p className="mt-2 text-sm text-midGray">
-              No download is offered for an incomplete read. Narrow the date range and try again.
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <section aria-labelledby="report-table" className="mt-6">
-          <h2 id="report-table" className="text-base font-semibold">
-            {result.table.title}
-          </h2>
-          <p className="mt-1 text-sm text-midGray">{result.table.subtitle}</p>
+        {definition === undefined ? (
+          reportId === '' ? null : (
+            <Callout tone="attention" title={t('That report does not exist')}>
+              {t('Choose one of the reports above.')}
+            </Callout>
+          )
+        ) : (
+          <Card
+            id="report-filters"
+            icon="filter"
+            title={t('Narrow it down')}
+            description={periodHint(definition, t)}
+          >
+            <FilterForm
+              t={t}
+              title={t('Report filters')}
+              hidden={{ reportId: definition.id }}
+              selects={statusOptions}
+              range={
+                definition.period === 'snapshot'
+                  ? undefined
+                  : { from: firstParam(params.from), to: firstParam(params.to) }
+              }
+            />
+          </Card>
+        )}
 
-          {canExport ? (
-            <p className="mt-3 flex flex-wrap items-center gap-4 text-sm">
-              <Link href={exportHref(result.table.reportId, 'csv', params)} className="underline">
-                Download CSV
+        {result === null ? (
+          definition === undefined ? null : (
+            // The filters did not parse (for example the start is after the
+            // end). Not a fault, but not a silent return to the chooser either.
+            <Callout tone="attention" title={t('These dates could not be used')}>
+              {t('The start date must be on or before the end date. Fix the dates and try again.')}{' '}
+              <Link href={withoutFilters} prefetch={false} className="admin-link">
+                {t('Show the report without filters')}
               </Link>
-              {pdfFlag === 'enabled' ? (
-                <Link href={exportHref(result.table.reportId, 'pdf', params)} className="underline">
-                  Download PDF
-                </Link>
-              ) : (
-                <span className="text-midGray">
-                  PDF export is{' '}
-                  {pdfFlag === 'disabled'
-                    ? 'switched off in Settings'
-                    : 'unavailable: the settings store could not be read'}
-                  . The CSV is unaffected.
-                </span>
-              )}
-            </p>
+            </Callout>
+          )
+        ) : !result.ok ? (
+          result.unsupportedFilter === true ? (
+            // GATE 5 FINDING 9: refused with its reason, not as a server fault.
+            <Callout tone="attention" title={t('This report cannot use these filters')}>
+              <span lang={fine}>{result.message}</span>{' '}
+              <Link href={withoutFilters} prefetch={false} className="admin-link">
+                {t('Show the report without filters')}
+              </Link>
+            </Callout>
           ) : (
-            <p className="mt-3 text-sm text-midGray">
-              Your role may view this report but may not export it.
-            </p>
-          )}
+            <>
+              <ErrorNotice
+                message={
+                  result.incomplete
+                    ? 'This report was NOT produced, because the read could not be proved complete. ' +
+                      result.message
+                    : result.message
+                }
+                t={t}
+              />
+              {result.incomplete ? (
+                <Callout tone="info">
+                  {t('No download is offered for an incomplete read. Narrow the date range and try again.')}
+                </Callout>
+              ) : null}
+            </>
+          )
+        ) : (
+          <ReportResult
+            reportId={result.table.reportId}
+            title={reportWords(result.table.reportId, t).title}
+            subtitle={result.table.subtitle}
+            columns={textColumns}
+            rows={textRows}
+            moneyColumns={moneyColumns}
+            downloads={
+              canExport
+                ? {
+                    csv: exportHref(result.table.reportId, 'csv', params),
+                    pdf: pdfFlag === 'enabled' ? exportHref(result.table.reportId, 'pdf', params) : null,
+                  }
+                : null
+            }
+            pdfNote={
+              !canExport || pdfFlag === 'enabled'
+                ? null
+                : pdfFlag === 'disabled'
+                  ? t('PDF download is switched off in Settings. The CSV download still works.')
+                  : t('PDF download is unavailable: the settings could not be read. The CSV download still works.')
+            }
+            pdfLimit={pdfEnabled ? PDF_LATIN1_NOTICE : null}
+            fineLang={fine}
+            t={t}
+          />
+        )}
 
-          {pdfFlag === 'enabled' && canExport ? (
-            <p className="mt-1 text-xs text-midGray">{PDF_LATIN1_NOTICE}</p>
-          ) : null}
-
-          {textRows.length === 0 ? (
-            <EmptyState message="This report has no rows in the chosen range. That is the data, not a filter error." />
-          ) : (
-            <div className="admin-table-scroll mt-4" role="region" aria-label="Report results" tabIndex={0}>
-            <table className="w-full min-w-[36rem] text-sm">
-              <caption className="sr-only">
-                {result.table.title}. {result.table.subtitle}
-              </caption>
-              <thead>
-                <tr className="border-b border-black/10 text-left">
-                  {textColumns.map((column) => (
-                    <th key={column} scope="col" className="py-1 font-medium">
-                      {column}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {textRows.map((row, rowIndex) => (
-                  // The first cell is the bucket key, unique per row in an
-                  // aggregate — but a registration report legitimately repeats
-                  // a date, so the index is part of the key.
-                  <tr key={(row[0] ?? '') + ':' + rowIndex} className="border-b border-black/5">
-                    {row.map((cell, cellIndex) => (
-                      <td
-                        key={cellIndex}
-                        // The money column renders in the DM Mono variable
-                        // (CLAUDE.md rule 6). Which column that is comes from
-                        // the manifest, not from the heading's words.
-                        className={
-                          'py-1 ' +
-                          (moneyColumns.includes(cellIndex) ? 'font-mono tabular-nums' : '')
-                        }
-                      >
-                        {/* An EMPTY cell is a withheld bucket. It reads as the
-                            em dash here and as an empty cell in the export —
-                            the two right answers for the two media. */}
-                        {cell.length === 0 && cellIndex > 0 ? (
-                          <span
-                            // ROUND 5 FINDING 3: the MONEY explanation only for
-                            // a money column. A count cell is gated by k, not
-                            // by the revision policy, and saying otherwise told
-                            // the operator the wrong rule -- the same mistake as
-                            // round 4 finding 4, in the opposite direction.
-                            title={
-                              moneyColumns.includes(cellIndex)
-                                ? moneyWithholdingReason(
-                                  'Withheld: fewer than five contributors.',
-                                )
-                                : 'Withheld: fewer than five contributors.'
-                            }
-                          >
-                            {EMPTY_VALUE}
-                          </span>
-                        ) : (
-                          cell
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-          )}
-        </section>
-      )}
+        <div className="admin-footnote">
+          <p>
+            <Icon name="lock" size={16} />
+            <span>{t('Small groups are hidden in every report, to protect each pharmacy.')}</span>
+          </p>
+          <Disclosure summary={t('Technical details')} variant="plain">
+            <span lang={fine}>
+              Platform aggregates and registration metadata. No per-pharmacy financial export is
+              produced, and no row carries a sale, a customer or a medicine. Every aggregate has
+              passed the k-anonymity floor before it reaches this page; a withheld bucket is an em
+              dash here and an empty cell in the export.
+            </span>
+          </Disclosure>
+        </div>
+      </div>
     </>
   );
 }

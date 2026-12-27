@@ -83,6 +83,12 @@ function deps(overrides: Record<string, unknown> = {}) {
     derive: fakeDerive(calls),
     throttles,
     sinks: [recentAdminAudit],
+    // Migration 50: EVERY attempt reads admin_accounts once, environment names
+    // included (their answer is ignored). These cases predate panel accounts,
+    // so the table holds none — injected, because the real read would open a
+    // Supabase connection. lib/adminLoginAccounts.test.ts covers the table path.
+    findAccount: async () => null,
+    recordSignIn: async () => 'updated',
     ...overrides,
   };
 }
@@ -551,7 +557,9 @@ describe('logout, configuration and the real KDF', () => {
   test('the real KDF is what the module uses by default', async () => {
     const response = await handleAdminSessionRequest(
       loginRequest({ username: 'founder', password: PASSWORD }),
-      { env: ENV, now: () => NOW, throttles, sinks: [recentAdminAudit] },
+      // findAccount stays injected: every attempt reads admin_accounts, and the
+      // real read would open a database connection.
+      { env: ENV, now: () => NOW, throttles, sinks: [recentAdminAudit], findAccount: async () => null },
     );
 
     expect(response.status).toBe(303);

@@ -432,9 +432,15 @@ function metric(entry: Metric): Metric {
  */
 export const ADMIN_METRICS: readonly Metric[] = Object.freeze([
   // ── subscription: Muthoy's own money ──────────────────────────────────────
+  // 2026-12-15, founder: the captions of `mrr` and `currently_paid_entitlements`
+  // were renamed into plain words. `definitionRef` is a heading in
+  // docs/plans/admin-metric-definitions.md, a stable id rather than a caption,
+  // so both keep their old names there.
   metric({
     id: 'mrr',
-    label: 'Monthly recurring run rate',
+    // The run rate: what the owners' current, priced subscriptions bring in a
+    // month. Plans an admin gave for free bring in nothing and are left out.
+    label: 'Subscription income each month now',
     family: 'subscription',
     unit: 'paisa',
     definitionRef: 'MRR',
@@ -506,7 +512,10 @@ export const ADMIN_METRICS: readonly Metric[] = Object.freeze([
   }),
   metric({
     id: 'currently_paid_entitlements',
-    label: 'Currently paid entitlements',
+    // One per OWNER account with Pro or Ultra switched on now, not in a trial.
+    // An admin grant switches a plan on without a payment, and it IS counted
+    // (entitlementCounts reads the device-facing state), so the caption says so.
+    label: 'Owners on a paid plan now, including admin-given plans',
     family: 'count',
     unit: 'count',
     definitionRef: 'Currently paid entitlements',

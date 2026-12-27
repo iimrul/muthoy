@@ -1,11 +1,22 @@
+import ControlOutcome from '../../components/control/ControlOutcome';
+import FeatureFlags from '../../components/control/FeatureFlags';
+import SystemCheck from '../../components/control/SystemCheck';
+import TemplatePreviews from '../../components/control/TemplatePreviews';
 import ErrorNotice from '../../components/ErrorNotice';
+import PageHero from '../../components/ui/PageHero';
 import { requireAdminPermission } from '../../lib/adminAuthz';
+import { systemCheckPurposes } from '../../lib/adminControlPresentation';
+import { MAP_TILE_URL_ENV } from '../../lib/adminGeo';
+import { ACCOUNTS_ENV_NAMES } from '../../lib/adminIdentity';
+import { getTranslator } from '../../lib/adminLocale';
 import { outcomeNote } from '../../lib/adminOutcomes';
+import { SESSION_ENV_NAMES } from '../../lib/adminSession';
 import { settingsView, type AdminSettingsView } from '../../lib/adminSettings';
+import { SUPABASE_ENV_NAMES } from '../../lib/env';
 import { toDisplayMessage } from '../../lib/errors';
-import { ADMIN_FORM_PATHS } from '../../lib/adminFormPaths';
 
-// Batch 3 §8.11 — Settings.
+// Batch 3 §8.11 — Settings. 2026-12-14 redesign: feature switches with plain
+// names, the messages shown on a phone, and a system check.
 //
 // THREE SECTIONS, AND ONLY ONE OF THEM IS EDITABLE.
 //
@@ -20,6 +31,19 @@ import { ADMIN_FORM_PATHS } from '../../lib/adminFormPaths';
 // so a crafted POST is refused regardless of what this page drew.
 
 export const dynamic = 'force-dynamic';
+
+/** What the form route's success redirect means, in the words the outcome reader expects. */
+const SUCCESS_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
+  setting: 'Saved. The flag now applies on the next request to its page.',
+});
+
+/** Which job each reported server setting does, from each owner's own list of names. */
+const SYSTEM_CHECK_PURPOSES = systemCheckPurposes({
+  database: SUPABASE_ENV_NAMES,
+  session: SESSION_ENV_NAMES,
+  accounts: ACCOUNTS_ENV_NAMES,
+  map: [MAP_TILE_URL_ENV],
+});
 
 type SettingsResult = { ok: true; view: AdminSettingsView } | { ok: false; message: string };
 
@@ -43,151 +67,54 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     canWrite = session.permissions.includes('settings.write');
   } catch (error: unknown) {
     console.error('[admin] settings denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
+
+  const { locale, t } = await getTranslator();
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const hero = (
+    <PageHero
+      eyebrow={t('Control')}
+      title={t('Settings')}
+      lead={t('Switch parts of the panel on or off, and check that it is set up.')}
+    />
+  );
 
   // The success sentence is keyed by the action name the redirect carried,
   // so a failed or applied-but-unrecorded write never reads as a success.
-  const notice = outcomeNote(await searchParams, {
-    setting: 'Saved. The flag now applies on the next request to its page.',
-  });
+  const notice = outcomeNote(await searchParams, SUCCESS_MESSAGES);
   const result = await loadSettings();
-  if (!result.ok) return <ErrorNotice message={result.message} />;
+  if (!result.ok) {
+    return (
+      <>
+        {hero}
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
+  }
 
   const { flags, templates, environment } = result.view;
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Settings</h1>
-      <p className="mt-1 text-sm text-midGray">
-        Platform configuration. Nothing here can change production infrastructure.
-      </p>
-
-      {notice === null ? null : (
-        <p
-          role="status"
-          className="mt-4 rounded border border-black/10 bg-offWhite p-3 text-sm text-richBlack"
-        >
-          {notice}
-        </p>
-      )}
-
-      <section aria-labelledby="flags" className="mt-6">
-        <h2 id="flags" className="text-base font-semibold">
-          Feature flags
-        </h2>
-        <p className="mt-1 text-sm text-midGray">
-          Each flag is read by its own page on the server. A disabled flag hides the feature, and
-          that page says so.
-        </p>
-
-        <ul className="mt-3 space-y-3">
-          {flags.map((flag) => (
-            <li
-              key={flag.key}
-              className="flex flex-wrap items-center gap-3 rounded border border-black/10 bg-white p-3"
-            >
-              <div className="min-w-56">
-                <p className="text-sm font-medium">{flag.key}</p>
-                <p className="text-xs text-midGray">
-                  {flag.state === 'enabled'
-                    ? 'Enabled'
-                    : flag.state === 'disabled'
-                      ? 'Disabled'
-                      : 'Unknown — the stored value is not a boolean'}
-                  {flag.updatedBy === null
-                    ? ' · never set, so the default applies'
-                    : ' · last set by ' + flag.updatedBy}
-                </p>
-              </div>
-
-              {canWrite ? (
-                <form method="post" action={ADMIN_FORM_PATHS.setFeatureFlag} className="ml-auto">
-                  <input type="hidden" name="key" value={flag.key} />
-                  {/* The NEW value, sent explicitly. A checkbox would send
-                      nothing when unticked, and an absent field is not the
-                      same statement as "false". */}
-                  <input
-                    type="hidden"
-                    name="value"
-                    value={flag.state === 'enabled' ? 'false' : 'true'}
-                  />
-                  <button
-                    type="submit"
-                    className="rounded border border-brand-deepGreen px-3 py-1.5 text-sm font-medium text-brand-deepGreen hover:bg-brand-softGreen"
-                  >
-                    {flag.state === 'enabled' ? 'Disable' : 'Enable'}
-                  </button>
-                </form>
-              ) : (
-                <span className="ml-auto text-xs text-midGray">
-                  Read-only: this role does not hold settings.write.
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="templates" className="mt-8">
-        <h2 id="templates" className="text-base font-semibold">
-          Notification templates
-        </h2>
-        <ul className="mt-3 space-y-3">
-          {templates.map((template) => (
-            <li key={template.key} className="rounded border border-black/10 bg-white p-3">
-              <p className="text-sm font-medium">{template.key}</p>
-              {/* `readOnly` AND `disabled`: disabled alone would also stop the
-                  field being submitted at all, which would read as an
-                  intentional clear if this form ever gained a save button. */}
-              <textarea
-                className="mt-2 w-full rounded border border-black/10 bg-offWhite p-2 text-sm text-midGray"
-                rows={2}
-                value={template.text}
-                readOnly
-                disabled
-                aria-describedby={'why-' + template.key}
-              />
-              <p id={'why-' + template.key} className="mt-1 text-xs text-midGray">
-                {template.reason}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="environment" className="mt-8">
-        <h2 id="environment" className="text-base font-semibold">
-          Environment
-        </h2>
-        <p className="mt-1 text-sm text-midGray">
-          Presence only. No value is read into this page, and each secret is reported by the one
-          module permitted to name it.
-        </p>
-        <table className="mt-3 w-full text-sm">
-          <caption className="sr-only">Environment variables and whether each one is set.</caption>
-          <thead>
-            <tr className="border-b border-black/10 text-left">
-              <th scope="col" className="py-1 font-medium">
-                Variable
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                State
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {environment.map((entry) => (
-              <tr key={entry.name} className="border-b border-black/5">
-                <th scope="row" className="py-1 text-left font-normal">
-                  {entry.name}
-                </th>
-                <td className="py-1">{entry.isSet ? 'Set' : 'Not set'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      {hero}
+      <div className="admin-stack">
+        <ControlOutcome
+          note={notice}
+          successTitles={{
+            [SUCCESS_MESSAGES.setting ?? '']: t('Saved. The change applies the next time someone opens that page.'),
+          }}
+          fineLang={fine}
+          t={t}
+        />
+        <FeatureFlags flags={flags} canWrite={canWrite} fineLang={fine} t={t} />
+        <TemplatePreviews templates={templates} fineLang={fine} t={t} />
+        <SystemCheck environment={environment} purposes={SYSTEM_CHECK_PURPOSES} fineLang={fine} t={t} />
+        <p className="m-0 text-sm text-midGray">{t('Nothing on this page can change the servers themselves.')}</p>
+      </div>
     </>
   );
 }
