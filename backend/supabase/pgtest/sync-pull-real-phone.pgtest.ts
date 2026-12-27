@@ -1,21 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import phoneMigrations from '../../../apps/mobile/db/test/migrations';
 import {
-  addSets, changedInOrder, fullShopId, parentsFirst, phoneLinks, seedFullShop, undone, untriggered, type RowRef,
+  addSets, changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, seedFullShop, takeBack53, undone, untriggered,
+  type RowRef,
 } from './fullShop';
-import { createHarness, MANAGER_A, OWNER_A, ROLE_OWNER_A, seedShops, SHOP_A, STAFF_A, type Harness } from './harness';
+import {
+  createHarness, MANAGER_A, OWNER_A, ROLE_OWNER_A, seedShops, SHOP_A, STAFF_A, type Harness,
+} from './harness';
 
 /**
- * Migration 52 from the phone's side (founder, 2026-12-27: "ফোনের সিঙ্ক
- * সমস্যাটা DEV-এ ঠিক করো").
+ * Migrations 52 and 53 from the phone's side (founder, 2026-12-27: "ফোনের সিঙ্ক
+ * সমস্যাটা DEV-এ ঠিক করো", and later that day "#47 মার্জ করো, বসাও, ঠিক করো").
  *
  * The app's own pull code writes into the app's own SQLite, foreign keys on,
  * what the sync function's own `pull` answers from the real database functions,
  * 500 rows a page. Two things are stood in for: the network between the two, and
  * the check of who is calling.
  *
- * Each scenario runs twice: on the pull as migration 44 left it, where the phone
- * must fail the way real ones do, and on the pull as it is now.
+ * Each scenario runs twice: on the server as it was before the migration, where
+ * the phone must fail the way real ones do, and on the server as it is now.
  */
 
 const wires = vi.hoisted(() => ({ invoke: vi.fn(), rpc: vi.fn(), caller: vi.fn() }));
@@ -199,6 +202,56 @@ describe('signing in on a new phone while something is being sold', () => {
       await phone.sync();
       await expectEverything(phone, OWNER);
       expect(phone.cursor()).toMatchObject({ tableName: 'batches', rowId: fullShopId('a', 'batches', 1) });
+    });
+  }, 60_000);
+});
+
+describe('a cashier whose "View Stock" is switched off', () => {
+  const switchedOff = (): Promise<void> => h.exec(`
+    insert into user_permissions (id, shop_id, user_id, key, allowed)
+      values (gen_random_uuid(), '${SHOP_A}', '${STAFF_A}', 'inventory_view', false)`);
+  /** Medicines the phone does not know yet are bought, and sold. */
+  const newMedicines = (): Promise<void> => addSets(h, 'a', SHOP_A, PEOPLE, 2, 3);
+
+  it('could not sign in on a new phone before migration 53', async () => {
+    await undone(h, async () => {
+      await takeBack53(h);
+      await switchedOff();
+      const phone = await newPhone(CASHIER);
+      await expect(phone.signIn()).rejects.toThrow(/FOREIGN KEY|never arrived/);
+      expect(phone.rows()).toEqual([]);
+    });
+  }, 60_000);
+
+  it('signs in on a new phone with all there is to sell, and goes on from there', async () => {
+    await undone(h, async () => {
+      await switchedOff();
+      const phone = await newPhone(CASHIER);
+      await phone.signIn();
+      await expectEverything(phone, CASHIER);
+
+      await newMedicines();
+      await phone.sync();
+      await expectEverything(phone, CASHIER);
+      const count = (table: string): number => phone.rows().filter((row) => row.table === table).length;
+      expect(['medicines', 'batches', 'suppliers', 'purchases'].map(count)).toEqual([3, 3, 0, 0]);
+    });
+  }, 60_000);
+
+  it('goes on with the phone they have, by itself, also when it had already stopped', async () => {
+    await undone(h, async () => {
+      await takeBack53(h);
+      const phone = await newPhone(CASHIER);
+      await phone.signIn();
+      await switchedOff();
+      await phone.sync();
+      await newMedicines();
+      await expect(phone.sync()).rejects.toThrow(/FOREIGN KEY/);
+      await expect(phone.sync()).rejects.toThrow(/FOREIGN KEY/);
+
+      await h.exec(migrationBody('20261227010000_sellers_get_medicines.sql'));
+      await phone.sync();
+      await expectEverything(phone, CASHIER);
     });
   }, 60_000);
 });

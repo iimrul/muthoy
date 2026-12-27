@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  changedInOrder, fullShopId, parentsFirst, phoneLinks, secondsIn, seedFullShop, undone, untriggered,
+  changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, secondsIn, seedFullShop, undone, untriggered,
   type FullShopTable, type PhoneLink, type RowRef,
 } from './fullShop';
 import {
-  createHarness, MANAGER_A, migrationSql, OWNER_A, OWNER_B, ROLE_OWNER_A, ROLE_OWNER_B, ROLE_STAFF_A, seedShops,
+  createHarness, MANAGER_A, OWNER_A, OWNER_B, ROLE_OWNER_A, ROLE_OWNER_B, ROLE_STAFF_A, seedShops,
   SHOP_A, SHOP_B, STAFF_A, type Harness,
 } from './harness';
 
@@ -31,8 +31,12 @@ type Pulled = { table_name: string; row_id: string; updated_at: string; row_data
 type Cursor = { at: string; table: string; id: string } | null;
 
 const EVERYTHING = 100_000;
-/** Sells, but may not see the stock: reads a sale's lines, not the medicines and batches they name. */
-const SELLER_A = '3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c';
+/**
+ * Only sees the sales history: is sent the sales, not the customers, medicines
+ * and batches they name. A real phone cannot store that (DECISIONS.md,
+ * 2026-12-27, still open); here it shows that a page keeps to what may be read.
+ */
+const LOOKS_BACK_A = '3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c';
 
 const nameOf = (row: RowRef): string => `${row.table} ${row.id}`;
 const refOf = (row: Pulled): RowRef => ({ table: row.table_name, id: row.row_id });
@@ -269,16 +273,15 @@ describe('the pull stays what it was', () => {
     { name: 'the owner', who: OWNER_A },
     { name: 'a cashier who sees only their own sales', who: STAFF_A },
     { name: 'a storekeeper who sees neither sales nor stock movements', who: MANAGER_A },
-    { name: 'a seller who may not see the stock', who: SELLER_A },
+    { name: 'someone who only sees the sales history', who: LOOKS_BACK_A },
   ];
 
   beforeAll(async () => {
     await h.exec(`
       insert into users (id, shop_id, name, phone, pin_hash, pin_set_at, role_id, is_active)
-        values ('${SELLER_A}', '${SHOP_A}', 'Seller A', '+8801700000004', 'hash-seller-a', now(), '${ROLE_STAFF_A}', true);
-      update sales set staff_id = '${SELLER_A}' where id = '${fullShopId('a', 'sales', 3)}';`);
-    const only = { [MANAGER_A]: 'inventory_write', [SELLER_A]: 'sales' };
-    await h.exec(Object.entries(only).flatMap(([who, allowed]) => ['inventory_view', 'sales', 'inventory_write'].map((key) => `
+        values ('${LOOKS_BACK_A}', '${SHOP_A}', 'Looks Back A', '+8801700000004', 'hash-looks-back-a', now(), '${ROLE_STAFF_A}', true);`);
+    const only = { [MANAGER_A]: 'inventory_write', [LOOKS_BACK_A]: 'sale_history' };
+    await h.exec(Object.entries(only).flatMap(([who, allowed]) => ['inventory_view', 'sales', 'inventory_write', 'sale_history'].map((key) => `
       insert into user_permissions (id, shop_id, user_id, key, allowed)
         values (gen_random_uuid(), '${SHOP_A}', '${who}', '${key}', ${key === allowed});`)).join('\n'));
     rows = parentsFirst((await pull()).map(refOf), links);
@@ -286,8 +289,8 @@ describe('the pull stays what it was', () => {
 
   it('gives each person their own rows', async () => {
     const seen = async (who: string): Promise<RowRef[]> => (await pull({ who })).map(refOf);
-    const [owner, cashier, storekeeper, seller] = [
-      await seen(OWNER_A), await seen(STAFF_A), await seen(MANAGER_A), await seen(SELLER_A),
+    const [owner, cashier, storekeeper, looksBack] = [
+      await seen(OWNER_A), await seen(STAFF_A), await seen(MANAGER_A), await seen(LOOKS_BACK_A),
     ];
     const colleagueSale = inA('sales', 2);
     expect(owner.some(same(colleagueSale))).toBe(true);
@@ -295,8 +298,8 @@ describe('the pull stays what it was', () => {
     expect(cashier.some(same(inA('sales', 1)))).toBe(true);
     expect(storekeeper.some(same(inA('batches', 1)))).toBe(true);
     expect(storekeeper.some((row) => row.table === 'inventory_movements')).toBe(false);
-    expect(seller.some(same(inA('sale_items', 3)))).toBe(true);
-    expect(seller.some((row) => ['medicines', 'batches'].includes(row.table))).toBe(false);
+    expect(looksBack.some(same(inA('sale_items', 2)))).toBe(true);
+    expect(looksBack.some((row) => ['customers', 'medicines', 'batches'].includes(row.table))).toBe(false);
   });
 
   it.each(people.flatMap((person) => [15, 40].map((limit) => ({ ...person, limit }))))(
@@ -404,7 +407,7 @@ describe('the migration itself', () => {
   const INNER = ['sync_pull_changes_b2_pre_role_credit', 'sync_pull_changes_b2_pre_parents'];
   const SIGNATURE = '(uuid,uuid,timestamptz,text,uuid,integer)';
   /** Without its own begin/commit, so that a test can take it back. */
-  const body = (): string => migrationSql(MIGRATION_52).replace(/^(begin|commit);\r?$/gm, '');
+  const body = (): string => migrationBody(MIGRATION_52);
 
   async function functions(): Promise<{ proname: string; body: string }[]> {
     return h.all(

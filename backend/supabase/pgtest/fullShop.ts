@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import type { Harness } from './harness';
+import { migrationSql, type Harness } from './harness';
 
 /**
  * A pharmacy with a row in EVERY table a phone pulls, and every link between
@@ -204,6 +204,21 @@ export async function changedInOrder(
       );
     }
   });
+}
+
+/** A migration without its own begin and commit, for a test that applies it and takes it back. */
+export const migrationBody = (name: string): string => migrationSql(name).replace(/^(begin|commit);\r?$/gm, '');
+
+/** What a seller could read before migration 53: ROLLBACK.md's way back from it. */
+export async function takeBack53(h: Harness): Promise<void> {
+  const rule = /create or replace function sync_table_readable\([\s\S]*?\$fn\$;/
+    .exec(migrationSql('20260907000000_h7_security_hardening.sql'))?.[0];
+  if (!rule) throw new Error('the read rule is no longer in the H-7 migration');
+  const seesStock = `auth_has_permission('inventory_view') or auth_has_permission('inventory_write')`;
+  await h.exec(`
+    ${rule.replace('sync_table_readable', 'public.sync_table_readable_pre_role_credit')}
+    alter policy muthoy_read on public.medicines using (${seesStock});
+    alter policy muthoy_read on public.batches using (${seesStock});`);
 }
 
 /** Does the work in a transaction and takes it back. */

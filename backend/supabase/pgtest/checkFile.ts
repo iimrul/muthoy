@@ -125,6 +125,10 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // phone that was closed for long never sticks (founder 2026-12-27). One
   // function added, one renamed; class B.
   '20261227000000_sync_pull_sends_parents.sql',
+  // Migration 53: whoever sells gets the medicines and the batches, also with
+  // "View Stock" switched off (founder 2026-12-27). Two arms of the read rule
+  // and the read policy of the two tables; class B.
+  '20261227010000_sellers_get_medicines.sql',
 ]);
 
 /**

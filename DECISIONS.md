@@ -7762,3 +7762,81 @@ The founder (2026-12-27): "#46 মার্জ করো, আর ফোনের
   - PROD: migrations 50, 51 and 52, in that order.
   - What a cashier without "View Stock" should get, and the fix for it.
   - The points of the entry above that are still open.
+
+## 2026-12-27 — #47 merged, PROD at 52; whoever sells gets the medicines on their phone (migration 53, on DEV)
+
+The founder (2026-12-27): "#47 মার্জ করো, বসাও, ঠিক করো"
+
+- **#47 is merged.** main = b84648f, CI on main passed.
+- **PROD went from 49 to 52** at 14:28: migrations 50, 51 and 52, one transaction
+  each, right after a backup (`muthoy-prod-20261227T082345Z`).
+  - No row of a shop changed. The three people there are sent the same rows as
+    before.
+  - PROD now has what DEV had: 1,707 objects of the database are the same on both. One
+    more is only on DEV, known from before: `rls_auto_enable()`.
+  - 52 works at once, with no app build and no deploy of `sync`. 50 and 51 belong to
+    the admin panel. No panel runs on PROD yet, so nothing uses them there.
+- **Rule 10 (approval).** "ঠিক করো" covers the cashier of the entry above, on DEV, in
+  the way the question described it: whoever sells gets the medicine data on their
+  phone, and the stock page stays hidden as before. Merging this fix and putting it on
+  PROD are two more questions.
+- **The fix.** Selling is now a reason to read medicines and batches: one database
+  function and two policies. Reading only. Suppliers and purchases stay closed.
+  - An owner can set the eight switches that decide what a phone is sent in 256 ways.
+    All were tried: those who sell without a stock right get the two tables, and
+    nobody else gets anything.
+  - No app build, no deploy of `sync`. A phone that had already stopped goes on by
+    itself at its next sync.
+- **What this puts on such a phone.** A batch carries its purchase price. It is now on
+  the phone of a cashier without "View Stock" too, as it always was on every other
+  cashier's phone. None of their screens shows it. The sale screen shows them what it
+  shows everyone who sells: the pieces and the expiry date of the batch sold next.
+- **"Hidden as before" needed a change in the app too.** The stock page asks for the
+  switch itself, so it stays closed. The banners "কম স্টক" and "শিগগির মেয়াদ শেষ" asked for
+  nothing and would have shown the stock. They now ask, and an alert waits for the next
+  person who may see it. This part reaches phones with the next app build. Until then
+  such a phone may show those banners, if notifications are allowed on it.
+- **Seen on DEV.** Migration 53 went on at 15:37 (52 to 53). No row and no switch
+  changed, and each of the 50 people there is sent the same tables as before: nobody on
+  DEV sells without a stock right today.
+  - Before: a new phone, a cashier with "View Stock" off: "FOREIGN KEY constraint
+    failed", 0 medicines.
+  - After: the same phone signs in with all 14 medicines, 25 batches and 369 pieces,
+    finds them on the sale screen, can sell them, and goes on at the next sync. No
+    supplier and no purchase is on it.
+  - The switch was off only inside transactions that were taken back. The phone was the
+    app's own sync code on a real SQLite on this computer, with DEV's own functions.
+    **Not seen yet on a real phone.**
+- **Checks.** The tests failed first, then the change was written, in the database and
+  in the app. 21 wrong versions of the migration were each caught. Three independent
+  reviews found nothing critical or high. What they caught: the banners; a wait for a
+  lock that had no end; three settings the migration did not check before changing
+  them; an alert that would not have come back on a shared phone. One test fails on
+  Windows only, as before: `h9-prod-preflight.test.ts`, "refuses a policy whose line
+  endings alone differ".
+- **Changed on purpose.** A test of migration 52 used a seller without stock rights as
+  the example of someone who is sent sales but not the medicines in them. That is now
+  someone who only sees the sale history.
+- **Known, left as is.**
+  - A cashier with the usual switches gets the expiry banner, but the app's own list of
+    alerts hides it from them, because that list asks for "expiry" and the banner also
+    accepts "View Stock".
+  - Someone who may change the stock but not see it signs in, but reads 0 pieces where
+    the server has 50. Older than this.
+- **Found on the way, and not touched: people who do not sell.** The same fault on a new
+  phone, when sales reach them: through "sale history", or because they sold before.
+  The medicines, batches or customers those sales name are not sent. That is 80 of the
+  256 ways. Tried on the app's own code, five of them: only "sale history"; the stock
+  and "sale history"; the stock, and sold on credit before; only the credit book, and
+  sold before; nothing switched on, and sold before.
+  - Proposed, neither approved nor built: send them exactly the medicines, batches and
+    customers that their visible sales name, and nothing else of the stock.
+- **Waiting for the founder.**
+  - Merging the pull request of this fix (`fix/sellers-get-medicines`).
+  - PROD: migration 53. Until it is there, "View Stock" has to stay on for everyone who
+    sells.
+  - The fix for people who do not sell.
+  - The archived batch that comes back on a new phone (needs an app build).
+  - Still open from the entries above: the panel's PROD settings and where it runs, the
+    founder's new admin password, an undo for a whole upload, and the three questions of
+    2026-12-15.

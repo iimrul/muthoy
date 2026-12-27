@@ -20,7 +20,7 @@ import {
 } from "../domain/notificationRules";
 import { getActiveSessionContext, getActiveSessionRole } from "../db/auth";
 import { ensureDatabaseInitialized } from "../db/init";
-import { resolvePermission } from "../domain/permissions";
+import { resolvePermission, type Permission } from "../domain/permissions";
 import { getCashSummary } from "../db/cash";
 import { shopHasOverdueCredit } from "../db/customers";
 import {
@@ -101,9 +101,27 @@ async function presentLocalNotification(
   }
 }
 
+/** Whether the person signed in to this shop here holds one of these permissions. */
+async function signedInMay(
+  shopId: string,
+  ...permissions: Permission[]
+): Promise<boolean> {
+  const session = readPersistedSessionSync();
+  if (!session || session.shopId !== shopId) return false;
+  const context = await getActiveSessionContext(session.userId, shopId);
+  if (!context) return false;
+  return permissions.some((permission) =>
+    resolvePermission(context.role, permission, context.permissions),
+  );
+}
+
 async function runLowStockCheck(shopId: string): Promise<void> {
   const preferences = readNotificationPreferences(shopId);
   if (!preferences.all || !preferences.stock) return;
+  // A seller's phone holds the stock also when they may not see it. Then no alert
+  // is made, and it waits for the next person who may see it. That the stock is
+  // back up is noted whoever is signed in, so a second drop is not missed.
+  const maySeeStock = await signedInMay(shopId, "inventory_view");
   const medicines = await listMedicines(shopId);
   for (const medicine of medicines) {
     // An oversold medicine already has its own, louder alert (runOversellCheck);
@@ -114,6 +132,7 @@ async function runLowStockCheck(shopId: string): Promise<void> {
       medicine.medicineId,
     );
     if (
+      maySeeStock &&
       isLowStockCrossing(
         medicine.totalStock,
         medicine.threshold,
@@ -161,12 +180,7 @@ async function runLowStockCheck(shopId: string): Promise<void> {
 async function runOversellCheck(shopId: string): Promise<void> {
   const preferences = readNotificationPreferences(shopId);
   if (!preferences.all || !preferences.stock) return;
-  const session = readPersistedSessionSync();
-  if (!session || session.shopId !== shopId) return;
-  const context = await getActiveSessionContext(session.userId, shopId);
-  if (!context || !resolvePermission(context.role, "inventory_view", context.permissions)) {
-    return;
-  }
+  if (!(await signedInMay(shopId, "inventory_view"))) return;
   const oversold = listOversoldBatches(shopId);
   const open = await listUnresolvedOversellAlerts(shopId);
   const stillOversold = new Set(oversold.map((row) => row.batchId));
@@ -225,6 +239,7 @@ export function runOversellAlertCheck(shopId: string): Promise<void> {
 async function runExpiryCheck(shopId: string, now: Date): Promise<void> {
   const preferences = readNotificationPreferences(shopId);
   if (!preferences.all || !preferences.expiry) return;
+  if (!(await signedInMay(shopId, "inventory_view", "expiry_manage"))) return;
   const medicines = await listMedicines(shopId);
   for (const medicine of medicines) {
     const batches = sortByExpiry(
@@ -342,11 +357,7 @@ async function runOverdueCreditCheck(shopId: string, now: Date): Promise<void> {
   // must not surface to a user whose role/permissions can't see credit data,
   // and must not re-fire on every check once today's row already exists.
   if (!created) return;
-  const session = readPersistedSessionSync();
-  if (!session || session.shopId !== shopId) return;
-  const context = await getActiveSessionContext(session.userId, shopId);
-  if (!context) return;
-  if (!resolvePermission(context.role, "credit_view", context.permissions)) return;
+  if (!(await signedInMay(shopId, "credit_view"))) return;
   await presentLocalNotification(title, body, "warning");
 }
 
