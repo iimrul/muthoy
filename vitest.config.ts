@@ -540,6 +540,12 @@ export default defineConfig({
       // (founder 2026-12-26). The rows, the refusals, the repeats and the
       // service_role-only grants measured on the real chain.
       "backend/supabase/pgtest/admin-medicine-upload.pgtest.ts",
+      // Migration 52: a page of the pull brings along the rows it points at, so
+      // a phone that was closed for long never sticks on a missing parent
+      // (founder 2026-12-27). The phone's foreign keys are read from the app.
+      "backend/supabase/pgtest/sync-pull-sends-parents.pgtest.ts",
+      // The same from the phone's side: the app's own pull code and SQLite.
+      "backend/supabase/pgtest/sync-pull-real-phone.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",
