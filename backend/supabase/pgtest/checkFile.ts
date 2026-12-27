@@ -121,6 +121,10 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // Migration 51: the team adds a pharmacy's medicines from the panel (founder
   // 2026-12-26). One table and four functions, service_role only; class B.
   '20261226000000_admin_medicine_upload.sql',
+  // Migration 52: a page of the pull brings along the rows it points at, so a
+  // phone that was closed for long never sticks (founder 2026-12-27). One
+  // function added, one renamed; class B.
+  '20261227000000_sync_pull_sends_parents.sql',
 ]);
 
 /**

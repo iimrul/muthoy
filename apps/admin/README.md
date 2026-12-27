@@ -276,9 +276,9 @@ the rest of the page works.
 
 Known limits: no undo button (the way back is in the migration's header); no
 `.xlsx`; a medicine that is in a pharmacy twice under the same name, generic,
-company and kind gets its new batches on the older entry; and a phone that was
-off while another phone edited a medicine can stop receiving updates (DECISIONS,
-2026-12-27).
+company and kind gets its new batches on the older entry; and on a server without
+migration 52, a phone that was off while another phone edited a medicine can stop
+receiving updates (DECISIONS, 2026-12-27).
 
 ## Environment
 

@@ -52,6 +52,7 @@ backend/supabase/migrations/20261201010000_staff_price_floor_everywhere.sql text
 backend/supabase/migrations/20261201020000_movement_keeps_batch_edit_time.sql text eol=lf
 backend/supabase/migrations/20261215000000_admin_accounts.sql text eol=lf
 backend/supabase/migrations/20261226000000_admin_medicine_upload.sql text eol=lf
+backend/supabase/migrations/20261227000000_sync_pull_sends_parents.sql text eol=lf
 backend/supabase/held-migrations/staff-sale-credit-reconciliation.sql text eol=lf
 scripts/render-rollback-docs.mjs text eol=lf
 scripts/post-e4-evidence-manifest.mjs text eol=lf
