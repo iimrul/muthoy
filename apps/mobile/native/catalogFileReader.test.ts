@@ -1,12 +1,13 @@
 // The reader of the catalogue file that the app was built with.
 //
-// It hands the loader (db/medicineCatalogLoad.ts) the file's text and the
-// SHA-256 of that very text. The phone's parts are stand-ins here: the asset
+// It hands the loader (db/medicineCatalogLoad.ts) the file's bytes and the
+// SHA-256 of those very bytes. The phone's parts are stand-ins here: the asset
 // library that copies the file out of the app into the cache folder, the file
 // system that reads and removes the copy, and the hash. What is pinned is
 // what the reader does with them: one read, the hash of what it read, no copy
 // left behind, and a failure that names its step and nothing of the phone.
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,15 @@ const CACHE_COPY = 'file:///data/user/0/app/cache/ExponentAsset-abc.jsonl';
 const FILE_IN_THE_APP = 'file:///var/containers/Bundle/app/assets/medicine-catalog.jsonl';
 
 /** Two scripts and a sign outside ASCII: the hash is of bytes, not of characters. */
-const TEXT = '{"format":1}\n["a","Napa","নাপা","500 µg"]\n';
+const TEXT = '{"format":1}\n["a","Napa","\u09a8\u09be\u09aa\u09be","500 \u00b5g"]\n';
+
+function bytesOf(text: string): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+function sha256InHex(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
 
 interface AssetOfThePhone {
   uri: string;
@@ -36,16 +45,17 @@ const phone = vi.hoisted(() => ({
   addressAfterCopy: '' as string | null,
   copies: 0,
   asset: null as AssetOfThePhone | null,
-  // The file system.
-  files: new Map<string, string>(),
-  fileText: '',
+  // The file system. What a read answers is whatever was put there: bytes
+  // on a phone, and in one test something that is not bytes.
+  files: new Map<string, unknown>(),
+  whatACopyHolds: null as unknown,
   reads: [] as string[],
   readFails: false,
   removed: [] as string[],
   removeFails: false,
   // The hash.
-  hashed: [] as { algorithm: string; text: string }[],
-  digest: null as null | ((text: string) => Promise<string>),
+  hashed: [] as { algorithm: string; bytes: unknown }[],
+  digest: null as null | ((bytes: Uint8Array) => Promise<unknown>),
 }));
 
 vi.mock('./catalogAsset', () => ({ CATALOG_ASSET_MODULE: 4711 }));
@@ -85,7 +95,7 @@ vi.mock('expo-asset', () => {
       phone.copies += 1;
       if (phone.copyFails) throw new Error(`ENOSPC: no space left, copy to ${phone.addressAfterCopy}`);
       if (phone.addressAfterCopy && phone.addressAfterCopy !== this.uri) {
-        phone.files.set(phone.addressAfterCopy, phone.fileText);
+        phone.files.set(phone.addressAfterCopy, phone.whatACopyHolds);
       }
       this.localUri = phone.addressAfterCopy;
       this.downloaded = true;
@@ -103,11 +113,10 @@ vi.mock('expo-file-system', () => {
       this.uri = uri;
     }
 
-    async text(): Promise<string> {
+    async bytes(): Promise<unknown> {
       phone.reads.push(this.uri);
-      const text = phone.files.get(this.uri);
-      if (phone.readFails || text === undefined) throw new Error(`ENOENT: cannot read ${this.uri}`);
-      return text;
+      if (phone.readFails || !phone.files.has(this.uri)) throw new Error(`ENOENT: cannot read ${this.uri}`);
+      return phone.files.get(this.uri);
     }
 
     delete(): void {
@@ -120,20 +129,24 @@ vi.mock('expo-file-system', () => {
 });
 
 vi.mock('expo-crypto', async () => {
-  const { createHash } = await import('node:crypto');
+  const crypto = await import('node:crypto');
   return {
     CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
-    digestStringAsync: (algorithm: string, text: string): Promise<string> => {
-      phone.hashed.push({ algorithm, text });
-      if (phone.digest) return phone.digest(text);
-      return Promise.resolve(createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex'));
+    digest: (algorithm: string, bytes: Uint8Array): Promise<unknown> => {
+      phone.hashed.push({ algorithm, bytes });
+      if (phone.digest) return phone.digest(bytes);
+      // The phone's library answers with a buffer of its own, of the 32 bytes.
+      return Promise.resolve(Uint8Array.from(crypto.createHash('sha256').update(bytes).digest()).buffer);
     },
   };
 });
 
 const { CatalogFileReadError, readBundledCatalogFile } = await import('./catalogFileReader');
 
+let BYTES = bytesOf(TEXT);
+
 beforeEach(() => {
+  BYTES = bytesOf(TEXT);
   phone.askedFor.length = 0;
   phone.notInTheAssetList = false;
   phone.alreadyAFileAt = '';
@@ -143,7 +156,7 @@ beforeEach(() => {
   phone.copies = 0;
   phone.asset = null;
   phone.files.clear();
-  phone.fileText = TEXT;
+  phone.whatACopyHolds = BYTES;
   phone.reads.length = 0;
   phone.readFails = false;
   phone.removed.length = 0;
@@ -176,20 +189,37 @@ function expectReadError(error: Error & { step?: unknown; cause?: unknown }, ste
 }
 
 describe('readBundledCatalogFile', () => {
-  it('hands over the text of the file and the SHA-256 of that text', async () => {
+  it('hands over the bytes of the file and the SHA-256 of those bytes', async () => {
     const file = await readBundledCatalogFile();
 
-    expect(file.text).toBe(TEXT);
+    expect(file.bytes).toBe(BYTES);
+    expect(file.sha256).toBe(sha256InHex(BYTES));
     expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(phone.hashed).toEqual([{ algorithm: 'SHA-256', text: TEXT }]);
+    expect(phone.hashed).toEqual([{ algorithm: 'SHA-256', bytes: BYTES }]);
+    expect(phone.hashed[0]?.bytes).toBe(BYTES);
   });
 
-  it('answers with the hash the phone worked out, and with nothing stored', async () => {
-    phone.digest = () => Promise.resolve('ab'.repeat(32));
+  it('answers with the hash the phone worked out, written as 64 lower-case hex characters', async () => {
+    // 00, 08, 10 ... f8: bytes under 16 need their zero, and letters stay small.
+    const worked = Uint8Array.from({ length: 32 }, (_unused, index) => index * 8);
+    phone.digest = () => Promise.resolve(worked.buffer);
 
     const file = await readBundledCatalogFile();
 
-    expect(file.sha256).toBe('ab'.repeat(32));
+    expect(file.sha256).toBe('0008101820283038404850586068707880889098a0a8b0b8c0c8d0d8e0e8f0f8');
+  });
+
+  it('hashes every byte it read: a NUL and a character of four bytes are bytes like the others', async () => {
+    // The text of such a file could not be hashed as text everywhere (the
+    // reader that handed text over refused it); its bytes can.
+    const odd = bytesOf(`${TEXT}\u0000["b","pill \u{1F48A}"]\n`);
+    phone.whatACopyHolds = odd;
+
+    const file = await readBundledCatalogFile();
+
+    expect(file.bytes).toBe(odd);
+    expect(file.sha256).toBe(sha256InHex(odd));
+    expect(file.sha256).not.toBe(sha256InHex(BYTES));
   });
 
   it('asks the asset library for the one asset named in catalogAsset.ts', async () => {
@@ -224,7 +254,7 @@ describe('readBundledCatalogFile', () => {
 
     const file = await readBundledCatalogFile();
 
-    expect(file.text).toBe(TEXT);
+    expect(file.bytes).toBe(BYTES);
     expect(phone.removed).toEqual([CACHE_COPY]);
   });
 
@@ -232,7 +262,7 @@ describe('readBundledCatalogFile', () => {
     await readBundledCatalogFile();
     const second = await readBundledCatalogFile();
 
-    expect(second.text).toBe(TEXT);
+    expect(second.bytes).toBe(BYTES);
     expect(phone.copies).toBe(2);
     expect(phone.reads).toEqual([CACHE_COPY, CACHE_COPY]);
     expect(phone.files.has(CACHE_COPY)).toBe(false);
@@ -240,11 +270,11 @@ describe('readBundledCatalogFile', () => {
 
   it('removes nothing when the library already keeps the asset as a file and made no copy', async () => {
     phone.alreadyAFileAt = FILE_IN_THE_APP;
-    phone.files.set(FILE_IN_THE_APP, TEXT);
+    phone.files.set(FILE_IN_THE_APP, BYTES);
 
     const file = await readBundledCatalogFile();
 
-    expect(file.text).toBe(TEXT);
+    expect(file.bytes).toBe(BYTES);
     expect(phone.copies).toBe(0);
     expect(phone.removed).toEqual([]);
     expect(phone.files.has(FILE_IN_THE_APP)).toBe(true);
@@ -254,11 +284,11 @@ describe('readBundledCatalogFile', () => {
   it('removes nothing when the library answers with the address the asset already had', async () => {
     phone.addressInTheApp = FILE_IN_THE_APP;
     phone.addressAfterCopy = FILE_IN_THE_APP;
-    phone.files.set(FILE_IN_THE_APP, TEXT);
+    phone.files.set(FILE_IN_THE_APP, BYTES);
 
     const file = await readBundledCatalogFile();
 
-    expect(file.text).toBe(TEXT);
+    expect(file.bytes).toBe(BYTES);
     expect(phone.removed).toEqual([]);
     expect(phone.files.has(FILE_IN_THE_APP)).toBe(true);
   });
@@ -305,16 +335,16 @@ describe('a read that fails', () => {
   });
 
   it.each([
-    ['half of a pair', '["a","\uD83D"]\n'],
-    ['a whole pair, a character outside the Basic Multilingual Plane', '["a","\uD83D\uDC8A"]\n'],
-    // On Android the text reaches the hash as a C string, which ends at the
-    // first NUL: the phone would hash only what stands before it.
-    ['a NUL, behind which the phone would hash nothing', `${TEXT}\u0000["b","more"]\n`],
-  ])('names the step "text" for a text with %s, and asks for no hash', async (_what, text) => {
-    phone.fileText = text;
+    ['the text of the file', TEXT],
+    ['a buffer and not the bytes in it', bytesOf(TEXT).buffer],
+    ['a list of numbers', [123, 34, 102]],
+    ['nothing', undefined],
+  ])('names the step "read" when what was read is not bytes: %s, and asks for no hash', async (_what, answer) => {
+    phone.whatACopyHolds = answer;
 
-    expectReadError(await failureOf(readBundledCatalogFile()), 'text');
+    expectReadError(await failureOf(readBundledCatalogFile()), 'read');
     expect(phone.hashed).toEqual([]);
+    expect(phone.files.has(CACHE_COPY)).toBe(false);
   });
 
   it('names the step "digest" when the hash cannot be worked out', async () => {
@@ -324,13 +354,14 @@ describe('a read that fails', () => {
   });
 
   it.each([
-    ['upper case', 'AB'.repeat(32)],
-    ['base64', 'q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA='],
-    ['too short', 'ab'.repeat(31)],
-    ['too long', 'ab'.repeat(33)],
-    ['empty', ''],
-    ['with a line end', `${'ab'.repeat(32)}\n`],
-  ])('names the step "digest" for a hash that is not 64 lower-case hex characters: %s', async (_what, digest) => {
+    ['of 20 bytes, as another hash has', new ArrayBuffer(20)],
+    ['of 31 bytes', new ArrayBuffer(31)],
+    ['of 33 bytes', new ArrayBuffer(33)],
+    ['of 64 bytes', new ArrayBuffer(64)],
+    ['of no bytes', new ArrayBuffer(0)],
+    ['written as text', 'ab'.repeat(32)],
+    ['that is nothing', undefined],
+  ])('names the step "digest" for a hash that is not a buffer of 32 bytes: %s', async (_what, digest) => {
     phone.digest = () => Promise.resolve(digest);
 
     expectReadError(await failureOf(readBundledCatalogFile()), 'digest');
@@ -348,10 +379,10 @@ describe('a read that fails', () => {
 
   it('says a different thing for each step', async () => {
     const messages = new Set(
-      (['asset', 'read', 'text', 'digest'] as const).map((step) => new CatalogFileReadError(step).message),
+      (['asset', 'read', 'digest'] as const).map((step) => new CatalogFileReadError(step).message),
     );
 
-    expect(messages.size).toBe(4);
+    expect(messages.size).toBe(3);
   });
 });
 

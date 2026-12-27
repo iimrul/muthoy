@@ -2,13 +2,14 @@
 // (apps/mobile/assets/catalog/), and the manifest beside it.
 //
 // The phone loads the file only when its SHA-256 is the one in the manifest
-// (db/medicineCatalogLoad.ts), and it checks that hash on the file's text:
-// native/catalogFileReader.ts reads the file as text and has the text's own
-// UTF-8 bytes hashed. That is the hash of the file exactly when the file is
-// UTF-8 without a byte-order mark and without a character that the encoding
-// back could change. This file is where that is shown, on the committed
-// bytes, together with what the loader looks at in 25 rows only: here every
-// row is read and made again with the app's own code.
+// (db/medicineCatalogLoad.ts). native/catalogFileReader.ts reads the file's
+// bytes and has those bytes hashed, and the loader decodes them one line at a
+// time with the app's own strict decoder (domain/utf8.ts), never a line
+// longer than CATALOG_LINE_MAX_BYTES. This file shows, on the committed
+// bytes, that the file is one the phone takes: the app's own check says yes
+// to it, and its own decoder reads every line as the platform's strict
+// decoder does. It also does what the loader does for 25 rows only: here
+// every row is read and made again with the app's own code.
 //
 // The medicines are not the app's own data: the file was made from a public
 // data set and is used by the founder's decision of 2026-12-26; the licence
@@ -25,7 +26,10 @@ import {
   readCatalogFileHeader,
   readCatalogFileRow,
 } from "./catalogFile";
+import { CATALOG_LINE_MAX_BYTES, checkCatalogFile } from "./catalogFileCheck";
 import { CATALOG_KEY_RECIPE } from "./catalogRow";
+import { turnsOf } from "./turns";
+import { decodeUtf8 } from "./utf8";
 
 const FOLDER = resolve(process.cwd(), "apps/mobile/assets/catalog");
 
@@ -49,7 +53,9 @@ interface Manifest {
   sha256: unknown;
 }
 
-const bytes = readFileSync(resolve(FOLDER, "medicine-catalog.jsonl"));
+// Plain bytes, as the phone's reader hands them over: what Node reads a file
+// into has search methods of its own.
+const bytes = new Uint8Array(readFileSync(resolve(FOLDER, "medicine-catalog.jsonl")));
 const manifest = JSON.parse(
   readFileSync(resolve(FOLDER, "medicine-catalog.manifest.json"), "utf8"),
 ) as Manifest;
@@ -108,17 +114,37 @@ describe("the catalogue file built into the app", () => {
     expect(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/.test(text)).toBe(false);
   });
 
-  it("holds no character outside the Basic Multilingual Plane, so the phone's reader lets it through", () => {
-    // native/catalogFileReader.ts refuses a text with a surrogate in it: only
-    // without one is "the SHA-256 of the text" the SHA-256 of the file on
-    // every phone. A file that needs such a character needs another reader.
-    expect(/[\uD800-\uDFFF]/.test(strictText())).toBe(false);
+  it("is read by the app's own decoder exactly as the platform's strict decoder reads it", () => {
+    expect(decodeUtf8(bytes, 0, bytes.length)).toBe(strictText());
   });
 
-  it("hashes the same as text as it does as bytes, which is how the phone checks it", () => {
-    const again = new TextEncoder().encode(strictText());
+  it("has no line longer than the loader decodes in one piece", () => {
+    let longest = 0;
+    let lineBegins = 0;
+    for (let at = bytes.indexOf(0x0a); at !== -1; at = bytes.indexOf(0x0a, at + 1)) {
+      longest = Math.max(longest, at - lineBegins);
+      lineBegins = at + 1;
+    }
 
-    expect(sha256Of(again)).toBe(manifest.sha256);
+    expect(longest).toBeGreaterThan(0);
+    expect(longest).toBeLessThanOrEqual(CATALOG_LINE_MAX_BYTES);
+  });
+
+  it("is a file the app's own check says yes to, and that check hands every row line on as it is written", async () => {
+    // The clock stands still: the check is asked for its answer, not for its turns.
+    const turns = turnsOf({ now: () => 0, pause: () => Promise.resolve(), budgetMs: 12 });
+    const wanted = {
+      source: String(manifest.source),
+      sourceVersion: String(manifest.sourceVersion),
+      rows: Number(manifest.rows),
+      sha256: String(manifest.sha256),
+    };
+
+    const checked = await checkCatalogFile({ sha256: sha256Of(bytes), bytes }, wanted, turns);
+
+    if (!checked.ok) throw new Error(`refused: ${checked.reason}`);
+    const handedOn = rowLines().map((_line, rowIndex) => checked.rowLine(rowIndex));
+    expect(handedOn).toEqual(rowLines());
   });
 
   it("ends in one line feed, with no empty line before it", () => {

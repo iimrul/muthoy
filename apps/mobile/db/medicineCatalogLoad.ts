@@ -11,7 +11,9 @@
 //
 // What it holds to:
 //  - a file that is not the one in the manifest is refused before anything is
-//    written, and the rows that are there stay;
+//    written, and the rows that are there stay. The file comes as bytes and
+//    is looked at in turns (domain/catalogFileCheck.ts): finding its lines and
+//    making 25 of its rows again is longer than a phone may be held;
 //  - rows go in at most LOAD_CHUNK_ROWS at a time, one transaction for each,
 //    and whatever waits (a tap, a redraw) gets a turn after every write, the
 //    last one too: the last step is one more write;
@@ -41,14 +43,21 @@ import { db } from "./client";
 import { upsertCatalogRows } from "./medicineCatalogImport";
 import type { StoredCatalogRow } from "./medicineCatalogImport";
 import { medicineCatalog, medicineCatalogImports } from "./schema";
-import { isOwnCatalogRow, readCatalogFileHeader, readCatalogFileRow } from "../domain/catalogFile";
+import { readCatalogFileRow } from "../domain/catalogFile";
+import { checkCatalogFile } from "../domain/catalogFileCheck";
+import type { CatalogFileBytes, CatalogFileRefusal } from "../domain/catalogFileCheck";
 import { uuidV5 } from "../domain/deterministicId";
+import { turnsOf } from "../domain/turns";
 
 /** Rows per transaction: few enough that one write is a short pause on a phone. */
 const LOAD_CHUNK_ROWS = 200;
 
-/** How many rows are made again with the app's own code before anything is written. */
-const SAMPLE_ROWS = 25;
+/**
+ * How long one turn of work may go on before whatever waits gets its turn. A
+ * screen is drawn 60 times a second, so a turn of this length costs it one
+ * picture at most.
+ */
+const TURN_BUDGET_MS = 12;
 
 /** Fixed namespace: a file's row in the ledger gets its id from the file's SHA-256. */
 const LOAD_LEDGER_NAMESPACE = "b7a4c2e9-3f61-5d08-9a47-6e1c0d2f8b35";
@@ -65,12 +74,8 @@ export interface CatalogManifest {
   sha256: string;
 }
 
-/** The file as native/ read it. */
-export interface CatalogFileContent {
-  /** SHA-256 of the bytes that were read, in lower-case hex. */
-  sha256: string;
-  text: string;
-}
+/** The file as native/ read it: its bytes, and the SHA-256 of those bytes. */
+export type CatalogFileContent = CatalogFileBytes;
 
 export interface CatalogLoadInput {
   manifest: CatalogManifest;
@@ -78,8 +83,16 @@ export interface CatalogLoadInput {
   readFile: () => Promise<CatalogFileContent>;
   /** Called after every write with the rows that are in, and the rows of the file. */
   onProgress?: (rowsIn: number, rowsInAll: number) => void;
-  /** Awaited after every write. Left out, it waits for the next turn of the event loop. */
+  /**
+   * Awaited after every write, and whenever a turn of other work is over.
+   * Left out, it waits for the next turn of the event loop.
+   */
   pause?: () => Promise<void>;
+  /**
+   * Milliseconds from a clock that only runs forward: it says when a turn is
+   * over. Left out, the phone's own.
+   */
+  now?: () => number;
 }
 
 /**
@@ -87,7 +100,7 @@ export interface CatalogLoadInput {
  * written. "row" is a line that is not a catalogue row, met after the rows
  * before it went in: those stay, and the next load stops at the same line.
  */
-export type CatalogLoadRefusal = "hash" | "header" | "row-count" | "sample" | "row";
+export type CatalogLoadRefusal = CatalogFileRefusal | "row";
 
 export type CatalogLoadResult =
   | { status: "already-loaded" }
@@ -99,73 +112,6 @@ class IncompleteLoad extends Error {}
 
 /** A line past the sample rows that is not a catalogue row. */
 class NotARow extends Error {}
-
-/** The lines of a file, cut out of its text one at a time. */
-interface FileLines {
-  count: number;
-  at(index: number): string;
-}
-
-/**
- * Null when the text does not end in a line feed. No list of 21,000 lines is
- * made: only where each line begins is kept, so the phone never holds a
- * second copy of the file.
- */
-function linesOf(text: string): FileLines | null {
-  if (!text.endsWith("\n")) return null;
-  const starts = [0];
-  for (let at = text.indexOf("\n"); at !== -1 && at < text.length - 1; at = text.indexOf("\n", at + 1)) {
-    starts.push(at + 1);
-  }
-  return {
-    count: starts.length,
-    at: (index) => text.slice(starts[index] ?? text.length, (starts[index + 1] ?? text.length) - 1),
-  };
-}
-
-/** The first row, the last row and rows spread evenly between them. */
-function sampleRows(rowCount: number): number[] {
-  if (rowCount <= SAMPLE_ROWS) return Array.from({ length: rowCount }, (_unused, index) => index);
-  const picked = new Set<number>();
-  for (let step = 0; step < SAMPLE_ROWS; step += 1) {
-    picked.add(Math.round((step * (rowCount - 1)) / (SAMPLE_ROWS - 1)));
-  }
-  return [...picked];
-}
-
-type Checked =
-  | { ok: true; rowLine: (rowIndex: number) => string }
-  | { ok: false; reason: CatalogLoadRefusal };
-
-/**
- * Is this the file the app was built with? The SHA-256 is what says so. The
- * header, the line count and the sample rows are a second look, with the
- * app's own code, at a file whose hash already fits.
- */
-function checkFile(file: CatalogFileContent, manifest: CatalogManifest): Checked {
-  if (file.sha256 !== manifest.sha256) return { ok: false, reason: "hash" };
-
-  const firstBreak = file.text.indexOf("\n");
-  const header = readCatalogFileHeader(firstBreak === -1 ? file.text : file.text.slice(0, firstBreak));
-  if (!header || header.source !== manifest.source || header.sourceVersion !== manifest.sourceVersion) {
-    return { ok: false, reason: "header" };
-  }
-
-  // A file without rows is refused too: loading it would take every row of
-  // the source away and call that complete.
-  const lines = linesOf(file.text);
-  if (!lines || header.rows < 1 || header.rows !== manifest.rows || lines.count - 1 !== header.rows) {
-    return { ok: false, reason: "row-count" };
-  }
-
-  // Line 0 is the header, so row 0 is line 1.
-  const rowLine = (rowIndex: number): string => lines.at(rowIndex + 1);
-  for (const rowIndex of sampleRows(header.rows)) {
-    const row = readCatalogFileRow(rowLine(rowIndex));
-    if (!row || !isOwnCatalogRow(row)) return { ok: false, reason: "sample" };
-  }
-  return { ok: true, rowLine };
-}
 
 function ledgerIdOf(manifest: CatalogManifest): string {
   return uuidV5(LOAD_LEDGER_NAMESPACE, manifest.sha256);
@@ -373,9 +319,13 @@ function markFailed(ledgerId: string, cursor: number, why: string): void {
   }
 }
 
-/** Rows `from` up to `to` of the file, ready to store. Throws at a line that is not a row. */
+/**
+ * Rows `from` up to `to` of the file, ready to store. Throws at a line that
+ * is not a row: one that cannot be decoded is as little a row as one that is
+ * not nine values.
+ */
 function rowsToStore(
-  rowLine: (rowIndex: number) => string,
+  rowLine: (rowIndex: number) => string | null,
   from: number,
   to: number,
   manifest: CatalogManifest,
@@ -383,7 +333,8 @@ function rowsToStore(
 ): StoredCatalogRow[] {
   const rows: StoredCatalogRow[] = [];
   for (let rowIndex = from; rowIndex < to; rowIndex += 1) {
-    const row = readCatalogFileRow(rowLine(rowIndex));
+    const line = rowLine(rowIndex);
+    const row = line === null ? null : readCatalogFileRow(line);
     if (!row) throw new NotARow(`Row ${rowIndex + 1} of the file is not a catalogue row`);
     rows.push({
       ...row,
@@ -401,16 +352,26 @@ function nextTurn(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** It only runs forward, also when somebody sets the phone's time of day back. */
+function clockOfThePhone(): number {
+  return performance.now();
+}
+
 async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
   const { manifest } = input;
   if (isLoaded(manifest)) return { status: "already-loaded" };
 
-  const checked = checkFile(await input.readFile(), manifest);
+  const pause = input.pause ?? nextTurn;
+  const turns = turnsOf({ now: input.now ?? clockOfThePhone, pause, budgetMs: TURN_BUDGET_MS });
+  const file = await input.readFile();
+  // The read ends in work that cannot give way (the copy of the bytes, their
+  // hash), so whatever waited through it goes before the file is looked at.
+  if (turns.due()) await turns.rest();
+  const checked = await checkCatalogFile(file, manifest, turns);
   if (!checked.ok) return { status: "refused", reason: checked.reason };
 
   const ledgerId = ledgerIdOf(manifest);
   const place = beginOrGoOn(manifest);
-  const pause = input.pause ?? nextTurn;
   let cursor = place.cursor;
   try {
     while (cursor < manifest.rows) {

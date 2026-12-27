@@ -83,17 +83,43 @@ describe('Catalogue load from the file built into the app', () => {
     return records;
   }
 
-  function sha256Of(text: string): string {
-    return createHash('sha256').update(text, 'utf8').digest('hex');
+  const encoder = new TextEncoder();
+
+  function sha256Of(bytes: Uint8Array): string {
+    return createHash('sha256').update(bytes).digest('hex');
   }
 
-  /** A file as the app holds it: its text, and the manifest built beside it. */
-  function fileOf(text: string, source: string, sourceVersion: string, rows: number): LoadInput & { text: string } {
-    const sha256 = sha256Of(text);
+  /**
+   * The clock of nearly every load here stands still, so none of its turns
+   * ever ends: such a load rests only where a load always rests.
+   */
+  const standingClock = (): number => 0;
+
+  /** A clock that is a second further every time it is read: every turn is over at once. */
+  function hurriedClock(): () => number {
+    let time = 0;
+    return () => {
+      time += 1000;
+      return time;
+    };
+  }
+
+  /**
+   * A file as the app holds it: its bytes, and the manifest built beside
+   * them. The bytes are those of the text, unless a test hands in others.
+   */
+  function fileOf(
+    text: string,
+    source: string,
+    sourceVersion: string,
+    rows: number,
+    bytes: Uint8Array = encoder.encode(text),
+  ): LoadInput & { text: string } {
+    const sha256 = sha256Of(bytes);
     return {
       text,
       manifest: { source, sourceVersion, rows, sha256 },
-      readFile: () => Promise.resolve({ sha256, text }),
+      readFile: () => Promise.resolve({ sha256, bytes }),
     };
   }
 
@@ -102,7 +128,7 @@ describe('Catalogue load from the file built into the app', () => {
   }
 
   function load(file: LoadInput, extra: Partial<LoadInput> = {}): Promise<LoadResult> {
-    return loadBundledCatalog({ manifest: file.manifest, readFile: file.readFile, ...extra });
+    return loadBundledCatalog({ manifest: file.manifest, readFile: file.readFile, now: standingClock, ...extra });
   }
 
   function storedRows(source: string): StoredRow[] {
@@ -785,7 +811,10 @@ describe('Catalogue load from the file built into the app', () => {
     const refused: [string, string, () => LoadInput][] = [
       ['whose bytes have another SHA-256 than the app was built with', 'hash', () => ({
         manifest: next.manifest,
-        readFile: () => Promise.resolve({ sha256: sha256Of(`${next.text} `), text: `${next.text} ` }),
+        readFile: () => {
+          const bytes = encoder.encode(`${next.text} `);
+          return Promise.resolve({ sha256: sha256Of(bytes), bytes });
+        },
       })],
       ['whose header names another source', 'header', () => {
         const other = prepared('load-refuse-other', '2', nextRecords);
@@ -826,7 +855,7 @@ describe('Catalogue load from the file built into the app', () => {
       const before = JSON.stringify(storedRows('load-refuse'));
       const candidate = candidateOf();
 
-      const result = await loadBundledCatalog(candidate);
+      const result = await load(candidate);
 
       expect(result).toEqual({ status: 'refused', reason });
       expect(JSON.stringify(storedRows('load-refuse'))).toBe(before);
@@ -839,10 +868,57 @@ describe('Catalogue load from the file built into the app', () => {
       // second row, which lies between the first row and the next one looked at.
       const candidate = nextWith((line, index) => (index === 2 ? changedAfterItWasMade(line) : line));
 
-      const result = await loadBundledCatalog(candidate);
+      const result = await load(candidate);
 
       expect(result).toEqual({ status: 'loaded', rows: 60, resumedFrom: 0 });
       expect(storedRow('Vendra 102')?.generic_name).toBe('Dalim');
+    });
+  });
+
+  describe('a load on a phone whose clock says that every turn is over', () => {
+    it('lets whatever waited through the reading of the file go first, before it looks at the file', async () => {
+      const small = prepared('load-turn-read', '1', madeUp('Ostrel', 1, 5));
+      // The first row is refused, so no rest of the rows looked at is counted.
+      const changed = small.text.split('\n').map((line, index) => (index === 1 ? changedAfterItWasMade(line) : line));
+      const file = fileOf(changed.join('\n'), 'load-turn-read', '1', 5);
+      let rests = 0;
+
+      const result = await load(file, {
+        now: hurriedClock(),
+        pause: () => {
+          rests += 1;
+          return Promise.resolve();
+        },
+      });
+
+      expect(result).toEqual({ status: 'refused', reason: 'sample' });
+      expect(rests).toBe(1);
+    });
+
+    it('rests after every row it looks at, before anything is written', async () => {
+      const file = prepared('load-turn-check', '1', madeUp('Tavrin', 1, 60));
+      let restsBeforeTheFirstRow = 0;
+
+      const result = await load(file, {
+        now: hurriedClock(),
+        pause: () => {
+          if (brandsOf('load-turn-check').length === 0) restsBeforeTheFirstRow += 1;
+          return Promise.resolve();
+        },
+      });
+
+      expect(result).toEqual({ status: 'loaded', rows: 60, resumedFrom: 0 });
+      // One after the file was read, and one after each of the 25 rows.
+      expect(restsBeforeTheFirstRow).toBe(26);
+    });
+
+    it('stops without a word in the ledger when the rest it takes before the first write fails', async () => {
+      const file = prepared('load-turn-stop', '1', madeUp('Welmar', 1, 60));
+
+      await expect(load(file, { now: hurriedClock(), pause: stopped })).rejects.toThrow('stopped');
+
+      expect(ledgerOf(file)).toEqual([]);
+      expect(brandsOf('load-turn-stop')).toEqual([]);
     });
   });
 
@@ -876,6 +952,22 @@ describe('Catalogue load from the file built into the app', () => {
       expect(result).toEqual({ status: 'refused', reason: 'row' });
       expect(storedRow('Gomira 1')?.pack_size).toBe('kept');
       expect(brandsOf('load-badrow')).toHaveLength(200);
+    });
+
+    it('takes a line whose bytes are not UTF-8 for a line that is not a row', async () => {
+      const text = prepared('load-badbytes', '1', madeUp('Hexoral', 1, 450)).text;
+      const bytes = encoder.encode(text);
+      // One byte inside line 309 becomes 0xff, which no UTF-8 holds.
+      const lineBegins = encoder.encode(text.split('\n').slice(0, 309).map((line) => `${line}\n`).join('')).length;
+      bytes[lineBegins + 5] = 0xff;
+      const unreadable = fileOf(text, 'load-badbytes', '1', 450, bytes);
+
+      const result = await load(unreadable);
+
+      expect(result).toEqual({ status: 'refused', reason: 'row' });
+      expect(brandsOf('load-badbytes')).toHaveLength(200);
+      expect(ledgerOf(unreadable)).toMatchObject([{ status: 'failed', row_count: 200, imported_rows: 200 }]);
+      expect(String(ledgerOf(unreadable)[0]?.error)).toContain('309');
     });
   });
 
@@ -921,12 +1013,12 @@ describe('Catalogue load from the file built into the app', () => {
     const readFile: LoadInput['readFile'] = () => {
       reads += 1;
       return new Promise((resolveFile) => {
-        handOver = () => resolveFile({ sha256: file.manifest.sha256, text: file.text });
+        handOver = () => resolveFile({ sha256: file.manifest.sha256, bytes: encoder.encode(file.text) });
       });
     };
 
-    const first = loadBundledCatalog({ manifest: file.manifest, readFile });
-    const second = loadBundledCatalog({ manifest: file.manifest, readFile });
+    const first = loadBundledCatalog({ manifest: file.manifest, readFile, now: standingClock });
+    const second = loadBundledCatalog({ manifest: file.manifest, readFile, now: standingClock });
     await new Promise((resolveTurn) => setTimeout(resolveTurn, 0));
     handOver?.();
     const [firstAnswer, secondAnswer] = await Promise.all([first, second]);

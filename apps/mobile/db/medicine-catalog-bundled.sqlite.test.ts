@@ -46,13 +46,12 @@ function manifestOfTheBuild(): BuiltWith {
 
 /**
  * The file as the phone's reader hands it over (native/catalogFileReader.ts):
- * its text, and the SHA-256 of that text's own UTF-8 bytes.
+ * its bytes, and the SHA-256 of those bytes. Plain bytes, as on a phone: what
+ * Node reads a file into has search methods of its own.
  */
-function fileAsThePhoneReadsIt(): { sha256: string; text: string } {
-  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-    readFileSync(resolve(FOLDER, 'medicine-catalog.jsonl')),
-  );
-  return { sha256: createHash('sha256').update(text, 'utf8').digest('hex'), text };
+function fileAsThePhoneReadsIt(): { sha256: string; bytes: Uint8Array } {
+  const bytes = new Uint8Array(readFileSync(resolve(FOLDER, 'medicine-catalog.jsonl')));
+  return { sha256: createHash('sha256').update(bytes).digest('hex'), bytes };
 }
 
 function rowsOf(source: string): number {
@@ -92,7 +91,8 @@ describe('The catalogue file of this build, loaded by the app itself', () => {
 
   it('finds a medicine of the file by the name it is sold under', async () => {
     // The first medicine of the file, whichever that is.
-    const firstRow = JSON.parse(fileAsThePhoneReadsIt().text.split('\n', 2)[1] ?? '[]') as unknown[];
+    const text = readFileSync(resolve(FOLDER, 'medicine-catalog.jsonl'), 'utf8');
+    const firstRow = JSON.parse(text.split('\n', 2)[1] ?? '[]') as unknown[];
     const brandName = String(firstRow[1]);
 
     const found = await searchCatalog(brandName);

@@ -1,42 +1,36 @@
-// native/catalogFileReader.ts — the text of the medicine catalogue file that
-// this build carries, and the SHA-256 of that text, for the loader
+// native/catalogFileReader.ts — the bytes of the medicine catalogue file that
+// this build carries, and the SHA-256 of those bytes, for the loader
 // (db/medicineCatalogLoad.ts). The only reader of that file, and the file
 // named in native/catalogAsset.ts is the only one it reads.
 //
 // The file is inside the app (an Android raw resource; in a development build
 // Metro serves it). The asset library copies it into the cache folder, the
-// copy is read once as text, the phone hashes that text's own UTF-8 bytes,
-// and the copy is removed. The loader takes the text only when that hash is
-// the manifest's, so a text that the read changed in any way is refused there.
+// copy is read once as bytes, the phone hashes those bytes, and the copy is
+// removed. The loader takes the bytes only when that hash is the manifest's,
+// so a file that the read changed in any way is refused there.
 //
-// Why the hash of the text is the hash of the file: the committed file is
-// UTF-8 without a byte-order mark, and holds no NUL and no character outside
-// the Basic Multilingual Plane (domain/bundledCatalogFile.test.ts shows it on
-// the committed bytes), so encoding its text gives back the bytes that were
-// read. Two things are not hashed the same way everywhere. Half of a
-// surrogate pair has no single encoding. And on Android the text reaches the
-// hash as a C string, which ends at the first NUL: the hash would then be of
-// the part before it and not of the text. A text that holds either is
-// therefore not that file, and is refused here under its own step, before
-// any hash is asked for.
+// Bytes and not text: the hash is then of exactly what the loader goes on to
+// decode, whatever the file holds, and nothing has to be said about what a
+// text may contain. A text of the whole file would also have to cross from
+// native code in one piece, which holds the phone for most of a second; the
+// bytes are read outside the app's own thread and cross as one copy.
 //
 // A failure names the step that failed and nothing of the phone: no address
 // and no cause. The caller reports it (services/catalogStart.ts), and
 // monitoring takes the error's name only (domain/errorRedaction.ts).
 
 import { Asset } from "expo-asset";
-import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
+import { CryptoDigestAlgorithm, digest } from "expo-crypto";
 import { File } from "expo-file-system";
 import type { CatalogFileContent } from "../db/medicineCatalogLoad";
 import { CATALOG_ASSET_MODULE } from "./catalogAsset";
 
-export type CatalogFileReadStep = "asset" | "read" | "text" | "digest";
+export type CatalogFileReadStep = "asset" | "read" | "digest";
 
 const WHAT_FAILED: Record<CatalogFileReadStep, string> = {
   asset: "The catalogue file of this build could not be made ready",
   read: "The catalogue file of this build could not be opened",
-  text: "The catalogue text is not the text of this build",
-  digest: "The SHA-256 of the catalogue text could not be worked out",
+  digest: "The SHA-256 of the catalogue file could not be worked out",
 };
 
 export class CatalogFileReadError extends Error {
@@ -50,9 +44,7 @@ export class CatalogFileReadError extends Error {
 }
 
 const A_FILE_OF_THE_PHONE = "file://";
-const A_NUL = "\u0000";
-const A_SURROGATE = /[\uD800-\uDFFF]/;
-const SHA256_IN_HEX = /^[0-9a-f]{64}$/;
+const SHA256_BYTES = 32;
 
 interface FileOfTheAsset {
   asset: Asset;
@@ -77,27 +69,38 @@ async function fileOfTheAsset(): Promise<FileOfTheAsset> {
   }
 }
 
-async function textOf(uri: string): Promise<string> {
+async function bytesOf(uri: string): Promise<Uint8Array<ArrayBuffer>> {
+  let bytes: Uint8Array<ArrayBuffer>;
   try {
-    return await new File(uri).text();
+    bytes = await new File(uri).bytes();
   } catch {
     throw new CatalogFileReadError("read");
   }
+  // The loader reads single bytes out of it. Anything else the library might
+  // answer with one day would be read as a file of another length.
+  if (!(bytes instanceof Uint8Array)) throw new CatalogFileReadError("read");
+  return bytes;
 }
 
-async function sha256Of(text: string): Promise<string> {
-  let digest: unknown;
+function inHex(bytes: Uint8Array): string {
+  let hex = "";
+  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+  return hex;
+}
+
+async function sha256Of(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  let hash: unknown;
   try {
-    digest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, text);
+    hash = await digest(CryptoDigestAlgorithm.SHA256, bytes);
   } catch {
     throw new CatalogFileReadError("digest");
   }
   // The loader compares two strings. A hash in another form would be a wrong
   // hash on every phone, and nobody could tell why.
-  if (typeof digest !== "string" || !SHA256_IN_HEX.test(digest)) {
+  if (!(hash instanceof ArrayBuffer) || hash.byteLength !== SHA256_BYTES) {
     throw new CatalogFileReadError("digest");
   }
-  return digest;
+  return inHex(new Uint8Array(hash));
 }
 
 /**
@@ -125,9 +128,8 @@ function removeCopy(file: FileOfTheAsset): void {
 export async function readBundledCatalogFile(): Promise<CatalogFileContent> {
   const file = await fileOfTheAsset();
   try {
-    const text = await textOf(file.uri);
-    if (text.includes(A_NUL) || A_SURROGATE.test(text)) throw new CatalogFileReadError("text");
-    return { sha256: await sha256Of(text), text };
+    const bytes = await bytesOf(file.uri);
+    return { sha256: await sha256Of(bytes), bytes };
   } finally {
     // Only a copy made for this read. A file that was there before it (the
     // app's own file, where the platform keeps assets as files) is not ours.
