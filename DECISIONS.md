@@ -9433,3 +9433,71 @@ nothing of a shop); that needs his yes.
   says DEV first; that is put to him before any build. Rule 13: one job;
   two neighbours that would have been quick were left (decision 6). Rule
   16: nothing ran against a server; no build was made.
+
+## 2026-12-28 — The close fault at the last step of "Restore from server": read further in the code; a restart does not get past it; nothing changed
+
+- **What this entry is.** The first entry of 2026-12-28 recorded a fault
+  found beside the catalogue's work: the app's default close of its
+  database is not safe after a search index (FTS5) was used, and that close
+  is the last step of "Restore from server". It left open what a restart
+  does. That is read now, on main `9a5b503`. No code is changed, and nothing
+  was run on a phone or an emulator.
+- **The connection that is closed has always used a search index, with or
+  without the catalogue.** The restore opens its new file with the live
+  options (`db/client.ts`, `initializeDatabaseFileForRecovery`), so
+  expo-sqlite's walk over every statement runs at its close. On that
+  connection the migrations make two FTS5 tables (`medicines_fts` of
+  migration 0001 and the catalogue's of 0032); the download writes the
+  shop's medicines, whose triggers write `medicines_fts`; and the check
+  before the swap runs the index's own integrity check and a MATCH
+  (`db/encryptionVerify.ts`, `verifyMedicinesFtsSearchable`). In the PC
+  runs a connection that had made, written or searched an FTS5 table died
+  in the close after the walk every time (7 of 7, heap corruption), and a
+  reopened connection that had not touched one closed cleanly. The PC runs
+  used plain SQLite 3.50.4; the phone has SQLCipher's 3.49.1.
+- **The code's own comments record it on a device.** Two comments of H-3:
+  `db/encryptionEnvironment.ts` (on a device the walk never returned for
+  the written, encrypted, checkpointed file: first a spin of the app's
+  thread at full load, then a block that ended with the system stopping
+  the app) and `db/encryptionVerify.ts` (a close that hung on a device in
+  the H-3 test stage; it names the same walk and says that the live
+  connection still performs it). The remedy then was to switch the walk off
+  for the short-lived connections and to avoid one kind of query. The
+  restore's connection kept the walk. I found no record, in this file or in
+  my notes, of a restore that was run to its end on a phone.
+- **Two closes, and what each costs.**
+  1. *Before the swap* (`promoteHydratedRecoveryDatabase`): after the
+     download and the checks, the new file's connection is closed so that
+     the files can be renamed. If the app hangs or dies here, nothing has
+     been renamed: the old locked file is still the main file, and the key
+     recovery is still marked as begun. The next start therefore shows the
+     same screen. A second "Restore from server" finds no archived old
+     file, throws the downloaded file away and downloads everything again
+     (`openDatabaseRecoveryTarget`: "restart the explicit full pull"), and
+     comes to the same close. So if the fault occurs there every time, as
+     it did on the PC, the restore cannot be finished on that install.
+  2. *After the restore is complete* (`recoverDatabaseFromServer`, once the
+     key recovery is marked complete). If the app dies here, the next start
+     opens the new database normally. This one costs one closed app.
+  A hang or a crash inside the close cannot be caught by the app's code.
+- **The way out for an Owner who is stuck.** Remove the app, install it
+  again, sign in. That is the new-phone path, which fills the phone from
+  the server without that close; it passed on DEV on the second device (an
+  emulator). What the locked phone held and had not sent is lost either
+  way, as it is with a restore that works: the old file cannot be read
+  without its key.
+- **Who can meet it.** Only an Owner whose phone shows "Local database is
+  locked" and who presses "Restore from server". No sale, no sync and no
+  ordinary start closes the live connection.
+- **Direction of a fix** (not a plan; rule 10 asks for a plan and a yes).
+  In the PC runs, letting go of the connection's own statements and closing
+  without the blanket walk closed cleanly every time; switching the walk
+  off alone did not (the close is refused while statements are left).
+  First a reproduction on a DEV emulator, never on the founder's phone.
+- **Still needs a yes.** The reproduction on a DEV emulator, and after it
+  the plan for the fix.
+- **CLAUDE.md check.** Rule 10: database code, so nothing is touched without
+  a plan and a yes. Rule 12: restore from the cloud is part of Beta, which
+  is why this is put to the founder now and not left in a list. Rule 13: it
+  is outside the catalogue's task, so it is named and left. Rule 16:
+  nothing ran against a server.
