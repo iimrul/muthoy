@@ -7692,3 +7692,73 @@ The founder (2026-12-26), answering the four questions of the 2026-12-24 plan:
   - Still open from 2026-12-15: what "ফ্রি এবং প্রোডাকশন সব একই এডমিন প্যানেলে" means,
     owner names on /accounts, and whether 72 hours is right for a one-time
     password.
+
+## 2026-12-27 — #46 merged; a phone that was closed for long gets its updates again (migration 52, on DEV)
+
+The founder (2026-12-27): "#46 মার্জ করো, আর ফোনের সিঙ্ক সমস্যাটা DEV-এ ঠিক করো"
+
+- **#46 is merged.** main = a4c8b1f, 06:34. CI on main passed. PROD was not touched.
+- **Rule 10 (approval).** That sentence covers this fix on DEV. Merging it and
+  putting it on PROD are two more questions.
+- **What was wrong.**
+  - A phone is sent rows in the order of their last change. A medicine that is
+    edited later therefore comes after the batches, stock movements and sales that
+    name it.
+  - When more than one page (500 rows) lies between, a phone that was closed all
+    that time is sent a batch without its medicine. Its database refuses the page,
+    and the next pull brings the same page. It receives nothing more until its user
+    signs out and in. Its own sales still go up.
+  - It is wider than the entry above says. It is not about uploads: any phone that
+    stays closed while its shop makes more than 500 changes can meet it, on PROD
+    too, and through a customer, a supplier or a staff member as well.
+  - A first sign-in could fail in the same way, when something was sold within the
+    same two seconds.
+- **The fix.** One database function. A page now brings along the rows that its own
+  rows name and that would only come later.
+  - No app build, and no deploy of `sync` either. The entry above expected one; it
+    turned out not to be needed.
+  - Nobody is sent more than before: the same shop, the same tables, and without
+    `sale_history` only their own sales.
+  - Such a row comes twice, early and at its own place. The phone skips the second.
+  - Cost on DEV: a page of the biggest shop took 114 ms, now 119 ms. In the worst
+    order tried, its whole pull was 19 pages instead of 16.
+- **Seen on DEV.** Migration 52 went on at 08:06 (51 to 52). No row changed, and only
+  `service_role` may call the pull.
+  - Before: one of the 1,500 TEST medicines was edited. A phone closed since before
+    the upload tried twice: "FOREIGN KEY constraint failed", 0 of 1,500 medicines,
+    and its place did not move.
+  - After: the same phone, and a staff member's, each got all 1,500 medicines, 3,000
+    batches and 161,820 pieces on the first try, the edited one with its new text.
+  - An ordinary first sign-in to a shop with sales gives exactly the server's rows:
+    359 of 359 for the owner, 179 of 179 for a cashier, no difference in stock.
+  - These phones were the app's own sync code on a real SQLite on this computer,
+    with DEV's own function. **Not seen yet on a real phone.**
+- **Checks.** The tests failed first (17 of 22), then the function was written. The
+  phone's foreign keys are read from the app's own migrations, so a new link in the
+  app that is missing here fails a test. 23 versions of the function with one rule
+  taken out were each caught. Two independent reviews found no critical, high or
+  medium fault in the migration. The database suites around the sync and the
+  migrations pass here; one test fails on Windows only, as before:
+  `h9-prod-preflight.test.ts`, "refuses a policy whose line endings alone differ".
+- **Changed on purpose.** Two tests of the credit contract expected that a paged pull
+  never sends a row twice. They now ask for every row once at its own place and in
+  order, and for early copies to be masked like the row itself.
+- **Known, left as is.**
+  - A first sign-in within two seconds of a change to the shop's own row (its name,
+    its plan) still fails once. The next try works.
+  - A row with an unsent edit on the phone can be counted twice in "seen again".
+- **Found on the way, older than this and not touched.** Both were tried on the app's
+  own code. Each needs its own yes.
+  - **A cashier who may sell but whose "View Stock" was switched off.** The server
+    then sends their phone sales and stock movements, but not the medicines and
+    batches these name. A new phone cannot sign in. A phone in use stops receiving
+    as soon as a new medicine comes. One tap in the staff screen is enough. Until it
+    is fixed, leave "View Stock" on for everyone who sells.
+  - **An archived batch comes back on a new phone,** with 0 pieces, and its medicine
+    too if that was archived as well. The phone takes an old stock movement for a
+    new one.
+- **Waiting for the founder.**
+  - Merging the pull request of this fix (`fix/pull-sends-parents`).
+  - PROD: migrations 50, 51 and 52, in that order.
+  - What a cashier without "View Stock" should get, and the fix for it.
+  - The points of the entry above that are still open.
