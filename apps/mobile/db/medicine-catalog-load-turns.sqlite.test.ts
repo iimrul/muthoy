@@ -578,6 +578,76 @@ describe('The turns of a load of the catalogue file', () => {
     });
   });
 
+  describe('the work of a load before its first row, on a phone whose clock says that every turn is over at once', () => {
+    /** The statements a load makes once, for all its turns: those that store rows, the merge, the one that moves its place. */
+    const isOfTheTurns = (sql: string): boolean => storesRows(sql) || mergesTheIndex(sql) || movesThePlace(sql);
+
+    it('gives way once the ledger says that the load has begun, and once more when its statements are made', async () => {
+      const file = prepared('turns-first', '1', madeUp('Nolvara', 1, 40));
+      const atRests: { ledger: unknown; statementsMade: number; stored: number }[] = [];
+
+      const { answer, watch } = await watching((seen) =>
+        load(file, {
+          now: hurriedClock(),
+          pause: () => {
+            atRests.push({
+              ledger: ledgerOf(file)?.status,
+              statementsMade: seen.prepared.filter(isOfTheTurns).length,
+              stored: countOf('turns-first'),
+            });
+            return Promise.resolve();
+          },
+        }),
+      );
+      const statementsOfTheTurns = watch.prepared.filter(isOfTheTurns).length;
+      // While the file is looked at, the ledger has no row of it yet.
+      const beforeTheFirstRow = atRests.filter((rest) => rest.ledger === 'running' && rest.stored === 0);
+
+      expect(answer).toEqual({ status: 'loaded', rows: 40, resumedFrom: 0 });
+      expect(statementsOfTheTurns).toBeGreaterThan(2);
+      // The write that begins a load, the making of its statements and its
+      // first turn of rows are three pieces of work, not one: whatever waited
+      // through one of them goes before the next.
+      expect(beforeTheFirstRow).toEqual([
+        { ledger: 'running', statementsMade: 0, stored: 0 },
+        { ledger: 'running', statementsMade: statementsOfTheTurns, stored: 0 },
+      ]);
+    });
+
+    it.each([
+      ['the ledger says that the load has begun', 'Nelmora', false],
+      ['its statements are made', 'Orvanta', true],
+    ] as const)(
+      'tells the ledger why it stopped when the rest it takes once %s fails, and loads the file the time after',
+      async (_when, brand, theStatementsAreMade) => {
+        const source = `turns-first-${brand}`;
+        const file = prepared(source, '1', madeUp(brand, 1, 40));
+        let asked: string[] = [];
+
+        const stoppedLoad = watching((seen) => {
+          asked = seen.asked;
+          return load(file, {
+            now: hurriedClock(),
+            pause: () => {
+              const hasBegun = ledgerOf(file)?.status === 'running';
+              const isThatRest = hasBegun && seen.prepared.some(isOfTheTurns) === theStatementsAreMade;
+              return isThatRest ? Promise.reject(new Error('stopped')) : Promise.resolve();
+            },
+          });
+        });
+
+        await expect(stoppedLoad).rejects.toThrow('stopped');
+        // No row is in, and the index was not told that the load does its merging.
+        expect(countOf(source)).toBe(0);
+        expect(asked.filter((sql) => /'automerge'/.test(sql))).toEqual([]);
+        expect(ledgerOf(file)).toMatchObject({ status: 'failed', row_count: 0, imported_rows: 0, error: 'stopped' });
+
+        expect(await load(file)).toEqual({ status: 'loaded', rows: 40, resumedFrom: 0 });
+        expect(countOf(source)).toBe(40);
+      },
+    );
+  });
+
   describe('a load that is stopped between two turns, in the middle of the file', () => {
     const file = prepared('turns-stop', '1', madeUp('Brivan', 1, 500));
     let placeWhenStopped = 0;

@@ -899,19 +899,20 @@ describe('Catalogue load from the file built into the app', () => {
 
     it('rests after every row it looks at, before anything is written', async () => {
       const file = prepared('load-turn-check', '1', madeUp('Tavrin', 1, 60));
-      let restsBeforeTheFirstRow = 0;
+      let restsBeforeTheFirstWrite = 0;
 
       const result = await load(file, {
         now: hurriedClock(),
         pause: () => {
-          if (brandsOf('load-turn-check').length === 0) restsBeforeTheFirstRow += 1;
+          // The first write of a load is the row of its ledger.
+          if (ledgerOf(file).length === 0) restsBeforeTheFirstWrite += 1;
           return Promise.resolve();
         },
       });
 
       expect(result).toEqual({ status: 'loaded', rows: 60, resumedFrom: 0 });
       // One after the file was read, and one after each of the 25 rows.
-      expect(restsBeforeTheFirstRow).toBe(26);
+      expect(restsBeforeTheFirstWrite).toBe(26);
     });
 
     it('stops without a word in the ledger when the rest it takes before the first write fails', async () => {

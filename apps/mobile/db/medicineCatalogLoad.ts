@@ -21,8 +21,9 @@
 //    used, or when it holds LOAD_TURN_MAX_ROWS rows on a phone whose clock
 //    does not move. Whatever waits (a tap, a redraw) gets its turn after
 //    every one of them, the last one too: the last step is more work, and
-//    it is done in turns as well. How a turn writes is in
-//    db/medicineCatalogWrite.ts;
+//    it is done in turns as well. Before the first of them, the write
+//    that begins a load and the making of its statements give way too.
+//    How a turn writes is in db/medicineCatalogWrite.ts;
 //  - a load that was stopped goes on from its last turn the next time: its
 //    place is kept in the ledger, in the same transaction as the rows. One
 //    that was stopped in its last step goes on with that step;
@@ -557,9 +558,15 @@ async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
   const place = beginOrGoOn(manifest);
   let cursor = place.cursor;
   try {
+    // The write that begins a load and the making of its statements are
+    // work of their own: after each of them, whatever waits goes first when
+    // the time of a turn is used. Run on into the first turn of rows, they
+    // were the longest stretch of a load.
+    if (turns.due()) await turns.rest();
     const writes = openCatalogWrites();
     const keepPlace = placeKeeperOf(ledgerId);
     const load: Load = { manifest, ledgerId, stamp: place.stamp, writes, turns, restAfter: restsOf(writes, turns) };
+    if (turns.due()) await turns.rest();
     // The turns go on after the last row while the index is owed a merge.
     while (cursor < manifest.rows || writes.owesMerges()) {
       // `cursor` moves only when a turn is over: a turn that throws wrote nothing.
