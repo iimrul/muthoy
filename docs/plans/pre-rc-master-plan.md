@@ -293,10 +293,10 @@ Remaining work, no more:
 | Owner / account overview | `billing_accounts`, owner `users` | one Owner may own many shops |
 | Subscription / tier state | `subscriptions`, `plan_offerings` | show Trial vs Free/Pro/Ultra, grace, expiry |
 | Revenue / MRR view | `payment_orders` + subscriptions | integer paisa, `formatMoney`, no client math |
-| Shop drill-down | shops + sales + staff + entitlement | read-only |
+| Shop drill-down | shops + sales + staff + entitlement | read-only, except "Add medicines from a sheet" (founder 2026-12-26, migration 51) |
 | Staff / shop status | `users`, shop status | active / deactivated / plan-suspended / commercially suspended |
 | Entitlement / commercial status | server entitlement | mirrors the mobile authority, never a second source |
-| Support / admin actions | new server actions | the only writes; each needs RBAC + audit log; scope tightly (e.g. resend/repair, not money edits) |
+| Support / admin actions | new server actions | the only writes; each needs RBAC + audit log; scope tightly (e.g. resend/repair, not money edits). The one that writes a shop's own rows is `admin_upload_medicines` (migration 51), and it only adds |
 | Fixed shop location + map | `shops.latitude/longitude` | requires P-2 writer first |
 
 Every new table read needs a matching `service_role` SELECT grant —

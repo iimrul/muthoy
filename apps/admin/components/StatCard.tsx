@@ -1,3 +1,8 @@
+// A plain figure with a caller-written caption: for counts and facts that are
+// NOT in the §5.2 metric manifest. A money or manifest figure belongs in
+// `MetricTile` (components/PageParts.tsx), which takes its caption from the
+// manifest; a refund-adjusted pharmacy figure belongs in `NetSalesCard`.
+
 interface StatCardProps {
   label: string;
   value: string;
@@ -12,9 +17,11 @@ interface StatCardProps {
 export default function StatCard({ label, value, hint, isMoney = false }: StatCardProps) {
   return (
     <section className="admin-metric">
-      <h2 className="text-sm font-medium text-midGray">{label}</h2>
-      <p className={`mt-2 text-3xl text-richBlack ${isMoney ? 'font-mono' : 'font-sans font-semibold'}`}>{value}</p>
-      <p className="mt-1 text-xs text-midGray">{hint}</p>
+      <div className="admin-metric-main">
+        <h2 className="admin-metric-caption text-sm text-midGray">{label}</h2>
+        <p className={'admin-metric-value ' + (isMoney ? 'font-mono' : 'font-sans')}>{value}</p>
+        <p className="admin-metric-note">{hint}</p>
+      </div>
     </section>
   );
 }

@@ -7328,3 +7328,367 @@ The founder asked (2026-12-07): "সকল কিছু কি ঠিকমত�
   entry of its own. It had happened by 2026-11-25, when the first PROD shop
   was registered. When it was done, and what was checked, is not recorded
   here.
+
+## 2026-12-15 — Admin panel redesign: built and reviewed on a branch; three decisions wait for the founder
+
+The founder asked (2026-12-08): "এডমিন প্যনেল এখনো সুন্দর হয় নি। সব কিছু
+ফাংশনাল ও না। আর অনেক হিজিবিজি। … নতুন কোন এডমিনকে এক্সেস দেওয়ার কোন
+অপশন নেই। … তুমি আমাকে সুন্দর ফাংশনাল এবং ওয়েল সিকিওরিটির একটি এডমিন
+প্যানেল করে দাও। … তুমি তারপর আমাকে ওপেন করে দেখাও কেমন হয়েছে এবং কি কি
+চেঞ্জ করেছো।"
+
+- **Scope.** The redesign and the add-admin option are Volume 5 P1 ("Full
+  Admin"), not P0; built because the founder asked. Only `apps/admin`
+  changed. No query, sign-in, middleware, API route, database or money
+  calculation changed, and DEV and PROD were not touched.
+- **Where it is.** Branch `feat/admin-redesign-20261208` from main `d7d4397`:
+  `bf9c46c` (redesign), `896a03d` (what-if held), `a9610b0` (review fixes),
+  `d0e34ab` (same-page links) and this entry. Pushed; no PR opened.
+- **What the reader sees.**
+  - All 16 pages, sign-in included, rebuilt from one kit: a green hero,
+    white cards, plain words instead of codes, and empty and error states
+    that say what to do next.
+  - Every chart states its point in one sentence and has a "Show numbers"
+    table, so nothing is told by colour alone.
+  - English | বাংলা switch (Hind Siliguri for Bengali script) and
+    day / night / system appearance.
+  - A grouped sidebar, a phone-width layout, and tables that scroll sideways
+    only.
+  - "Try a role" on /admins shows what each role can open, built from the
+    real role rules; it stores nothing. A preview on /accounts/[id] shows the
+    dates a plan grant will set before it is given.
+  - A browser-tab icon and security headers (one Content-Security-Policy,
+    Permissions-Policy, Cross-Origin-Opener and -Resource-Policy, noindex).
+- **Fixed along the way.**
+  - Income and Payments left out cancelled orders, so the parts added up to
+    75 of 77. All six states the database allows are now counted.
+  - A cancelled plan that is still paid up showed as "Ended"; it now counts
+    as paying, as the server's own entitlement check reads it.
+  - On /reports, Clear also dropped the chosen report.
+  - Paging, Clear and the tabs often did nothing: 7 of 12 "Next" clicks
+    stuck for 80 s and more. The cause is Next 15.5.29's client router, and
+    it was already on main. Such links now load the whole page: 12 of 12,
+    and links to other pages stay fast.
+  - A page test failed between 00:00 and 06:00 Dhaka time, because its dates
+    were anchored at UTC midnight. They are now anchored on the Dhaka
+    calendar.
+- **Held for approval (CLAUDE.md rule 10).** A page agent built an income
+  "what-if" calculator on /revenue without an approved plan. It is removed;
+  reverting `896a03d` brings it back.
+- **Checks.** Typecheck and lint clean; 57 test files, 2264 tests pass;
+  production build passes. An independent review found 15 things: 10 fixed,
+  5 need a decision. Browser checks used a local preview with made-up data,
+  never DEV or PROD.
+- **Still open.**
+  - React error #418 on about 1 page load in 12, a bug in the React copy
+    inside Next 15.5.29; the page recovers by itself. Fixing it means
+    patching or upgrading Next, a dependency change for the founder to
+    decide.
+  - Needs approval as money or privacy wording: the pharmacy-sales card and
+    chart stay English in Bengali; the tile captions "Monthly recurring run
+    rate" and "Currently paid entitlements"; the English "buckets were
+    withheld" note on Bengali money charts; and "Gate E4-H (migration 35 …)"
+    in the audit warning.
+  - Needs query changes (rule 10): no grant history (`admin_plan_grants` is
+    never read); subscription counts cover one page; /payments has no
+    paging; empty analytics days are not filled in; report subtitles are
+    English; alert links open unfiltered lists; the audit search runs in
+    memory (500 rows); two control bytes sit in
+    `lib/adminPlatformQueries.ts` (lines 1412 and 1414).
+- **Adding a new admin: plan only, waiting for approval.** Admins live in
+  the `ADMIN_ACCOUNTS` server setting today, so adding one means editing
+  that setting. Proposed:
+  - an `admin_accounts` table (hashed password, role, active), readable by
+    the server only;
+  - a super-admin-only "Add admin" form that shows a one-time password once
+    and forces a new one at first sign-in;
+  - every step written to the audit log; DEV first.
+
+  It changes the database and sign-in, so rule 10 applies. A second admin on
+  another computer also needs the panel hosted (today it runs only on the
+  founder's PC), which is a separate decision.
+
+## 2026-12-15 — Admin panel: new admins made in the panel, an Owners view, Next 16; checked end to end on DEV
+
+The founder asked (2026-12-15): "১, ২, ৩, ৪ ঠিক করো। তাছাড়া আরেকটি কথা,
+প্রোডাকশনের জন্য কি তৈরি আছে এডমিন প্যানেল? এখন থেকে ফ্রি এবং প্রোডাকশন সব
+একই এডমিন প্যানেলে দেখাবে এমন করো। এডমিন ক্রেডেনশিয়াল এবং এক্সেস ঠিক করা
+উচিত। তাছাড়া আরেকটি বিষয় লক্ষ্য করলাম একই Owner এর মাল্টিপল দোকান থাকে এক
+এপস-এ যখন আল্ট্রা ইউজ করবে। কিন্তু এডমিন প্যানেলে প্রত্যেক শপ আলাদা আলাদা
+করে দেখায় যেটা উচিত না"
+
+- **The four approved items** (from the entry above):
+  1. Adding an admin: migration 50 (`admin_accounts`, `1020d00`) and the
+     panel pages (`b4991d5`).
+  2. The income what-if is back on (`4f7d2db`). It now also says how many paid
+     plans have no price and are not counted.
+  3. Bengali and plain captions (`b4991d5`).
+  4. Next 16.5.1 and React 19.3.1 (`a6adc98`). React error #418 went from 12 of
+     96 page loads to 0 of 216. Next 16's router also fixed the same-page link
+     hang, so the old workaround is gone.
+- **Owners view (the founder's grouping ask).**
+  - "Owners" (/accounts) is back in the menu, right after Dashboard: one row
+    per owner with their pharmacies, and each pharmacy links to its owner.
+  - The dashboard says how many owners the pharmacies belong to, and how many
+    pharmacies have no owner account.
+  - This reverses Batch 3 §8.4's eleven-entry menu for /accounts only
+    (CLAUDE.md rule 11). /payments stays out.
+  - One column (`billing_account_id`) was added to the existing shop-list
+    read. No query was added.
+- **How a new admin works.**
+  - Only a super_admin adds one (/admins): a username, an optional name, and
+    the role billing, support or read_only. super_admin stays in the server
+    settings, and the database refuses it.
+  - The server makes a one-time password and shows it once. It has 16
+    characters and is hashed with PBKDF2-SHA256 at 600,000 rounds.
+  - It works for 72 hours. The person must choose their own password (12 to
+    128 characters) before any other page opens.
+  - On each account: change role, turn off or on, sign out everywhere, make a
+    new password. Each step is audited, never with a password. Nothing is
+    deleted.
+  - Every page and action reads the account row: role, on or off, the
+    sign-out point, and which password the session was signed in with. So a
+    password change also ends a sign-in that was still in progress with the
+    old password. A review found that gap; it is fixed and tested.
+  - A new account's sign-out point is the moment it was made. So an account
+    deleted outside the panel and made again under the same name lets no old
+    session in.
+- **Migration 50 on DEV** (approved: DEV first). Applied 2026-12-15 at 14:25
+  UTC: history went from 49 to 50, and the recorded md5 matches. RLS is on
+  with no policies. Only service_role may read, insert, and update the listed
+  columns. Nobody may delete.
+- **End-to-end test on DEV.**
+  - Setup: a local panel against DEV, signed in as a throwaway server-side
+    super_admin (`devtest.super`), never the founder's login.
+  - First run: 28 of 34 steps passed. The other 6 expected a redirect, but the
+    panel shows its "You are signed out" notice with HTTP 200. That was the
+    test's mistake.
+  - Second run: it reads each page, and 27 of 27 steps passed. Each ended
+    session shows the notice and none of the page's content. Each check has a
+    signed-in control.
+  - DEV now holds one test account, `devtest.billing` (turned off), and 59
+    audit rows from these runs. No audit row holds a password-shaped value.
+    PROD was not touched.
+- **Checks.**
+  - Typecheck and lint clean.
+  - Admin tests: 69 files, 2858 tests pass.
+  - Build passes (26 routes).
+  - Local acceptance 84/84 and 80/80, plus 4 skips by design.
+  - English and Bengali browser checks at 1440 and 390 px, with an empty
+    console.
+  - Two independent reviews: no critical, high or medium finding is left.
+  - Full repository suite: 397 of 410 files pass, 9762 tests. The other 13
+    files are all in apps/mobile, which this branch does not change apart from
+    the migration-count test (that test passes):
+    - 11 expect Bengali digits and fail on another session's unsaved app edits
+      in the same folder (a digits change in progress);
+    - 1 is the known line-ending failure of `h9-prod-preflight` on Windows;
+    - 1 timed out under load and passes when run alone.
+  - Re-run on 2026-12-16, after the other session removed its edits (apps/mobile
+    now equals this branch): 12 of those 13 files pass, 407 of 408 tests. The
+    one failure left is the known `h9-prod-preflight` line-ending test. So the
+    11 digit failures came from those edits, not from this branch.
+- **Incident.** During the Next upgrade, an agent printed a build file into
+  its own log. That file holds the local build's preview and server-action
+  keys. Those keys only protect a local build; they were rotated by deleting
+  the cached key files and rebuilding. No database key or password was
+  involved.
+- **Production is not ready yet.** Each step below needs the founder's
+  approval:
+  - this branch reviewed, CI green, and merged (no PR is open);
+  - migration 50 applied on PROD;
+  - the panel's PROD settings: the PROD address and service key, a new
+    `ADMIN_SESSION_SECRET`, and `ADMIN_ORIGIN`;
+  - where the panel runs, if another admin must use it from another computer
+    (today it runs only on the founder's PC);
+  - the founder changes their own admin password, which was shared in chat on
+    2026-11-16.
+
+  The income what-if stays empty on PROD until real payments exist.
+- **Waiting for the founder.**
+  - What "ফ্রি এবং প্রোডাকশন সব একই এডমিন প্যানেলে" means: DEV (test) and PROD
+    data in one panel, or Free-plan and paid shops together? Nothing is built
+    for it. If it means DEV and PROD, the proposal is one panel with a clear
+    switch, separate sign-ins, and data never mixed (CLAUDE.md rule 16).
+  - Owner names on /accounts, and "N of M owners on a paid plan", need new
+    reads (rule 10).
+  - Is 72 hours right for a one-time password?
+- **Known, left as is.**
+  - A sign-in that read the row just before an account was turned off can work
+    again after the account is turned back on, if its password did not change.
+  - Each refused page writes two identical audit rows, because the layout and
+    the page both check. This is already on main.
+  - Going Back or Forward to an owner page jumps to its pharmacy list again.
+  - /pharmacies is 16 px too wide at 1440 px in English with very long test
+    phone text. This is already on main.
+  - `apps/admin/app/page.tsx` is 798 lines, near the 800-line limit.
+
+## 2026-12-24 — Bulk medicine upload by the field team: plan proposed, waiting for the founder
+
+The founder (2026-12-24): "এডমিন প্যানেল থেকে প্রত্যেক ফার্মেসিতে চাইলে বাল্কে
+মেডিসিন এড করে দিতে পারবে, দোকানে কি পরিমান মেডেসিন আছে এবং কি কি মেডিসিন আছে
+সেটি আমাদের মার্কেটিং টিম গিয়ে কালেক্ট করে আসবে। তারপর তারা এডমিন প্যানেল থেকে পুরো
+সব কিছু আপ্লোড করে দিতে পারবে। তুমি আমাকে কিভাবে এটার সলিউশন করা যায় তার একটা
+শর্ট প্ল্যান দাও"
+
+- **What was done.** A plan only.
+  - No code, no database change; DEV and PROD untouched.
+  - Full plan: `docs/plans/bulk-medicine-upload-plan-2026-12-24.md`.
+  - Evidence: workflow run `wf_ac9b312a-63d`. Four code readers, three designs, a
+    judge, and an adversarial checker that confirmed 39 of 41 code claims and
+    corrected 2. Risks 1 and 2 below were read again in the code afterwards.
+- **Recommended (design ক).**
+  - The panel checks the field team's sheet with the app's own rules plus
+    stricter ones, shows the pharmacy and totals, and makes ready files.
+  - The owner adds the files with the existing Inventory → Import CSV.
+  - The stock counts as opening stock: no cash, no purchase, no supplier due.
+  - No new table, no sync change and no app release. The owner's phone needs
+    the 2026-12-07 build or later (the file picker came in PR #26).
+  - About 10 working days. Team members signing in themselves adds about 3
+    more, plus hosting, migration 50 on PROD and a narrow role.
+- **Rule 11.** This is not exactly what was asked: the panel does not write stock
+  into a pharmacy by itself.
+  - Design গ (the panel writes directly) is not recommended. It would record the
+    owner as the author of stock they never saw, and it reverses "no admin write
+    to any shop table" (`docs/plans/admin-support-runbook.md:106`). A sheet sent
+    to the wrong shop would reach every phone with no review.
+  - Design খ (an in-app card the owner accepts) is the later upgrade. It needs a
+    migration, a sync deploy and a new app version.
+- **Rule 13.** The feature is in no P0/P1/P2 list, and the pilot has a feature
+  freeze. It needs the founder's explicit exception.
+- **Risks found in today's code.** These also affect the existing import.
+  - If the same CSV is imported on two owner phones, the second phone's push
+    fails for good (23505), and its pull gets stuck on the first phone's import
+    record.
+  - An import is applied in one server call. If that call takes longer than
+    2 seconds, other phones can skip its earliest rows for good (the 2-second
+    pull window).
+  - Each fix changes sync or app code and needs its own approval. Until then:
+    one file, one phone, small parts.
+- **Waiting for the founder.**
+  - The scope exception.
+  - Design ক now with খ later, or খ now.
+  - Expiry required on every line.
+  - The counting unit, and what to do when the buying price is unknown.
+  - Who uploads in Phase 1, and owner consent.
+  - The earlier admin questions are still open, including a PR for this branch
+    (a prerequisite).
+
+## 2026-12-27 — Medicines from a sheet: the panel puts them into the pharmacy (migration 51, DEV first)
+
+The founder (2026-12-26), answering the four questions of the 2026-12-24 plan:
+"১। ক এক্সেপ্ট করছি, কিন্তু প্যানেল প্রতিটা লাইন যাচাই করে কোন ভুল থাকলে কোন কলাম কিংবা
+রো তে কি ভুল আছে স্পেসিপিক করে বলে দিবে ১ম বার। ২য় বার থেকে আর আটকাবে না আপলোড হয়ে
+যাবে। ভুল থাকলেও সমস্যা নেই। দরকার পরলে পরে দোকানদার এডিট করে ঠিক করতে পারবে। এবং
+দোকানদারের কোন বোতাম চাপতে হবে না। এডমিন চাইলেই করে দিতে পারবে এবং সব ঔষোধ ইনভেন্টরিতে
+যুক্ত হয়ে যাবে। ২। না করার দরকার নেই। ৩। হ্যা ৪। আগে কাজ শেষ করো তারপর গিটের কাজ করো"
+
+- **What that decides.**
+  - The panel adds the medicines itself and the owner presses nothing. So this is
+    the checking of design ক with the writing of design গ, not ক as the plan
+    recommended it.
+  - The first sheet of a pharmacy that has a mistake only gets checked: the panel
+    names the line, the column and the mistake, and nothing goes in. From the
+    second sheet on, everything goes in, mistakes included.
+  - The expiry date is not required. Stock and prices are per smallest unit: a
+    tablet, a piece.
+  - Finish the work first, then git.
+- **Rule 13 (scope).** This answer is the founder's explicit exception. The
+  feature is in no P0/P1/P2 list.
+- **Rule 10 (approval).** It covers migration 51 and that one way of writing. It
+  does not cover a change to how phones sync, and none was made.
+- **Rule 11 (a reversal).** Our documents said that no admin write to any shop
+  table exists, by design. That is no longer true, and they now say so: the
+  support runbook, the pre-RC master plan and `apps/admin/README.md`.
+- **What was built.**
+  - A card on the pharmacy's page: take the pharmacy's own sheet, upload it, read
+    the mistakes on the page or download them as a list.
+  - CSV, up to 2 MB and 5,000 lines, added in parts of 500. If the connection
+    drops, the same file is uploaded again and nothing is added twice.
+  - One database function that only adds. It cannot change or remove a medicine,
+    a price or a stock that the pharmacy already has.
+  - Stock opens the way the owner's own CSV import does it: a batch at zero, then
+    one `csv_import` movement. No cash, no purchase and no supplier due.
+  - A mistake gets a safe value (no stock, no date or ৳0), never a guessed one.
+  - These are always refused: a file that cannot be read, the sheet of another
+    pharmacy, the downloaded list of mistakes, and a pharmacy that is gone,
+    read-only or without an owner.
+  - Who may: super_admin and support (`medicines.upload`).
+- **Whose name.** The tables need a person of the shop, so the rows are filed
+  under the pharmacy's oldest live owner. They do not claim that this owner did
+  it: the shop's log line is `inventory_team_upload` from `admin_panel`. The
+  admin's name is in `admin_medicine_uploads` and in the panel's own log.
+- **Found: a phone can stop receiving updates.** Tried with 600 lines on the app's
+  own sync code.
+  - A phone that opens after the upload gets everything, with the right stock.
+  - A phone that was closed while another phone edited one of those medicines gets
+    stuck. The edited medicine now comes on a later page than its batches, so the
+    page fails and is asked for again for ever. Its own sales still go up. One
+    sign-out and sign-in repairs it.
+  - It is in today's sync and can follow the app's own import too. An upload makes
+    it more likely, because it adds many rows at once.
+  - Proposed, neither approved nor built: the server's pull puts the missing
+    medicine into the same page as its batches. Read in the app's code: a phone
+    already installed accepts such a page, applies a medicine before its batches,
+    and takes its next position from the server. So this needs one small
+    migration and one deploy of the `sync` function, and no app build.
+- **Reviews.** Two independent ones. Each finding got a failing test first, then
+  the fix. What they caught, in short:
+  - wrong values that would have gone in: packs such as 10x10, decimal commas, a
+    strength inside the name, ditto marks, spreadsheet errors, a batch number that
+    Excel had shortened, headings spread over two rows, three decimals;
+  - files that made the whole panel wait: two of 96 and 67 seconds, now 3.2 and
+    0.5;
+  - a second, different sheet that added nothing hid its mistakes and said that
+    all of it was in;
+  - a clean first sheet that added nothing was not remembered as the first.
+- **Known, left as is.**
+  - No undo of a whole upload. The way back is in the migration's header.
+  - No .xlsx. Save the sheet as CSV.
+  - The app has no field to change a medicine's kind (tablet, syrup). That one has
+    to be right in the sheet, and the panel says so at the mistake.
+  - A line without a sale price goes in at ৳0, and the app then sells it for
+    nothing. The panel lists those lines apart from the rest.
+  - A medicine that a pharmacy has twice under the same name, generic, company and
+    kind gets new batches on the older entry. A batch it holds under the younger
+    one is added again.
+  - A phone that holds an unsent batch while a sheet brings the same batch number
+    gets stuck in the same way (the risk of 2026-12-24). The card asks that the
+    owner open the app with internet first.
+- **Checks.**
+  - Whole suite, in 12 parts: 429 files, 10,616 tests, 10,614 pass. The other two
+    by name: `adminLabels.test.ts`, "MUTATION: every fabrication the reviewers
+    found is now rejected", ran past its 5 seconds under load and passes alone;
+    `h9-prod-preflight.test.ts`, "refuses a policy whose line endings alone
+    differ", fails on Windows only, as before.
+  - After the last wording changes: all 3,398 panel tests, the type check and lint
+    again, green. The database tests of migration 51: 73 of 73.
+- **DEV.** Migration 51 went on at 02:12 on 2026-12-27 (50 to 51). What was there
+  did not change, and only `service_role` may call the two functions. PROD was
+  not touched.
+  - The panel on this computer, against DEV. A sheet with 12 mistakes: the first
+    upload listed all 12 and added nothing, the second added 6 medicines, 6
+    batches and 212 pieces, and the same file once more added nothing. Refused:
+    another pharmacy's sheet, a file that is no sheet, a request from another
+    website, an account without the right, and a pharmacy that is read-only.
+  - A sheet of 3,000 lines (1,500 medicines, 161,820 pieces) went in in 6.5
+    seconds.
+  - What a phone gets. This computer had no memory left for an emulator, so the
+    app's own sync code and screen queries ran here on a real SQLite, with the
+    rows that DEV's own pull function sends. A phone in use before that upload, a
+    phone that signs in after it and a manager's phone each got all 1,500
+    medicines, 3,000 batches and 161,820 pieces. The stock screen lists them and
+    the sale screen finds them.
+  - Correcting later. On the small sheet, the app's own functions changed a
+    medicine's name, company, prices, expiry and stock, and then sold it.
+  - **Not seen yet on a real phone.**
+  - TEST medicines stay on DEV in three test pharmacies: 7, 1,500 and 6.
+- **Waiting for the founder.**
+  - Merging the pull request.
+  - PROD, one approval for each step: migration 50, migration 51, the panel's PROD
+    settings, where the panel runs, and the founder's own new admin password.
+  - The fix for the phone that stops receiving updates.
+  - An undo for a whole upload, if it is wanted.
+  - Still open from 2026-12-15: what "ফ্রি এবং প্রোডাকশন সব একই এডমিন প্যানেলে" means,
+    owner names on /accounts, and whether 72 hours is right for a one-time
+    password.

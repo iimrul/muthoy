@@ -146,6 +146,10 @@ describe('currentAdminSession', () => {
       claimedRole: 'super_admin',
       assignedRole: null,
       permissions: permissionsForRole('read_only'),
+      // Migration 50: an environment account, which never has to change a
+      // one-time password.
+      kind: 'env',
+      mustChangePassword: false,
     });
   });
 
@@ -465,6 +469,10 @@ describe('every page is gated server-side (W4-07)', () => {
   // of every page, with /login the one deliberate exception.
   const APP_ROOT = join(import.meta.dirname, '..', 'app');
   const PUBLIC_PAGES = new Set(['login/page.tsx']);
+  // Migration 50: the one page EVERY signed-in admin may open, a panel account
+  // that must still change its one-time password included. It demands a
+  // verified session rather than a permission, and grants none.
+  const SESSION_ONLY_PAGES = new Set(['account/password/page.tsx']);
 
   function pages(directory: string): { path: string; contents: string }[] {
     return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -481,14 +489,17 @@ describe('every page is gated server-side (W4-07)', () => {
   const PAGES = pages(APP_ROOT);
 
   test('finds every page', () => {
-    // Batch 3 §8's ELEVEN pages, plus /accounts, /accounts/[id],
-    // /shops/[id] and /payments — real routes that left the top-level nav and
-    // lost no functionality — plus /login, the one public page.
+    // The TWELVE menu pages: Batch 3 §8's eleven, plus /accounts, back in the
+    // menu as "Owners" since 2026-12-15 (founder). Then /accounts/[id],
+    // /shops/[id] and /payments, real routes with no menu entry of their own;
+    // /account/password (migration 50), which every signed-in admin may open;
+    // and /login, the one public page.
     //
     // The list is spelled out rather than counted, so ADDING a page is a
     // deliberate edit here. A page that appeared without this test changing
     // would be a page nobody had checked the gate on.
     expect(PAGES.map((page) => page.path).sort()).toEqual([
+      'account/password/page.tsx',
       'accounts/[id]/page.tsx',
       'accounts/page.tsx',
       'admins/page.tsx',
@@ -508,7 +519,16 @@ describe('every page is gated server-side (W4-07)', () => {
     ]);
   });
 
-  test.each(PAGES.filter((page) => !PUBLIC_PAGES.has(page.path)).map((page) => page.path))(
+  test.each([...SESSION_ONLY_PAGES])('%s demands a verified session on the SERVER, and nothing reads before it', (path) => {
+    const page = PAGES.find((candidate) => candidate.path === path);
+
+    expect(page?.contents).toMatch(/await requireSignedInAdmin\(/);
+    // It is not a back door to anything else: no page loader at all.
+    expect(page?.contents).not.toMatch(/getSupabaseAdmin|list[A-Z]|get[A-Z][a-z]+Detail|load[A-Z]/);
+  });
+
+  test.each(PAGES.filter((page) => !PUBLIC_PAGES.has(page.path) && !SESSION_ONLY_PAGES.has(page.path))
+    .map((page) => page.path))(
     '%s demands a permission on the SERVER before it renders',
     (path) => {
       const page = PAGES.find((candidate) => candidate.path === path);
@@ -530,10 +550,10 @@ describe('every page is gated server-side (W4-07)', () => {
 
   test('the gate comes BEFORE any data read on every gated page', () => {
     for (const page of PAGES.filter((candidate) => !PUBLIC_PAGES.has(candidate.path))) {
-      // Either form of the gate, whichever this page uses.
-      const gate = page.contents.indexOf('requireAdminPermission') >= 0
-        ? page.contents.indexOf('requireAdminPermission')
-        : page.contents.indexOf('requireAnyAdminPermission');
+      // Whichever form of the gate this page uses.
+      const gate = ['requireAdminPermission', 'requireAnyAdminPermission', 'requireSignedInAdmin']
+        .map((name) => page.contents.indexOf(name))
+        .find((index) => index >= 0) ?? -1;
       // Every loader a page can call. The list must grow with each new page,
       // or the assertion passes vacuously for exactly the page nobody checked.
       const loaders = ['listAccountSummaries(', 'listSubscriptionSummaries(', 'listPaymentOrderSummaries(',

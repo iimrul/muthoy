@@ -55,6 +55,10 @@ const PLAN_MATRIX: Readonly<Record<string, readonly [boolean, boolean, boolean, 
   // revenue.read and must NOT hold this, because reading money and deciding
   // money is public are different authorities.
   'publications.write': [true, false, false, false],
+  // Founder 2026-12-26: the field team's sheet goes into a pharmacy from the
+  // panel. support is the role that works with pharmacies; billing and
+  // read_only have no business in a pharmacy's stock.
+  'medicines.upload': [true, false, true, false],
 };
 
 describe('the role table', () => {
@@ -62,7 +66,7 @@ describe('the role table', () => {
     expect([...permissionsForRole('super_admin')].sort()).toEqual([...ADMIN_PERMISSIONS].sort());
   });
 
-  test('the permission list is exactly the nineteen the plan names', () => {
+  test('the permission list is exactly the one the plan names', () => {
     expect([...ADMIN_PERMISSIONS].sort()).toEqual(Object.keys(PLAN_MATRIX).sort());
   });
 

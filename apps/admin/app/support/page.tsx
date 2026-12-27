@@ -1,15 +1,22 @@
 import Link from 'next/link';
 import { randomUUID } from 'node:crypto';
-import {
-  ADMIN_SUPPORT_CATEGORY_VALUES,
-  ADMIN_SUPPORT_PRIORITY_VALUES,
-  ADMIN_SUPPORT_STATUS_VALUES,
-} from '@muthoy/validation';
-import AuditSourceNotice from '../../components/AuditSourceNotice';
+import ChartPanel from '../../components/charts/ChartPanel';
 import ErrorNotice from '../../components/ErrorNotice';
-import { EmptyState, FilterForm } from '../../components/PageParts';
+import { FilterForm } from '../../components/PageParts';
+import SupportCaseDetail from '../../components/support/SupportCaseDetail';
+import { OpenCaseForm } from '../../components/support/SupportCaseForms';
+import SupportCaseList from '../../components/support/SupportCaseList';
+import SupportOutcome from '../../components/support/SupportOutcome';
+import SupportTiles from '../../components/support/SupportTiles';
+import Callout from '../../components/ui/Callout';
+import Card from '../../components/ui/Card';
+import Disclosure from '../../components/ui/Disclosure';
+import EmptyState from '../../components/ui/EmptyState';
+import Icon from '../../components/ui/Icon';
+import PageHero from '../../components/ui/PageHero';
 import { auditHistory } from '../../lib/adminAuditStore';
 import { requireAdminPermission } from '../../lib/adminAuthz';
+import { getTranslator } from '../../lib/adminLocale';
 import { outcomeNote } from '../../lib/adminOutcomes';
 import {
   getSupportCaseDetail,
@@ -20,12 +27,17 @@ import {
 import {
   SUPPORT_EMPTY_REASON,
   supportQueueCounts,
-  type SupportCaseDetail,
+  type SupportCaseDetail as CaseDetail,
   type SupportCaseSummary,
 } from '../../lib/adminSupport';
-import { formatDhakaDateTime, isUuid } from '../../lib/adminViews';
+import {
+  supportCategoryCounts,
+  supportCategoryWord,
+  supportListHref,
+  supportStatusOptions,
+} from '../../lib/adminSupportPresentation';
+import { formatCount, isUuid } from '../../lib/adminViews';
 import { toDisplayMessage } from '../../lib/errors';
-import { ADMIN_FORM_PATHS } from '../../lib/adminFormPaths';
 
 // Batch 3 §8.7 — Support Management.
 //
@@ -45,17 +57,20 @@ import { ADMIN_FORM_PATHS } from '../../lib/adminFormPaths';
 // NOTES ARE APPEND-ONLY BY PRIVILEGE. The table grants insert and nothing else,
 // so there is no edit control to render and no endpoint one could call. The page
 // says so, because an absent button is not an explanation.
+//
+// 2026-12-14 redesign: a help desk a non-technical person can run. Four lifted
+// counts that open the matching list, one filter row, the cases as a table
+// with badges, the open case above the list, the three forms with helper text,
+// and the result of a form shown at the top. The gate, the loader, every query
+// and every form field are unchanged. The page's ONE clock (`now`) is handed to
+// the loaders and to every relative time, so "3 days old" and "2 hr ago" agree.
+// `?shop=<uuid>` fills in the pharmacy of the "Open a case" form.
 
 export const dynamic = 'force-dynamic';
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'Any status' },
-  ...ADMIN_SUPPORT_STATUS_VALUES.map((value) => ({ value, label: value })),
-];
-
 interface SupportResult {
   cases: readonly SupportCaseSummary[];
-  detail: SupportCaseDetail | null;
+  detail: CaseDetail | null;
   /** §8.7's account and shop context for the open case (Gate 5 finding 14). */
   context: SupportCaseContext | null;
   /** Set when a `?case=` id was given but matched nothing. */
@@ -68,20 +83,24 @@ async function loadSupport(
   status: string,
   search: string,
   caseId: string | null,
+  now: Date,
 ): Promise<LoadResult> {
   try {
     // §8.7's search and status filters, BOTH pushed into the query (Gate 5
     // finding 14). The escaping lives in lib/adminFilters.ts; this page never
     // builds a pattern.
-    const cases = await listSupportCaseSummaries({
-      ...(status.length > 0 ? { status } : {}),
-      ...(search.length > 0 ? { search } : {}),
-    });
+    const cases = await listSupportCaseSummaries(
+      {
+        ...(status.length > 0 ? { status } : {}),
+        ...(search.length > 0 ? { search } : {}),
+      },
+      now,
+    );
     if (caseId === null) {
       return { ok: true, data: { cases, detail: null, context: null, missingCase: false } };
     }
 
-    const detail = await getSupportCaseDetail(caseId);
+    const detail = await getSupportCaseDetail(caseId, now);
     // The context is read only once a case is actually open, and only for that
     // case's own shop.
     const context = detail === null ? null : await supportCaseContext(detail.case.shopId);
@@ -109,8 +128,13 @@ export default async function SupportPage({ searchParams }: SupportPageProps) {
     canWrite = session.permissions.includes('support.write');
   } catch (error: unknown) {
     console.error('[admin] support denied:', error);
-    return <ErrorNotice message={toDisplayMessage(error)} />;
+    const { t } = await getTranslator();
+    return <ErrorNotice message={toDisplayMessage(error)} t={t} />;
   }
+
+  const { locale, t } = await getTranslator();
+  const fine = locale === 'bn' ? 'en' : undefined;
+  const now = new Date();
 
   const params = await searchParams;
   const status = firstParam(params.status);
@@ -119,15 +143,43 @@ export default async function SupportPage({ searchParams }: SupportPageProps) {
   // Validated BEFORE it reaches a query, and a malformed id is reported rather
   // than passed down to produce a database error.
   const caseId = isUuid(requestedCase) ? requestedCase : null;
+  // Only ever a form default: it reaches no query on this page.
+  const requestedShop = firstParam(params.shop);
+  const prefillShop = isUuid(requestedShop) ? requestedShop : '';
 
   const notice = outcomeNote(params, {
-    case_open: 'The case is open.',
-    case_update: 'The case is saved.',
-    note_add: 'The note is saved, and cannot be edited or deleted.',
+    case_open: t('The case is open.'),
+    case_update: t('The case is saved.'),
+    note_add: t('The note is saved, and cannot be edited or deleted.'),
   });
 
-  const result = await loadSupport(status, search, caseId);
-  if (!result.ok) return <ErrorNotice message={result.message} />;
+  const hero = (
+    <PageHero
+      eyebrow={t('Help')}
+      title={t('Support')}
+      lead={t('Problems pharmacies asked about, and what was done.')}
+      actions={
+        canWrite ? (
+          <a href="#open-case" className="admin-button">
+            <Icon name="plus" size={18} />
+            {t('Open a case')}
+          </a>
+        ) : null
+      }
+    />
+  );
+
+  const result = await loadSupport(status, search, caseId, now);
+  if (!result.ok) {
+    return (
+      <>
+        {hero}
+        <div className="admin-stack">
+          <ErrorNotice message={result.message} t={t} />
+        </div>
+      </>
+    );
+  }
 
   const { cases, detail, context, missingCase } = result.data;
 
@@ -152,362 +204,152 @@ export default async function SupportPage({ searchParams }: SupportPageProps) {
     (entry) => String(entry.meta.caseId ?? '') === detail?.case.id,
   );
   const counts = supportQueueCounts(cases);
+  const filters = { status, search };
+  const isFiltered = status.length > 0 || search.length > 0;
+
+  const listSentence = t('In this list: {total}. Still open: {open}.', {
+    total: formatCount(counts.total),
+    open: formatCount(counts.open),
+  });
+  const oldestSentence =
+    counts.oldestOpenAgeDays === null
+      ? null
+      : counts.oldestOpenAgeDays === 1
+        ? t('The oldest open case is 1 day old.')
+        : t('The oldest open case is {days} days old.', { days: counts.oldestOpenAgeDays });
+  const queueSentence = oldestSentence === null ? listSentence : listSentence + ' ' + oldestSentence;
+
+  const categoryPoints = supportCategoryCounts(cases).map((entry) => ({
+    label: supportCategoryWord(entry.category, t).text,
+    value: entry.count,
+  }));
+  const topCategory = [...categoryPoints].sort((left, right) => (right.value ?? 0) - (left.value ?? 0))[0];
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Support</h1>
-      <p className="mt-1 text-sm text-midGray">
-        {counts.total} {counts.total === 1 ? 'case' : 'cases'}, {counts.open} still open
-        {counts.oldestOpenAgeDays === null
-          ? ''
-          : ', the oldest open for ' +
-            counts.oldestOpenAgeDays +
-            (counts.oldestOpenAgeDays === 1 ? ' day' : ' days')}
-        .
-      </p>
+      {hero}
+      <div className="admin-stack">
+        <SupportOutcome notice={notice} t={t} />
 
-      {notice === null ? null : (
-        <p
-          role="status"
-          className="mt-4 rounded border border-black/10 bg-offWhite p-3 text-sm text-richBlack"
-        >
-          {notice}
-        </p>
-      )}
+        {requestedCase.length > 0 && caseId === null ? (
+          <Callout tone="problem" role="alert" title={t('That is not a valid case id.')}>
+            {t('Pick the case again from the list below.')}
+          </Callout>
+        ) : null}
+        {missingCase ? (
+          <Callout tone="problem" role="alert" title={t('No support case with that id exists.')}>
+            {t('Pick the case again from the list below.')}
+          </Callout>
+        ) : null}
 
-      {requestedCase.length > 0 && caseId === null ? (
-        <p role="alert" className="mt-4 text-sm text-midGray">
-          That is not a valid case id.
-        </p>
-      ) : null}
-      {missingCase ? (
-        <p role="alert" className="mt-4 text-sm text-midGray">
-          No support case with that id exists.
-        </p>
-      ) : null}
+        <SupportTiles byStatus={counts.byStatus} isFiltered={isFiltered} t={t} />
 
-      <FilterForm
-        search={{ value: search, label: 'Search summaries', placeholder: 'sync, reinstall…' }}
-        selects={[{ name: 'status', label: 'Status', value: status, options: STATUS_OPTIONS }]}
-      />
+        {detail === null ? null : (
+          <SupportCaseDetail
+            detail={detail}
+            context={context}
+            history={{ entries: caseHistory, unavailable: history.unavailable }}
+            canWrite={canWrite}
+            noteRequestId={randomUUID()}
+            listHref={supportListHref(filters) + '#cases'}
+            now={now}
+            fineLang={fine}
+            t={t}
+          />
+        )}
 
-      {cases.length === 0 ? (
-        <EmptyState
-          message={
-            search.length > 0 || status.length > 0
-              ? 'No case matches these filters. The filters are applied in the query, so this is the real count.'
-              : SUPPORT_EMPTY_REASON
-          }
-        />
-      ) : (
-        <div className="admin-table-scroll mt-4" role="region" aria-label="Support cases" tabIndex={0}>
-        <table className="w-full min-w-[40rem] text-sm">
-          <caption className="sr-only">Support cases, most recently updated first.</caption>
-          <thead>
-            <tr className="border-b border-black/10 text-left">
-              <th scope="col" className="py-1 font-medium">
-                Pharmacy
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                Category
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                Status
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                Priority
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                Assignee
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                Opened
-              </th>
-              <th scope="col" className="py-1 font-medium">
-                Updated
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {cases.map((entry) => (
-              <tr key={entry.id} className="border-b border-black/5">
-                <th scope="row" className="py-1 text-left font-normal">
-                  <Link href={'?case=' + entry.id} className="underline">
-                    {/* A case whose shop was soft-deleted is still a case, so
-                        the id is shown rather than the row dropped. */}
-                    {entry.shopName ?? 'Shop ' + entry.shopId.slice(0, 8)}
-                  </Link>
-                </th>
-                <td className="py-1">{entry.categoryLabel}</td>
-                <td className="py-1">{entry.statusLabel}</td>
-                <td className="py-1">{entry.priorityLabel}</td>
-                <td className="py-1">{entry.assignee ?? 'Unassigned'}</td>
-                <td className="py-1">{entry.openedOn}</td>
-                <td className="py-1">{entry.lastUpdated}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      )}
-
-      {detail === null ? null : (
-        <section
-          aria-labelledby="case-detail"
-          className="mt-8 rounded border border-black/10 bg-white p-4"
-        >
-          <h2 id="case-detail" className="text-base font-semibold">
-            {detail.case.shopName ?? 'Shop ' + detail.case.shopId.slice(0, 8)} ·{' '}
-            {detail.case.categoryLabel}
-          </h2>
-          <p className="mt-1 text-sm text-midGray">
-            Opened by {detail.case.openedBy} on {detail.case.openedOn} · {detail.case.statusLabel} ·{' '}
-            {detail.case.priorityLabel} · {detail.case.ageDays}{' '}
-            {detail.case.ageDays === 1 ? 'day' : 'days'} old
-          </p>
-          <p className="mt-2 text-sm">{detail.case.summary}</p>
-          <p className="mt-1 text-xs text-midGray">
-            <Link href={'/shops/' + detail.case.shopId} className="underline">
-              Open this pharmacy
-            </Link>
-          </p>
-
-          {/* §8.7's ACCOUNT AND SHOP CONTEXT (Gate 5 finding 14). Specified and
-              absent. Deliberately thin: the plan and the commercial status are
-              what a support conversation turns on, and the full billing picture
-              is one click away on the pharmacy's own page rather than
-              duplicated — and possibly contradicted — here. */}
-          <dl className="mt-3 grid gap-2 rounded border border-black/10 bg-offWhite p-3 text-sm sm:grid-cols-3">
-            <div>
-              <dt className="text-xs uppercase tracking-wide text-midGray">Plan</dt>
-              <dd className="mt-0.5">{context?.plan ?? 'could not be read'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase tracking-wide text-midGray">Commercial status</dt>
-              <dd className="mt-0.5">{context?.commercialStatus ?? 'could not be read'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase tracking-wide text-midGray">Billing account</dt>
-              <dd className="mt-0.5">
-                {context === null
-                  ? 'could not be read'
-                  : context.hasBillingAccount
-                    ? 'linked'
-                    : 'none'}
-              </dd>
-            </div>
-          </dl>
-
-          {/* §8.7's CASE HISTORY (Gate 5 finding 14). Every transition and note
-              is audited, so the history IS the audit trail for this case id —
-              not a second record that could disagree with it. There is no
-              transition table, and inventing one would be a schema change with
-              no authority behind it. */}
-          <div className="mt-4">
-            <h3 className="text-sm font-semibold">Case history</h3>
-            <AuditSourceNotice unavailable={history.unavailable} />
-            {caseHistory.length === 0 ? (
-              <p role="status" className="mt-1 text-sm text-midGray">
-                No change to this case has been recorded.
-              </p>
-            ) : (
-              <ul className="mt-2 space-y-1 text-sm">
-                {caseHistory.map((item) => (
-                  <li key={item.at + item.action}>
-                    {formatDhakaDateTime(item.at)} · {item.actor} · {item.action} ·{' '}
-                    {item.outcome}
-                  </li>
-                ))}
-              </ul>
-            )}
+        <Card id="cases" icon="list" title={t('Cases')} description={queueSentence} flush={cases.length > 0}>
+          <div className={cases.length > 0 ? 'px-5 pb-4 sm:px-6' : 'mb-4'}>
+          <FilterForm
+            t={t}
+            title={t('Filter the cases')}
+            search={{ value: search, label: t('Search cases'), placeholder: t('Words in the problem line') }}
+            selects={[
+              {
+                name: 'status',
+                label: t('Status'),
+                value: status,
+                options: [{ value: '', label: t('Any status') }, ...supportStatusOptions(t)],
+              },
+            ]}
+          />
           </div>
-
-          {canWrite ? (
-            <form method="post" action={ADMIN_FORM_PATHS.updateSupportCase} className="mt-4 flex flex-wrap items-end gap-3">
-              <input type="hidden" name="caseId" value={detail.case.id} />
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-midGray">Status</span>
-                <select
-                  name="status"
-                  defaultValue={detail.case.status}
-                  className="rounded border border-black/15 px-2 py-1"
-                >
-                  {ADMIN_SUPPORT_STATUS_VALUES.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-midGray">Priority</span>
-                <select
-                  name="priority"
-                  defaultValue={detail.case.priority}
-                  className="rounded border border-black/15 px-2 py-1"
-                >
-                  {ADMIN_SUPPORT_PRIORITY_VALUES.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-midGray">Assignee</span>
-                <input
-                  type="text"
-                  name="assignee"
-                  defaultValue={detail.case.assignee ?? ''}
-                  maxLength={64}
-                  className="w-40 rounded border border-black/15 px-2 py-1"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-midGray">Summary</span>
-                <input
-                  type="text"
-                  name="summary"
-                  defaultValue={detail.case.summary}
-                  maxLength={2000}
-                  required
-                  className="w-72 rounded border border-black/15 px-2 py-1"
-                />
-              </label>
-              <button
-                type="submit"
-                className="rounded bg-brand-deepGreen px-3 py-1.5 text-sm font-medium text-white"
+          {cases.length === 0 ? (
+            isFiltered ? (
+              <EmptyState
+                illustration="search"
+                message={t('No case matches these filters.')}
+                action={
+                  <Link href="/support" className="admin-button" data-variant="secondary">
+                    {t('Show all cases')}
+                  </Link>
+                }
               >
-                Save case
-              </button>
-            </form>
-          ) : (
-            <p className="mt-4 text-xs text-midGray">
-              Read-only: this role does not hold support.write.
-            </p>
-          )}
-
-          <h3 className="mt-6 text-sm font-semibold">
-            Notes ({detail.notes.length}) · append-only
-            {detail.olderNotesWithheld ? ' · older notes not shown' : ''}
-          </h3>
-          <p className="mt-1 text-xs text-midGray">
-            A note cannot be edited or deleted. That is enforced by the table&rsquo;s privileges — it
-            grants insert and nothing else — not by this page omitting a button.
-          </p>
-
-          {detail.notes.length === 0 ? (
-            <p role="status" className="mt-2 text-sm text-midGray">
-              No note has been written on this case.
-            </p>
-          ) : (
-            <ol className="mt-2 space-y-2">
-              {detail.notes.map((note) => (
-                <li key={note.id} className="rounded border border-black/5 bg-offWhite p-2 text-sm">
-                  <p className="text-xs text-midGray">
-                    {note.author} · {note.writtenAt}
+                <Disclosure summary={t('Technical details')} variant="plain">
+                  <p lang={fine}>
+                    No case matches these filters. The filters are applied in the query, so this is the real count.
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap">{note.body}</p>
-                </li>
-              ))}
-            </ol>
+                </Disclosure>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                illustration="clear"
+                title={t('No support case yet')}
+                message={t('When a pharmacy asks for help, open a case here so nothing is forgotten.')}
+                action={
+                  canWrite ? (
+                    <a href="#open-case" className="admin-button" data-variant="primary">
+                      <Icon name="plus" size={18} />
+                      {t('Open a case')}
+                    </a>
+                  ) : undefined
+                }
+              >
+                <Disclosure summary={t('Technical details')} variant="plain">
+                  <p lang={fine}>{SUPPORT_EMPTY_REASON}</p>
+                </Disclosure>
+              </EmptyState>
+            )
+          ) : (
+            <SupportCaseList
+              cases={cases}
+              filters={filters}
+              selectedId={detail?.case.id ?? null}
+              now={now}
+              fineLang={fine}
+              t={t}
+            />
           )}
+        </Card>
 
-          {canWrite ? (
-            <form method="post" action={ADMIN_FORM_PATHS.addSupportNote} className="mt-4">
-              <input type="hidden" name="requestId" value={randomUUID()} />
-              <input type="hidden" name="caseId" value={detail.case.id} />
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-midGray">Add a note</span>
-                <textarea
-                  name="body"
-                  rows={3}
-                  maxLength={8000}
-                  required
-                  className="w-full rounded border border-black/15 p-2"
-                />
-              </label>
-              <button
-                type="submit"
-                className="mt-2 rounded bg-brand-deepGreen px-3 py-1.5 text-sm font-medium text-white"
-              >
-                Append note
-              </button>
-            </form>
-          ) : null}
-        </section>
-      )}
+        {counts.total > 0 && topCategory !== undefined ? (
+          <ChartPanel
+            heading="Cases by kind of problem"
+            displayHeading={t('Cases by kind of problem')}
+            description={t('What the cases in this list are about.')}
+            takeaway={t('Most cases are about: {kind}.', { kind: topCategory.label })}
+            kind="ranked"
+            points={categoryPoints}
+            valueLabel={t('Cases')}
+            periodLabel={t('Kind of problem')}
+            emptyMessage={t('No case yet.')}
+            icon="chart"
+            t={t}
+          />
+        ) : null}
 
-      {canWrite ? (
-        <section
-          aria-labelledby="open-case"
-          className="mt-8 rounded border border-black/10 bg-white p-4"
-        >
-          <h2 id="open-case" className="text-base font-semibold">
-            Open a case
-          </h2>
-          <p className="mt-1 text-sm text-midGray">
-            Every case is about one pharmacy. Paste its id from the pharmacy list.
-          </p>
-          <form method="post" action={ADMIN_FORM_PATHS.openSupportCase} className="mt-3 flex flex-wrap items-end gap-3">
-            <input type="hidden" name="requestId" value={randomUUID()} />
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-midGray">Pharmacy id</span>
-              <input
-                type="text"
-                name="shopId"
-                required
-                maxLength={36}
-                className="w-80 rounded border border-black/15 px-2 py-1 font-mono text-xs"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-midGray">Category</span>
-              <select
-                name="category"
-                defaultValue="other"
-                className="rounded border border-black/15 px-2 py-1"
-              >
-                {ADMIN_SUPPORT_CATEGORY_VALUES.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-midGray">Priority</span>
-              <select
-                name="priority"
-                defaultValue="normal"
-                className="rounded border border-black/15 px-2 py-1"
-              >
-                {ADMIN_SUPPORT_PRIORITY_VALUES.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-midGray">Summary</span>
-              <input
-                type="text"
-                name="summary"
-                required
-                maxLength={2000}
-                className="w-72 rounded border border-black/15 px-2 py-1"
-              />
-            </label>
-            <button
-              type="submit"
-              className="rounded bg-brand-deepGreen px-3 py-1.5 text-sm font-medium text-white"
-            >
-              Open case
-            </button>
-          </form>
-        </section>
-      ) : null}
+        {canWrite ? (
+          <Card
+            id="open-case"
+            icon="plus"
+            tone="good"
+            title={t('Open a case')}
+            description={t('Every case is about one pharmacy. Write down what it needs, then follow it here.')}
+          >
+            <OpenCaseForm requestId={randomUUID()} shopId={prefillShop} t={t} />
+          </Card>
+        ) : null}
+      </div>
     </>
   );
 }

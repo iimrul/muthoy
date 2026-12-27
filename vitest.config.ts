@@ -532,6 +532,14 @@ export default defineConfig({
       // Migration 49: a stock movement keeps its batch's edit time, so an
       // earlier phone edit is not lost (2026-12-01).
       "backend/supabase/pgtest/movement-keeps-batch-edit-time.pgtest.ts",
+      // Migration 50: admin sign-in accounts made in the panel. The checks,
+      // the refusals (super_admin included) and the service_role-only grants
+      // measured on the real chain (founder 2026-12-15).
+      "backend/supabase/pgtest/admin-accounts.pgtest.ts",
+      // Migration 51: medicines the team adds to a pharmacy from the panel
+      // (founder 2026-12-26). The rows, the refusals, the repeats and the
+      // service_role-only grants measured on the real chain.
+      "backend/supabase/pgtest/admin-medicine-upload.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",
@@ -671,6 +679,11 @@ export default defineConfig({
       // apps/admin/ — pnpm resolves react-dom from that workspace, and a
       // root-level file fails with ERR_MODULE_NOT_FOUND.
       "apps/admin/app/adminRoutes.contract.test.tsx",
+      // Admin redesign (founder 2026-12-15): admin accounts made in the panel,
+      // one owner's shops shown together, and the sales and what-if pages.
+      "apps/admin/app/adminAccounts.contract.test.tsx",
+      "apps/admin/app/ownerGrouping.contract.test.tsx",
+      "apps/admin/app/salesAndWhatIf.contract.test.tsx",
       // Batch 3 §6i. The financial-provenance evidence suite: the three round-9
       // substitutions against the real rendering path, the compile-negative
       // cases through the real TypeScript compiler, and the forgery /

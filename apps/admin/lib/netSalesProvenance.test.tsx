@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { asPaisa } from '@muthoy/types';
 import {
   isNetExportCell,
@@ -40,9 +40,27 @@ import {
   type NetSales,
 } from '@muthoy/utils';
 import NetSalesCard from '../components/NetSalesCard';
-import { ADMIN_METRICS, NET_SALES_METRIC_IDS, requirePharmacySalesMetric } from './adminMetrics';
-import { suppressBelowK } from './adminSuppression';
+import NetSalesTrend from '../components/NetSalesTrend';
+import { BN_DICTIONARY } from '../i18n/bn';
+import { collectMissingTranslations, createTranslator, type Translate } from '../i18n/translate';
+import { ADMIN_METRICS, NET_SALES_METRIC_IDS, requireMetric, requirePharmacySalesMetric } from './adminMetrics';
+import { REVISABLE_WITHHOLDING, suppressBelowK } from './adminSuppression';
 import { assertCompleteRead, ReportCompletenessError } from './adminReports';
+
+// The chart loader owns `next/dynamic` and Recharts. What matters here is what
+// the net series HANDS it, so the stub prints its props (as in
+// lib/adminChartKit.test.ts). Only the 2026-12-15 chart tests render it.
+vi.mock('../components/charts/ChartLoader', async () => {
+  const react = await import('react');
+  return {
+    default: (props: { kind: string; valueLabel: string; isMoney?: boolean }) =>
+      react.createElement('div', {
+        'data-chart': props.valueLabel,
+        'data-kind': props.kind,
+        'data-money': String(props.isMoney),
+      }),
+  };
+});
 
 const NET_TODAY = requirePharmacySalesMetric('pharmacy_sales_net_today');
 
@@ -559,7 +577,7 @@ describe('§6i ROUND 10: the chart and export sinks, and the caption', () => {
 
   test('REPRODUCTION: a spread cannot relabel the card', () => {
     // The reviewer kept the family and replaced the words:
-    //   metric={{ ...requirePharmacySalesMetric('...'), label: 'Monthly recurring run rate' }}
+    //   metric={{ ...requirePharmacySalesMetric('...'), label: <the run-rate caption> }}
     // and an authentic net figure rendered under the subscription caption.
     //
     // The card takes an ID now and resolves the entry itself, so there is no
@@ -571,8 +589,10 @@ describe('§6i ROUND 10: the chart and export sinks, and the caption', () => {
     );
 
     expect(html).toContain(NET_TODAY.label);
-    // A caption from another family cannot appear here.
-    expect(html).not.toContain('Monthly recurring run rate');
+    // A caption from another family cannot appear here, whatever it is called.
+    const foreign = ADMIN_METRICS.filter((entry) => entry.family !== 'pharmacy_sales');
+    expect(foreign.length).toBeGreaterThan(0);
+    for (const entry of foreign) expect(html, entry.id).not.toContain(entry.label);
   });
 
   test('an id outside the pharmacy family is refused at RUNTIME too', () => {
@@ -690,7 +710,18 @@ describe('§6i ROUND 11: provenance ends at the OUTPUT, not at the data structur
     // All three outputs hang off ONE verdict. Hiding only the headline leaks
     // the amount, because gross less refunds IS the amount.
     expect(page).toContain('withheld={netTodayWithheld}');
-    expect(page).toMatch(/netTodayWithheld[\s\S]{0,1200}gross \$\{formatMoney/);
+    // 2026-12-15: the composition is a translated sentence, and since the
+    // rule-6 fix its two amounts are handed to MoneySentence BY NAME (each in
+    // the money face, wherever the translation puts it) instead of being filled
+    // into the sentence by `t`. Still the same verdict: the composition's own
+    // ternary opens on it, and both sides of the amount sit inside it. Read
+    // from CODE, so a comment quoting this shape cannot satisfy it.
+    const code = codeOf('app/page.tsx');
+    expect(code).toMatch(
+      /composition=\{\s*netTodayWithheld\s*\?[\s\S]{0,1600}<MoneySentence\b[\s\S]{0,400}amounts=\{\{\s*gross: formatMoney\(stats\.grossSalesToday\),\s*refunds: formatMoney\(stats\.refundsToday\),?\s*\}\}/,
+    );
+    // And `t` no longer fills either amount in as plain text.
+    expect(code).not.toMatch(/gross \{gross\} less refunds \{refunds\}', \{[^}]*\b(gross|refunds):/);
     // ROUND 3 FINDING 4 split these two deliberately. The COUNT is gated on
     // the floor verdict alone, because a count is not a financial aggregate and
     // gating it on the revision policy too meant it could never display while
@@ -816,5 +847,184 @@ describe('§6i ROUND 12: the boundary is the bytes, and the floor is per side', 
     expect(() => netCellText('400.00')).toThrow(NetSalesProvenanceError);
     // And a cell does not stringify into something plausible by accident.
     expect(String(cell)).not.toContain('400');
+  });
+});
+
+// 2026-12-15, founder: the pharmacies' card reads in Bengali. The WORDS follow
+// the language; the figure, its provenance check, its money face and the rule
+// that no caller chooses the caption do not.
+describe('§6i the pharmacy-sales card in Bengali', () => {
+  const BENGALI = createTranslator('bn');
+
+  test('the caption is the dictionary entry, and the figure is untouched', () => {
+    const net = netSalesPaisa(asPaisa(10_000), asPaisa(2_000));
+    const { result: html, missing } = collectMissingTranslations(() =>
+      renderToStaticMarkup(<NetSalesCard metricId="pharmacy_sales_net_today" amount={net} t={BENGALI} />),
+    );
+
+    expect(missing).toEqual([]);
+    expect(BENGALI(NET_TODAY.label)).not.toBe(NET_TODAY.label);
+    expect(html).toContain('>' + BENGALI(NET_TODAY.label) + '</h2>');
+    expect(html).not.toContain(NET_TODAY.label);
+    // The same figure, in the money face (CLAUDE.md rule 6), in Latin digits.
+    expect(html).toMatch(/class="admin-metric-value font-mono">৳80\.00</);
+    expect(html).not.toMatch(/[০-৯]/);
+  });
+
+  test('ROUND 10 again: a hand-written translator cannot caption the figure', () => {
+    // The same relabelling round 10 did with a spread, tried through `t`: a
+    // function that answers every sentence with the run-rate caption.
+    const runRate = requireMetric('mrr').label;
+    const impostor: Translate = () => runRate;
+    const net = netSalesPaisa(asPaisa(10_000), asPaisa(2_000));
+    const html = renderToStaticMarkup(
+      <NetSalesCard metricId="pharmacy_sales_net_today" amount={net} t={impostor} />,
+    );
+
+    expect(html).toContain('>' + NET_TODAY.label + '</h2>');
+    expect(html).not.toContain(runRate);
+    expect(html).toContain('৳80.00');
+  });
+
+  test('the provenance alert is in Bengali too, and still shows no figure', () => {
+    const stats = {
+      grossSalesToday: asPaisa(10_000),
+      netSalesToday: netSalesPaisa(asPaisa(10_000), asPaisa(2_000)),
+    };
+    Object.assign(stats, { ['net' + 'SalesToday']: stats.grossSalesToday });
+
+    const { result: html, missing } = collectMissingTranslations(() =>
+      renderToStaticMarkup(
+        <NetSalesCard metricId="pharmacy_sales_net_today" amount={stats.netSalesToday} t={BENGALI} />,
+      ),
+    );
+
+    expect(missing).toEqual([]);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(BENGALI(NET_TODAY.label));
+    expect(html).not.toContain('৳');
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/[A-Za-z]{2,}/);
+  });
+
+  test('a withheld card folds its Bengali line without marking it English', () => {
+    const net = netSalesPaisa(asPaisa(10_000), asPaisa(2_000));
+    const bengali = renderToStaticMarkup(
+      <NetSalesCard
+        metricId="pharmacy_sales_net"
+        amount={net}
+        withheld
+        composition={BENGALI(REVISABLE_WITHHOLDING)}
+        detailsSummary={BENGALI('What counts here?')}
+        t={BENGALI}
+      />,
+    );
+    expect(bengali).toContain(BENGALI(REVISABLE_WITHHOLDING));
+    expect(bengali).not.toContain('lang="en"');
+    expect(bengali).not.toContain('৳80.00');
+
+    // In English the same line is still marked English, exactly as before.
+    const english = renderToStaticMarkup(
+      <NetSalesCard
+        metricId="pharmacy_sales_net"
+        amount={net}
+        withheld
+        composition={REVISABLE_WITHHOLDING}
+        detailsSummary="What counts here?"
+      />,
+    );
+    expect(english).toContain('<p class="admin-metric-note" lang="en">' + REVISABLE_WITHHOLDING + '</p>');
+  });
+
+  test('every "Withheld: …" sentence a page or the chart panel hands `t` through a variable has Bengali', () => {
+    // `t(withheldReason)` and `t(moneyWithholdingReason(…))` pass a VARIABLE,
+    // which the dictionary scan of lib/adminI18n.test.ts cannot read. So the
+    // sentences are read from the files here, and each must have an entry.
+    //
+    // 2026-12-15: the chart panel too. A MONEY chart says its floor reason
+    // ("Fewer than five …") and the title on a hidden cell through
+    // `sayWithheld(…)`, which reaches `t` once publication is revision-safe:
+    // the same variable path, so the same check.
+    const WITHHELD = /'((?:Withheld: |Fewer than five )[^']+)'/g;
+    const sentencesIn = (path: string): string[] =>
+      [...source(path).matchAll(WITHHELD)].map((match) => match[1] ?? '');
+    const pages = ['app/page.tsx', 'app/revenue/page.tsx'].flatMap(sentencesIn);
+    const chart = sentencesIn('components/charts/ChartPanel.tsx');
+    expect(pages.length, 'the pages no longer write a withheld sentence').toBeGreaterThanOrEqual(3);
+    // All three of the panel's: one withheld bucket, several, and a hidden cell.
+    expect(chart).toEqual([
+      'Fewer than five pharmacies contributed to it.',
+      'Fewer than five pharmacies contributed to them.',
+      'Withheld: fewer than five pharmacies contributed.',
+    ]);
+    for (const sentence of [REVISABLE_WITHHOLDING, ...pages, ...chart]) {
+      expect(BN_DICTIONARY.has(sentence), sentence).toBe(true);
+    }
+  });
+});
+
+describe('§6i the pharmacy-sales chart in Bengali', () => {
+  const BENGALI = createTranslator('bn');
+  const NET = requirePharmacySalesMetric('pharmacy_sales_net');
+  const BUCKETS = [
+    { label: '2026-09', amount: netSalesPaisa(asPaisa(10_000), asPaisa(2_000)), suppressed: false },
+    { label: '2026-10', amount: netSalesPaisa(asPaisa(30_000), asPaisa(7_000)), suppressed: true },
+  ];
+  const ID = 'aria-labelledby="chart-pharmacy-sales-net-of-refunds-by-month"';
+
+  test('Bengali words, the same English id, the same taka', () => {
+    const { result: html, missing } = collectMissingTranslations(() =>
+      renderToStaticMarkup(
+        <NetSalesTrend metricId="pharmacy_sales_net" buckets={BUCKETS} grain="month" emptyMessage="—" t={BENGALI} />,
+      ),
+    );
+
+    expect(missing).toEqual([]);
+    // The DOM id is still built from the English words, so pages find it.
+    expect(html).toContain(ID);
+    // The heading: "by month" around the dictionary caption.
+    const heading = BENGALI('{caption}, by month', { caption: BENGALI(NET.label) });
+    expect(heading).toContain(BENGALI(NET.label));
+    expect(html).toContain(heading);
+    expect(html).not.toContain(NET.label);
+    expect(html).toContain('data-chart="' + BENGALI('Taka') + '"');
+    // The same figure, in the money face, and the withheld month an em dash.
+    expect(html).toMatch(/font-mono tabular-nums">80\.00</);
+    expect(html).not.toMatch(/[০-৯]/);
+    // The withheld month's note is Bengali too (2026-12-15): the count, then
+    // the panel's own FIXED money reason, in the dictionary's words. Its
+    // tooltip on the dash says the same, and nothing is marked English.
+    expect(html).toContain(
+      '<p class="admin-chart-note">'
+      + BENGALI('1 bucket was withheld.') + ' ' + BENGALI(REVISABLE_WITHHOLDING)
+      + '</p>',
+    );
+    expect(html).toContain('title="' + BENGALI(REVISABLE_WITHHOLDING) + '"');
+    expect(html).not.toContain('lang="en"');
+    // Everything a reader meets is Bengali.
+    const readable = html.replace(/<[^>]+>/g, ' ').replace(/Muthoy/g, ' ');
+    expect(readable).not.toMatch(/[A-Za-z]{2,}/);
+  });
+
+  test('without a translator, or with a hand-written one, it is exactly the English chart', () => {
+    const english = renderToStaticMarkup(
+      <NetSalesTrend metricId="pharmacy_sales_net" buckets={BUCKETS} grain="month" emptyMessage="—" />,
+    );
+    expect(english).toContain(ID);
+    expect(english).toContain(NET.label + ', by month');
+    expect(english).toContain('data-chart="Taka"');
+    expect(english).toContain('Refund-subtracted takings across pharmacies, in taka.');
+    // The withheld month's note and tooltip, word for word as before they
+    // could be translated, and not marked as a foreign passage.
+    expect(english).toContain('<p class="admin-chart-note">1 bucket was withheld. ' + REVISABLE_WITHHOLDING + '</p>');
+    expect(english).toContain('title="' + REVISABLE_WITHHOLDING + '"');
+    expect(english).not.toContain('lang="en"');
+
+    const runRate = requireMetric('mrr').label;
+    const impostor: Translate = () => runRate;
+    const forged = renderToStaticMarkup(
+      <NetSalesTrend metricId="pharmacy_sales_net" buckets={BUCKETS} grain="month" emptyMessage="—" t={impostor} />,
+    );
+    expect(forged).toBe(english);
+    expect(forged).not.toContain(runRate);
   });
 });

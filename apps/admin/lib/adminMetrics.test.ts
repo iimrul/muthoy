@@ -586,7 +586,14 @@ describe('the metric manifest (§5.2)', () => {
   });
 
   test('requireMetric throws on an undeclared id rather than rendering a blank caption', () => {
-    expect(requireMetric('mrr').label).toBe('Monthly recurring run rate');
+    expect(requireMetric('mrr').label).toBe('Subscription income each month now');
+    // The plain-words rename (founder, 2026-12-15) changed the caption only:
+    // the definition reference is a heading in the metric document, a stable id.
+    expect(requireMetric('mrr').definitionRef).toBe('MRR');
+    expect(requireMetric('currently_paid_entitlements').label).toBe(
+      'Owners on a paid plan now, including admin-given plans',
+    );
+    expect(requireMetric('currently_paid_entitlements').definitionRef).toBe('Currently paid entitlements');
     expect(() => requireMetric('total_revenue')).toThrow(/No metric is declared/);
     expect(metricById('total_revenue')).toBeUndefined();
   });

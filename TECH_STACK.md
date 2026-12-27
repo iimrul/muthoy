@@ -187,11 +187,12 @@ The following Android implementation details remain the verified native baseline
 
 ## Admin Panel — Next.js
 
-Integrated dependency manifests pin Next.js/eslint-config-next 15.5.29,
-Recharts 3.10.1 and Leaflet 1.9.4. The Day 14 note below is retained historical
-context; it is not a description of the current Admin implementation.
+Integrated dependency manifests pin Next.js 16.5.1 with React 19.3.1
+(eslint-config-next stays 15.5.29), Recharts 3.10.1 and Leaflet 1.9.4. The
+Day 14 note below is retained historical context; it is not a description of
+the current Admin implementation.
 
-- Next.js 15
+- Next.js 16
 - Tailwind CSS
 - shadcn/ui
 - Recharts (standard charts: revenue, MRR, plan distribution)

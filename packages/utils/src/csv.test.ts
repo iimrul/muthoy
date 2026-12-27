@@ -23,6 +23,10 @@ describe('parseCsv', () => {
     });
   });
 
+  it('divides cells by another character when it is told to, and then keeps a comma as text', () => {
+    expect(parseCsv('a;b\n"x;y";1,5\n', undefined, { delimiter: ';' })).toEqual([['a', 'b'], ['x;y', '1,5']]);
+  });
+
   it('allowRaggedRows returns rows of differing widths instead of refusing', () => {
     expect(parseCsv('a,b\nx,y,z\n1', undefined, { allowRaggedRows: true })).toEqual([['a', 'b'], ['x', 'y', 'z'], ['1']]);
   });

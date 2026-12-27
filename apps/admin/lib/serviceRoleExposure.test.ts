@@ -65,14 +65,67 @@ describe('service-role key exposure guards', () => {
   // if a client file reaches it. The assertions below are what make the
   // narrower rule stronger than the blanket one it replaces.
   const ALLOWED_CLIENT_FILES: readonly string[] = [
+    // 2026-12-14 (admin redesign): the plan-grant PREVIEW on /accounts/[id].
+    // Presentational: it listens to its own form's `tier` and `days` fields,
+    // adds no field and sends nothing, and shows the dates the server rule
+    // would set. It takes numbers and translated strings only and imports
+    // only lib/adminAccountsPresentation.ts (no imports of its own) and
+    // components/accounts/PeriodBar.tsx (which imports only that helper).
+    'components/accounts/GrantPlanPreview.tsx',
+    // 2026-12-15 (owner pages): the jump to the part an address names on
+    // /accounts/[id] ("#pharmacies", "#give-plan"). The page streams in behind
+    // its loading screen, so the browser's own jump finds nothing; this runs
+    // once the card is on the page and scrolls to it. It is handed a plain id,
+    // imports only React, reads only location.hash, sends and stores nothing,
+    // and decides nothing about access.
+    'components/accounts/ScrollToHash.tsx',
+    // 2026-12-15 (migration 50): "Add an admin" and "Make a new password" on
+    // /admins. The one-time password is made on the server and shown ONCE, so
+    // it is fetched as JSON from the two POST routes under
+    // app/api/admin/accounts/ (which check the Origin, the session,
+    // admins.write and every field) and kept in this component's memory only:
+    // never stored, logged, put in an address or a cookie. It takes strings
+    // only (paths, a username, translated words) and imports only React and
+    // components/ui/Icon.tsx. It decides nothing about access.
+    'components/control/AdminAccountPasswordTools.tsx',
+    // 2026-12-08 (admin redesign): the grouped navigation. The layout is not
+    // rendered again when a reader changes page, so only the browser knows
+    // which entry is current: this reads the address to set aria-current and
+    // closes the small-screen menu after a choice. It is given strings only
+    // (an address, a translated word and an icon name per link, already
+    // filtered on the server by the session's effective permissions) and
+    // imports only components/ui/Icon.tsx. It decides nothing about access:
+    // every page still runs its own requireAdminPermission gate.
+    'components/AdminNavigation.tsx',
     // 2026-11-16: the System/Day/Night buttons. Presentational: they write one
     // display cookie and two <html> attributes, and import only
     // theme/appearance.ts. The transitive server-only walk below still runs on it.
+    // 2026-12-08: it also imports components/ui/Icon.tsx (inline SVG, no
+    // imports of its own) and takes its words as string props.
     'components/AppearanceControls.tsx',
+    // 2026-12-08 (admin redesign): the English | বাংলা switch. Presentational:
+    // it writes one display cookie and the <html lang> attribute, then asks
+    // the server to render the page again. It imports only i18n/locale.ts (pure
+    // constants and helpers) — never the dictionary and never a server module.
+    'components/LanguageControl.tsx',
     'components/charts/ChartLoader.tsx',
     'components/charts/PlatformCharts.tsx',
     'components/map/MapCanvas.tsx',
     'components/map/MapLoader.tsx',
+    // 2026-12-14 (admin redesign, /revenue): the subscription-income what-if
+    // slider. Presentational: it receives already-formatted money strings, one
+    // per slider position, plus plain numbers that only size two bars, and
+    // translated labels. It imports only React — no lib/, i18n/ or server
+    // module — computes no money and stores or sends nothing.
+    'components/money/IncomeWhatIf.tsx',
+    // 2026-12-26 (migration 51): "Add medicines from a sheet" on /shops/[id].
+    // The mistakes of a sheet are shown next to the file that was just chosen,
+    // so the file is sent and the answer read in the browser. It asks one POST
+    // route (which checks the Origin, the session, medicines.upload and the
+    // file), stores nothing, and is given a pharmacy's id, two plain values
+    // and translated words. What it imports from lib/ is pure and holds no
+    // dictionary: the request, the answer's types and how a mistake reads.
+    'components/pharmacies/MedicineUploadTool.tsx',
   ];
 
   function clientFiles(): typeof SOURCE_FILES {
@@ -198,6 +251,12 @@ describe('service-role key exposure guards', () => {
     'lib/adminIdentity.ts',
     'lib/adminLogin.ts',
     'lib/adminAuthz.ts',
+    // Migration 50: the only module that reads or writes admin_accounts,
+    // salts and hashes included.
+    'lib/adminAccountStore.ts',
+    // Migration 51: the only way from the panel into a pharmacy's stock.
+    'lib/medicineUploadStore.ts',
+    'lib/medicineUploadActions.ts',
   ])('%s is marked server-only', (expectedPath) => {
     const file = SOURCE_FILES.find((candidate) => candidate.path === expectedPath);
 

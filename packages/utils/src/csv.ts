@@ -13,6 +13,8 @@ export interface ParseCsvOptions {
    * can name the row an unquoted comma split.
    */
   allowRaggedRows?: boolean;
+  /** What divides two cells; a comma unless said otherwise. */
+  delimiter?: ',' | ';' | '\t';
 }
 
 export function parseCsv(
@@ -35,6 +37,7 @@ export function parseCsv(
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  const delimiter = options.delimiter ?? ',';
   const endRow = (): void => {
     if (row.some((value) => value.length > 0)) rows.push(row);
     else if (options.keepBlankRows) rows.push([]);
@@ -46,7 +49,7 @@ export function parseCsv(
       else if (char === '"') quoted = false;
       else field += char;
     } else if (char === '"' && field.length === 0) quoted = true;
-    else if (char === ',') { row.push(field); field = ''; }
+    else if (char === delimiter) { row.push(field); field = ''; }
     else if (char === '\n' || char === '\r') {
       if (char === '\r' && text[index + 1] === '\n') index += 1;
       row.push(field); field = '';

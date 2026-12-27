@@ -12,8 +12,11 @@ import { asPaisa, ZERO_PAISA } from '@muthoy/types';
 import {
   accessEndsAt,
   billingCycleLabel,
+  countOwners,
+  countShopsWithoutOwner,
   formatDhakaDate,
   formatDhakaDateTime,
+  groupShopsByOwner,
   isUuid,
   statusLabel,
   summarizeAccounts,
@@ -441,5 +444,43 @@ describe('isStaleOpen (W4-08)', () => {
   test('an unparseable expiry is not stale — it is not a licence to write', () => {
     expect(flagFor({ expiresAt: 'not a date' }, '2027-01-01T00:00:00.000Z')).toBe(false);
     expect(flagFor({ expiresAt: '' }, '2027-01-01T00:00:00.000Z')).toBe(false);
+  });
+});
+
+describe('countShopsWithoutOwner (the pharmacies "N owners" leaves out)', () => {
+  const ALPHA_BRANCH = '83333333-3333-4333-8333-333333333333';
+  const ORPHAN = '84444444-4444-4444-8444-444444444444';
+
+  test('a pharmacy with no owner account is counted here, and in no owner', () => {
+    const shops = [
+      shop(SHOP_A, 'Alpha Pharmacy', ACCOUNT_A),
+      shop(ALPHA_BRANCH, 'Alpha Branch', ACCOUNT_A),
+      shop(SHOP_B, 'Beta Pharmacy', ACCOUNT_B),
+      // The pre-B4 state: billing_account_id is null.
+      shop(ORPHAN, 'Orphan Pharmacy', null),
+    ];
+
+    expect(countOwners(shops)).toBe(2);
+    expect(countShopsWithoutOwner(shops)).toBe(1);
+    // Every pharmacy is in exactly one place: an owner's group or this count.
+    const inOwnerGroups = [...groupShopsByOwner(shops).values()].reduce(
+      (total, group) => total + group.length,
+      0,
+    );
+    expect(inOwnerGroups + countShopsWithoutOwner(shops)).toBe(shops.length);
+  });
+
+  test('no owner accounts at all: every pharmacy is counted, and there are no owners', () => {
+    const shops = [shop(SHOP_A, 'Alpha Pharmacy', null), shop(ORPHAN, 'Orphan Pharmacy', null)];
+
+    expect(countOwners(shops)).toBe(0);
+    expect(countShopsWithoutOwner(shops)).toBe(2);
+  });
+
+  test('every pharmacy linked, or no pharmacies: nothing to add', () => {
+    expect(
+      countShopsWithoutOwner([shop(SHOP_A, 'Alpha Pharmacy', ACCOUNT_A), shop(SHOP_B, 'Beta Pharmacy', ACCOUNT_B)]),
+    ).toBe(0);
+    expect(countShopsWithoutOwner([])).toBe(0);
   });
 });

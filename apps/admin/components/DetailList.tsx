@@ -2,6 +2,10 @@ import type { ReactNode } from 'react';
 
 // W4-07 — the key/value block both drill-downs use. Presentational only.
 // A money row declares isMoney and the value cell carries font-mono.
+//
+// 2026-12-08 redesign: a white card of label/value pairs that flows into as
+// many columns as fit. Inside another card it loses its own frame (see
+// `admin-kv` in app/globals.css), so there is never a card inside a card.
 
 export interface DetailItem {
   label: string;
@@ -15,13 +19,11 @@ interface DetailListProps {
 
 export default function DetailList({ items }: DetailListProps) {
   return (
-    <dl className="grid gap-4 rounded-xl border border-black/10 p-5 sm:grid-cols-2">
+    <dl className="admin-card admin-kv">
       {items.map((item) => (
         <div key={item.label}>
-          <dt className="text-xs uppercase tracking-wide text-midGray">{item.label}</dt>
-          <dd className={`mt-1 text-sm text-richBlack ${item.isMoney ? 'font-mono' : ''}`}>
-            {item.value}
-          </dd>
+          <dt>{item.label}</dt>
+          <dd className={item.isMoney ? 'font-mono' : undefined}>{item.value}</dd>
         </div>
       ))}
     </dl>
