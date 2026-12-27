@@ -984,7 +984,7 @@ describe('Catalogue load from the file built into the app', () => {
 
     // Its place goes back to the first row: the next load writes them all again.
     expect(ledgerOf(file)).toMatchObject([{ status: 'failed', row_count: 0, imported_rows: 0 }]);
-    // The rows of the older file went out in the last step and came back with it.
+    // The last step counts before it takes a row out, so the rows of the older file never left.
     expect(brandsOf('load-twice')).toEqual(['Lupren 1', 'Lupren 11', 'Lupren 12', 'Lupren 2']);
   });
 

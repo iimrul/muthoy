@@ -117,6 +117,11 @@ function brandsOf(source: string): string[] {
   return rows.map((row) => String(row.brand_name)).sort();
 }
 
+/** Every row of a source, with every value it holds. */
+function rowsOf(source: string): StoredRow[] {
+  return sqlite.prepare('SELECT * FROM medicine_catalog WHERE source = ? ORDER BY id').all(source) as StoredRow[];
+}
+
 function storedRow(brandName: string): StoredRow | undefined {
   return sqlite.prepare('SELECT * FROM medicine_catalog WHERE brand_name = ?').get(brandName) as StoredRow | undefined;
 }
@@ -237,6 +242,28 @@ const movesThePlace = (sql: string): boolean =>
   /^update "medicine_catalog_imports" set "row_count" = \?, "imported_rows" = \? where /.test(sql);
 const mergesTheIndex = (sql: string): boolean => /'merge'/.test(sql);
 const isACheckpoint = (sql: string): boolean => /wal_checkpoint/i.test(sql);
+const removesRows = (sql: string): boolean => /^delete from "medicine_catalog" /.test(sql);
+/** One window of the pass that the last step makes over the table: the rows after a row number. */
+const isAWindowOfThePass = (sql: string): boolean => /^\s*select\b[\s\S]*\browid\s*>/i.test(sql);
+
+/** What SQLite would do for a statement, step by step. */
+function planOf(sql: string): string[] {
+  return (sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((step) => step.detail);
+}
+
+/** The statements of each transaction that ended in a commit, in the order the transactions ran. */
+function transactionsOf(watch: Watch): Ran[][] {
+  const transactions: Ran[][] = [];
+  let open: Ran[] | null = null;
+  for (const ran of watch.ran) {
+    if (/^begin\b/i.test(ran.sql)) open = [];
+    else if (/^commit\b/i.test(ran.sql)) {
+      if (open) transactions.push(open);
+      open = null;
+    } else open?.push(ran);
+  }
+  return transactions;
+}
 
 /** How many rows one run of a row statement stores: it binds one value for each column of each row. */
 function rowsOfAStatement(sql: string): number {
@@ -522,8 +549,15 @@ describe('The turns in which the rows of the catalogue file go in', () => {
     });
 
     it('gives a merge that its turn had no time for a turn of its own, before more rows go in', () => {
-      // A place that is seen at two pauses: between them a turn stored no row.
-      expect(places.length).toBeGreaterThan(new Set(places).size);
+      // A turn is a transaction. (A place seen at two pauses would not say it:
+      // a load also rests twice at one place when it has SQLite clear its log.)
+      const turns = transactionsOf(watch);
+      const storedRows = (turn: Ran[]): boolean => turn.some((ran) => storesRows(ran.sql));
+      const onlyMerged = turns.findIndex((turn) => turn.some((ran) => mergesTheIndex(ran.sql)) && !storedRows(turn));
+
+      expect(onlyMerged).toBeGreaterThan(0);
+      expect(turns.slice(0, onlyMerged).some(storedRows)).toBe(true);
+      expect(turns.slice(onlyMerged + 1).some(storedRows)).toBe(true);
     });
 
     it('says how far it is once for every turn that stored rows, and not for a turn that only merged', () => {
@@ -718,11 +752,13 @@ describe('The turns in which the rows of the catalogue file go in', () => {
       expect(rows).toBeGreaterThan(2);
       let restsAfterTheLastRow = 0;
 
-      const { answer, watch } = await watching(() =>
+      const { answer, watch } = await watching((seen) =>
         load(prepared('turns-round-hurried', '1', madeUp('Quenta', 1, rows)), {
           now: hurriedClock(),
           pause: () => {
-            if (countOf('turns-round-hurried') === rows) restsAfterTheLastRow += 1;
+            // The pass over the table, which comes after the last merge, rests too: those rests are not these.
+            const thePassHasBegun = seen.ran.some((ran) => isAWindowOfThePass(ran.sql));
+            if (countOf('turns-round-hurried') === rows && !thePassHasBegun) restsAfterTheLastRow += 1;
             return Promise.resolve();
           },
         }),
@@ -733,6 +769,30 @@ describe('The turns in which the rows of the catalogue file go in', () => {
       expect(lastWorkOf(watch)?.grew).toBeLessThan(2);
       // A rest after the turn of the last rows, and one after every turn that only merged.
       expect(restsAfterTheLastRow).toBeGreaterThan(1);
+      expect(automergeOfTheIndex()).toBe(4);
+    });
+
+    it('gives the merge turns of its own after the last rows that went out, too, when the turn that took them out has no time left', async () => {
+      // The newer file is one round of rows, and the older one leaves one round of rows
+      // behind: the last statement that takes rows out is one after which the index is merged.
+      const round = rowsOfARound;
+      expect(round).toBeGreaterThan(1);
+      await load(prepared('turns-round-out', '1', madeUp('Rivona', 1, round * 2)));
+
+      const { answer, watch } = await watching(() =>
+        load(prepared('turns-round-out', '2', madeUp('Rivona', round + 1, round * 2)), { now: hurriedClock() }),
+      );
+      const work = watch.ran.filter((ran) => storesRows(ran.sql) || removesRows(ran.sql) || mergesTheIndex(ran.sql));
+      const lastRowsOut = work.map((ran) => removesRows(ran.sql)).lastIndexOf(true);
+      const afterThem = work.slice(lastRowsOut + 1);
+
+      expect(answer).toEqual({ status: 'loaded', rows: round, resumedFrom: 0 });
+      expect(lastRowsOut).toBeGreaterThanOrEqual(0);
+      // Merges follow, until one finds nothing left to do.
+      expect(afterThem.length).toBeGreaterThan(0);
+      expect(afterThem.filter((ran) => !mergesTheIndex(ran.sql))).toEqual([]);
+      expect(afterThem[afterThem.length - 1]?.grew).toBeLessThan(2);
+      expect(countOf('turns-round-out')).toBe(round);
       expect(automergeOfTheIndex()).toBe(4);
     });
   });
@@ -769,6 +829,418 @@ describe('The turns in which the rows of the catalogue file go in', () => {
       expect(reached).toBeLessThan(40);
       expect(countOf('turns-small')).toBe(reached);
       expect(places).toEqual([reached]);
+    });
+  });
+
+  describe('a turn that takes rows out, handed the row numbers of rows that are not to go', () => {
+    it('takes out only a row that is still of the source, and that the load of this time did not write', async () => {
+      await load(prepared('turns-out', '1', madeUp('Raxim', 1, 10)));
+      const time = '2027-03-01T10:00:00.000Z';
+      // Two rows carry the time of the load that takes rows out, and two are another
+      // source's by now: one of each among the rows that go in one statement, and one of
+      // each among the rows that go one by one.
+      sqlite.prepare(`UPDATE medicine_catalog SET updated_at = ? WHERE brand_name IN ('Raxim 2', 'Raxim 10')`).run(time);
+      sqlite.prepare(`UPDATE medicine_catalog SET source = 'turns-out-other' WHERE brand_name IN ('Raxim 5', 'Raxim 9')`).run();
+      const numbered = sqlite
+        .prepare(`SELECT rowid AS at, brand_name FROM medicine_catalog WHERE brand_name LIKE 'Raxim %' ORDER BY rowid`)
+        .all() as { at: number; brand_name: string }[];
+      const writes = openCatalogWrites();
+      let done = 0;
+
+      const { watch } = await watching(() => {
+        try {
+          done = writes.removeTurn({
+            rowNumbers: numbered.map((row) => row.at),
+            from: 0,
+            maxRows: 200,
+            source: 'turns-out',
+            stamp: time,
+            turns: { due: () => false, rest: () => Promise.resolve() },
+          });
+        } finally {
+          writes.giveMergingBack();
+        }
+        return Promise.resolve();
+      });
+
+      // The rows went in in the order of the file: the first statement was handed the
+      // first eight, and the last two went one by one.
+      expect(numbered.map((row) => row.brand_name)).toEqual(madeUp('Raxim', 1, 10).map((record) => record.brandName));
+      expect(done).toBe(10);
+      expect(watch.ran.filter((ran) => removesRows(ran.sql))).toHaveLength(3);
+      expect(brandsOf('turns-out')).toEqual(['Raxim 10', 'Raxim 2']);
+      expect(brandsOf('turns-out-other')).toEqual(['Raxim 5', 'Raxim 9']);
+      expect(checkTheIndex).not.toThrow();
+      expect(automergeOfTheIndex()).toBe(4);
+    });
+  });
+
+  describe('a newer file of a source, on a phone whose clock moves', () => {
+    // The older file holds the products 1 to 100 and the newer one 81 to 120:
+    // eighty rows are left behind, twenty are in both, twenty are new.
+    const older = prepared('turns-last', '1', madeUp('Velmar', 1, 100));
+    const newer = prepared('turns-last', '2', madeUp('Velmar', 81, 120));
+    const bystander = prepared('turns-last-other', '1', madeUp('Corvane', 1, 5));
+    const atPauses: { held: number; aTransactionIsOpen: boolean }[] = [];
+    let bystanderBefore = '';
+    let foundBefore: string[] = [];
+    let watch: Watch = { prepared: [], ran: [], asked: [] };
+    let result: LoadResult | undefined;
+
+    beforeAll(async () => {
+      await load(older);
+      await load(bystander);
+      bystanderBefore = JSON.stringify(rowsOf('turns-last-other'));
+      foundBefore = await namesFound('Velmar 12');
+      const watched = await watching(() =>
+        load(newer, {
+          now: tickingClock(5),
+          pause: () => {
+            atPauses.push({ held: countOf('turns-last'), aTransactionIsOpen: sqlite.isTransaction });
+            return Promise.resolve();
+          },
+        }),
+      );
+      result = watched.answer;
+      watch = watched.watch;
+    });
+
+    it('holds the rows of the newer file and no other row of the source', () => {
+      expect(result).toEqual({ status: 'loaded', rows: 40, resumedFrom: 0 });
+      expect(brandsOf('turns-last')).toEqual(madeUp('Velmar', 81, 120).map((record) => record.brandName).sort());
+      expect(new Set(rowsOf('turns-last').map((row) => row.source_version))).toEqual(new Set(['2']));
+    });
+
+    it('takes the rows the older file left out over several turns, and rests with no transaction open', () => {
+      // 120 rows once the newer file is in (its own 40 and the 80 left behind), 40 at the end.
+      const held = atPauses.map((pause) => pause.held);
+      const sinceTheNewerFileWasIn = held.slice(Math.max(held.indexOf(120), 0));
+      const whileTheyWentOut = new Set(sinceTheNewerFileWasIn.filter((count) => count < 120 && count > 40));
+
+      expect(Math.max(...held)).toBe(120);
+      expect(whileTheyWentOut.size).toBeGreaterThanOrEqual(2);
+      expect(atPauses.filter((pause) => pause.aTransactionIsOpen)).toEqual([]);
+    });
+
+    it('takes them out a few rows a statement, with statements it prepares once, each run inside a transaction', () => {
+      const removals = watch.ran.filter((ran) => removesRows(ran.sql));
+
+      expect(watch.prepared.filter(removesRows).length).toBeGreaterThan(0);
+      expect(watch.prepared.filter(removesRows).length).toBeLessThanOrEqual(2);
+      // Eighty rows are not one statement.
+      expect(removals.length).toBeGreaterThan(4);
+      expect(removals.filter((ran) => !ran.insideATransaction)).toEqual([]);
+    });
+
+    it('merges the index while the rows go out, and gives it its own merging back at the end', () => {
+      const firstRemoval = watch.ran.findIndex((ran) => removesRows(ran.sql));
+      const mergesAfterIt = watch.ran.slice(Math.max(firstRemoval, 0)).filter((ran) => mergesTheIndex(ran.sql));
+
+      expect(firstRemoval).toBeGreaterThanOrEqual(0);
+      expect(mergesAfterIt.length).toBeGreaterThan(0);
+      expect(checkTheIndex).not.toThrow();
+      expect(automergeOfTheIndex()).toBe(4);
+    });
+
+    it('counts the rows of the source, gives the index its merging back and says "complete" in one last transaction', () => {
+      const lastBegin = watch.asked.map((sql) => /^begin\b/i.test(sql)).lastIndexOf(true);
+      const lastTransaction = watch.asked.slice(Math.max(lastBegin, 0));
+      const saysComplete = /^update "medicine_catalog_imports" set "status" = \?, "finished_at" = \? where /;
+
+      expect(lastBegin).toBeGreaterThanOrEqual(0);
+      // Nothing is asked of SQLite after its commit.
+      expect(lastTransaction[lastTransaction.length - 1]).toMatch(/^commit\b/i);
+      expect(lastTransaction.filter((sql) => /^select count\(\*\) from "medicine_catalog" /.test(sql))).toHaveLength(1);
+      expect(lastTransaction.filter((sql) => /'automerge', 4\)/.test(sql))).toHaveLength(1);
+      expect(lastTransaction.filter((sql) => saysComplete.test(sql))).toHaveLength(1);
+      expect(watch.asked.filter((sql) => saysComplete.test(sql))).toHaveLength(1);
+      // No row goes in or out in it.
+      expect(lastTransaction.filter((sql) => storesRows(sql) || removesRows(sql))).toEqual([]);
+    });
+
+    it('leaves the rows of another source as they were', () => {
+      expect(rowsOf('turns-last-other')).toHaveLength(5);
+      expect(JSON.stringify(rowsOf('turns-last-other'))).toBe(bystanderBefore);
+    });
+
+    it('no longer finds a product that went out, and finds one that stayed', async () => {
+      expect(foundBefore).toContain('Velmar 12');
+      expect(await namesFound('Velmar 12')).not.toContain('Velmar 12');
+      expect(await namesFound('Velmar 117')).toContain('Velmar 117');
+    });
+  });
+
+  describe('the pass over the table before a load is called complete', () => {
+    it('reads the table a window of rows at a time, by row number, and rests more than once for 2,000 rows', async () => {
+      const file = prepared('turns-pass', '1', madeUp('Dexira', 1, 2000));
+      const windowsAtEachRest: number[] = [];
+
+      const { answer, watch } = await watching((seen) =>
+        load(file, {
+          now: tickingClock(5),
+          pause: () => {
+            windowsAtEachRest.push(seen.ran.filter((ran) => isAWindowOfThePass(ran.sql)).length);
+            return Promise.resolve();
+          },
+        }),
+      );
+      const windows = watch.ran.filter((ran) => isAWindowOfThePass(ran.sql));
+      const asked = watch.prepared.filter(isAWindowOfThePass);
+      // A rest between two windows: some of the table is read by then, and some is not.
+      const restsInsideThePass = windowsAtEachRest.filter((read) => read > 0 && read < windows.length).length;
+
+      expect(answer).toEqual({ status: 'loaded', rows: 2000, resumedFrom: 0 });
+      expect(asked).toHaveLength(1);
+      // A window begins after the row number the one before it ended at: no row is read twice.
+      expect(planOf(asked[0] ?? 'SELECT 1').filter((detail) => /\bmedicine_catalog\b/.test(detail))).toEqual([
+        expect.stringMatching(/USING INTEGER PRIMARY KEY \(rowid>\?\)/),
+      ]);
+      expect(windows.length).toBeGreaterThan(4);
+      expect(restsInsideThePass).toBeGreaterThan(1);
+      expect(windows.filter((ran) => !ran.readToItsEnd)).toEqual([]);
+      expect(windows.filter((ran) => ran.insideATransaction)).toEqual([]);
+    });
+
+    it('rests after its last window when the time of a turn is used: the transaction that ends the load is not work of that turn', async () => {
+      const file = prepared('turns-pass-end', '1', madeUp('Wexlar', 1, 20));
+      const windowsAtEachRest: number[] = [];
+
+      const { answer, watch } = await watching((seen) =>
+        load(file, {
+          now: hurriedClock(),
+          pause: () => {
+            windowsAtEachRest.push(seen.ran.filter((ran) => isAWindowOfThePass(ran.sql)).length);
+            return Promise.resolve();
+          },
+        }),
+      );
+      const windows = watch.ran.filter((ran) => isAWindowOfThePass(ran.sql)).length;
+
+      expect(answer).toEqual({ status: 'loaded', rows: 20, resumedFrom: 0 });
+      expect(windows).toBeGreaterThan(0);
+      // No row was left behind, so nothing but this rest is between the pass and the end.
+      expect(watch.ran.filter((ran) => removesRows(ran.sql))).toEqual([]);
+      expect(windowsAtEachRest.filter((read) => read === windows)).toHaveLength(1);
+    });
+
+    it('asks nothing of the catalogue that walks the whole table, or every row of a source, in one go', async () => {
+      const older = prepared('turns-plans', '1', madeUp('Kestral', 1, 60));
+      const newer = prepared('turns-plans', '2', madeUp('Kestral', 41, 80));
+      await load(older);
+
+      const { watch } = await watching(() => load(newer));
+      const questions = [...new Set(watch.prepared.filter((sql) => /^\s*select\b/i.test(sql)))];
+      const ofTheCatalogue = questions.flatMap(planOf).filter((detail) => /\bmedicine_catalog\b/.test(detail));
+      const removals = [...new Set(watch.prepared.filter(removesRows))];
+
+      // The pass goes by row number, a window at a time; a count is read from an index alone.
+      expect(ofTheCatalogue.length).toBeGreaterThan(1);
+      for (const detail of ofTheCatalogue) {
+        expect(detail).toMatch(/USING INTEGER PRIMARY KEY \(rowid>\?\)|USING COVERING INDEX medicine_catalog_source_idx/);
+      }
+      // A row goes out by its row number. Left to choose, SQLite went by the index of the
+      // source instead, and read every row of the source for each statement.
+      expect(removals.length).toBeGreaterThan(0);
+      for (const sql of removals) {
+        expect(planOf(sql).filter((detail) => /\bmedicine_catalog\b/.test(detail))).toEqual([
+          expect.stringMatching(/USING INTEGER PRIMARY KEY \(rowid=\?\)/),
+        ]);
+      }
+    });
+  });
+
+  describe('a load that is stopped while it takes the rows of an older file out', () => {
+    const older = prepared('turns-last-stop', '1', madeUp('Garvin', 1, 60));
+    const newer = prepared('turns-last-stop', '2', madeUp('Garvin', 41, 80));
+
+    it('keeps its place at the end of the file, with some of the older rows out and the rest still in', async () => {
+      await load(older);
+      // Every row of the newer file is in (its place is 40) and rows have gone out.
+      const stoppedOnceRowsWentOut = (): Promise<void> =>
+        placeOf(newer) === 40 && countOf('turns-last-stop') < 80 ? Promise.reject(new Error('stopped')) : Promise.resolve();
+
+      await expect(load(newer, { now: tickingClock(5), pause: stoppedOnceRowsWentOut })).rejects.toThrow('stopped');
+
+      expect(countOf('turns-last-stop')).toBeGreaterThan(40);
+      expect(countOf('turns-last-stop')).toBeLessThan(80);
+      expect(ledgerOf(newer)).toMatchObject({ status: 'failed', row_count: 40, imported_rows: 40, error: 'stopped' });
+    });
+
+    it('goes on with that step the next time, and is whole then', async () => {
+      const result = await load(newer, { now: tickingClock(5) });
+
+      expect(result).toEqual({ status: 'loaded', rows: 40, resumedFrom: 40 });
+      expect(brandsOf('turns-last-stop')).toEqual(madeUp('Garvin', 41, 80).map((record) => record.brandName).sort());
+      expect(ledgerOf(newer)).toMatchObject({ status: 'completed', row_count: 40, imported_rows: 40, error: null });
+      expect(checkTheIndex).not.toThrow();
+      expect(automergeOfTheIndex()).toBe(4);
+    });
+  });
+
+  describe('a newer file that leaves 450 rows behind, on a phone whose clock stands still', () => {
+    // Without a clock that moves it is the most rows of a turn that ends one.
+    const older = prepared('turns-last-still', '1', madeUp('Morvek', 1, 460));
+    const newer = prepared('turns-last-still', '2', madeUp('Morvek', 451, 470));
+    const heldAtPauses: number[] = [];
+    let watch: Watch = { prepared: [], ran: [], asked: [] };
+    let result: LoadResult | undefined;
+
+    beforeAll(async () => {
+      await load(older);
+      const watched = await watching(() =>
+        load(newer, {
+          pause: () => {
+            heldAtPauses.push(countOf('turns-last-still'));
+            return Promise.resolve();
+          },
+        }),
+      );
+      result = watched.answer;
+      watch = watched.watch;
+    });
+
+    it('takes no more rows out in one turn than a turn may store', () => {
+      // 470 rows once the newer file is in, and 450 of them are to go: 200, 200 and 50.
+      expect(result).toEqual({ status: 'loaded', rows: 20, resumedFrom: 0 });
+      expect([...new Set(heldAtPauses)]).toEqual([470, 270, 70, 20]);
+    });
+
+    it('has SQLite clear its log between the turns in which rows go out, and with no transaction open', () => {
+      const firstRemoval = watch.ran.findIndex((ran) => removesRows(ran.sql));
+      const beforeIt = watch.ran.slice(0, Math.max(firstRemoval, 0)).filter((ran) => isACheckpoint(ran.sql));
+      const afterIt = watch.ran.slice(Math.max(firstRemoval, 0)).filter((ran) => isACheckpoint(ran.sql));
+
+      expect(firstRemoval).toBeGreaterThanOrEqual(0);
+      // Twenty rows went in: too few for the log to be cleared before the first row went out.
+      expect(beforeIt).toEqual([]);
+      expect(afterIt.length).toBeGreaterThan(0);
+      expect(afterIt.filter((ran) => ran.insideATransaction)).toEqual([]);
+    });
+
+    it('leaves a search index that is whole, with its own merging back', async () => {
+      expect(checkTheIndex).not.toThrow();
+      expect(automergeOfTheIndex()).toBe(4);
+      expect(await namesFound('Morvek 300')).not.toContain('Morvek 300');
+      expect(await namesFound('Morvek 470')).toContain('Morvek 470');
+    });
+  });
+
+  describe('what the last step does not do', () => {
+    it('takes no row out when the load does not hold the rows of its file: it counts before it removes', async () => {
+      await load(prepared('turns-short', '0', madeUp('Hestra', 11, 12)));
+      // A file no build makes: its third line repeats its second, so two lines are one product.
+      const [header, first, second] = prepared('turns-short', '1', madeUp('Hestra', 1, 3)).text.split('\n');
+      const file = fileOf(`${header}\n${first}\n${second}\n${second}\n`, 'turns-short', '1', 3);
+
+      const { answer: failure, watch } = await watching(() =>
+        load(file).then(
+          () => undefined,
+          (error: unknown) => error,
+        ),
+      );
+
+      expect(String(failure)).toMatch(/holds 2 rows .* the file has 3/);
+      expect(watch.ran.filter((ran) => removesRows(ran.sql))).toEqual([]);
+      expect(brandsOf('turns-short')).toEqual(['Hestra 1', 'Hestra 11', 'Hestra 12', 'Hestra 2']);
+      expect(ledgerOf(file)).toMatchObject({ status: 'failed', row_count: 0, imported_rows: 0 });
+    });
+
+    it('asks SQLite to take nothing out when no earlier file of the source left a row behind', async () => {
+      // Rows of another source are in the table, and they are nothing to this load.
+      await load(prepared('turns-none-other', '1', madeUp('Tarvin', 1, 5)));
+
+      const { answer, watch } = await watching(() => load(prepared('turns-none', '1', madeUp('Uvela', 1, 30))));
+
+      expect(answer).toEqual({ status: 'loaded', rows: 30, resumedFrom: 0 });
+      expect(countOf('turns-none-other')).toBe(5);
+      expect(watch.prepared.filter(removesRows)).toEqual([]);
+      expect(watch.ran.filter((ran) => removesRows(ran.sql))).toEqual([]);
+    });
+
+    it('does not count a row of another source as its own, though it carries the time of this load', async () => {
+      await load(prepared('turns-time-other', '1', madeUp('Kalvo', 1, 3)));
+      const file = prepared('turns-time', '1', madeUp('Lorvex', 1, 20));
+      let given = false;
+
+      const result = await load(file, {
+        now: hurriedClock(),
+        pause: () => {
+          // Once the load has begun, the rows of the other source get the time it began.
+          const began = ledgerOf(file)?.started_at;
+          if (!given && typeof began === 'string') {
+            sqlite.prepare(`UPDATE medicine_catalog SET updated_at = ? WHERE source = 'turns-time-other'`).run(began);
+            given = true;
+          }
+          return Promise.resolve();
+        },
+      });
+
+      expect(given).toBe(true);
+      expect(result).toEqual({ status: 'loaded', rows: 20, resumedFrom: 0 });
+      expect(countOf('turns-time-other')).toBe(3);
+    });
+
+    it('does not take out a row that another source took over after the pass', async () => {
+      await load(prepared('turns-taken', '1', madeUp('Ilvara', 1, 60)));
+      const newer = prepared('turns-taken', '2', madeUp('Ilvara', 41, 80));
+      let taken: string | undefined;
+
+      const result = await load(newer, {
+        now: tickingClock(5),
+        pause: () => {
+          // The first rest after rows went out: the pass is over, and it listed every row the older file left.
+          if (taken === undefined && placeOf(newer) === 40 && countOf('turns-taken') < 80) {
+            // One of them that is still in: a row of the source that the newer file did not write.
+            const stillIn = sqlite
+              .prepare(`SELECT brand_name FROM medicine_catalog WHERE source = 'turns-taken' AND source_version = '1' LIMIT 1`)
+              .get() as { brand_name: string } | undefined;
+            taken = stillIn?.brand_name;
+            sqlite
+              .prepare(`UPDATE medicine_catalog SET source = 'turns-taken-by-another' WHERE brand_name = ?`)
+              .run(taken ?? '');
+          }
+          return Promise.resolve();
+        },
+      });
+
+      expect(taken).toEqual(expect.any(String));
+      expect(result).toEqual({ status: 'loaded', rows: 40, resumedFrom: 0 });
+      expect(storedRow(taken ?? '')?.source).toBe('turns-taken-by-another');
+      expect(countOf('turns-taken')).toBe(40);
+    });
+
+    it('does not call a load complete when its source holds a row too many at the very end, and is whole the time after', async () => {
+      await load(prepared('turns-stray', '1', madeUp('Jolvex', 1, 60)));
+      const newer = prepared('turns-stray', '2', madeUp('Jolvex', 41, 80));
+      let added = false;
+      const addsARowAfterThePass = (): Promise<void> => {
+        if (!added && placeOf(newer) === 40 && countOf('turns-stray') < 80) {
+          sqlite.exec(`INSERT INTO medicine_catalog
+                         (id, brand_name, brand_name_bn, generic_name, generic_name_bn, manufacturer, manufacturer_bn,
+                          strength, dosage_form, pack_size, search_key, source, source_version, row_checksum,
+                          created_at, updated_at)
+                       SELECT 'a-row-nobody-loaded', 'Jolvex stray', brand_name_bn, generic_name, generic_name_bn,
+                              manufacturer, manufacturer_bn, strength, dosage_form, pack_size, search_key, source,
+                              source_version, row_checksum, created_at, 'another time'
+                       FROM medicine_catalog WHERE brand_name = 'Jolvex 80'`);
+          added = true;
+        }
+        return Promise.resolve();
+      };
+
+      await expect(load(newer, { now: tickingClock(5), pause: addsARowAfterThePass })).rejects.toThrow(
+        /holds 41 rows .* the file has 40/,
+      );
+      expect(added).toBe(true);
+      expect(ledgerOf(newer)).toMatchObject({ status: 'failed', row_count: 0, imported_rows: 0 });
+
+      // The next load begins at the first row, and its pass sees the row nobody loaded.
+      const result = await load(newer, { now: tickingClock(5) });
+
+      expect(result).toEqual({ status: 'loaded', rows: 40, resumedFrom: 0 });
+      expect(storedRow('Jolvex stray')).toBeUndefined();
+      expect(countOf('turns-stray')).toBe(40);
+      expect(automergeOfTheIndex()).toBe(4);
     });
   });
 

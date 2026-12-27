@@ -1,6 +1,7 @@
 // db/medicineCatalogWrite.ts — how the loader of the catalogue file that is
 // built into the app (db/medicineCatalogLoad.ts) writes its rows. The loader
-// says which rows go in and keeps the ledger; this module is the writing.
+// says which rows go in and which go out, and keeps the ledger; this module
+// is the writing.
 //
 // Written the plain way, one statement built and prepared for every row, a
 // load held a phone for minutes (Galaxy A04s, 2026-12-27: 11 ms a row, and the
@@ -16,6 +17,10 @@
 //    and again until one finds nothing to do. A merge that a turn has no time
 //    for is the first work of the next turn. The last transaction of a load
 //    gives the index its own merging back;
+//  - rows that an earlier file of the source left behind go out the same way
+//    in the last step of a load: a few rows a statement, by the row numbers
+//    that the loader's pass over the table found, in turns, with the same
+//    merges;
 //  - SQLite is asked to clear its log (the WAL) between two transactions, in a
 //    turn of its own.
 //
@@ -97,6 +102,43 @@ function valuesOf(rows: readonly StoredCatalogRow[]): Record<string, string | nu
   return values;
 }
 
+/** The name a row number is bound under, by its place in a statement that takes rows out. */
+const rowNumberName = (at: number): string => `row_${at}`;
+
+/**
+ * The statement that takes `rows` rows out, by their row numbers (SQLite's
+ * `rowid`). A row goes only while it is still a row of the source that the
+ * load of this time did not write.
+ *
+ * The `+` is for SQLite's planner. Without it SQLite goes by the index of the
+ * source: every statement then reads every row of the source, and takes as
+ * long as the catalogue is big (a PC, 2026-12-27: 54 statements in 342 ms,
+ * and in 14 ms with the `+`). With it there is only the row number to go by.
+ */
+function prepareRemoval(rows: number) {
+  const rowNumbers = sql.join(
+    Array.from({ length: rows }, (_, at) => sql.placeholder(rowNumberName(at))),
+    sql`, `,
+  );
+  return db
+    .delete(medicineCatalog)
+    .where(
+      sql`rowid in (${rowNumbers})
+          and +${medicineCatalog.source} = ${sql.placeholder("source")}
+          and ${medicineCatalog.updatedAt} <> ${sql.placeholder("stamp")}`,
+    )
+    .prepare();
+}
+
+/** The values of one statement that takes rows out, each under the name it is bound under. */
+function removalValues(rowNumbers: readonly number[], source: string, stamp: string): Record<string, string | number> {
+  return {
+    ...Object.fromEntries(rowNumbers.map((rowNumber, at) => [rowNumberName(at), rowNumber])),
+    source,
+    stamp,
+  };
+}
+
 /**
  * One transaction. Not `db.transaction`: when SQLite has taken a transaction
  * back by itself (no room left on the phone, an I/O error, no memory), the
@@ -138,6 +180,24 @@ export interface CatalogTurn {
   turns: Turns;
 }
 
+/** One turn in which rows that an earlier file of the source left behind go out, as the loader asks for it. */
+export interface CatalogRemoval {
+  /** The row numbers (SQLite's `rowid`) of the rows to take out: all that the loader's pass over the table found. */
+  rowNumbers: readonly number[];
+  /** How many of them the turns before this one have done. */
+  from: number;
+  /** As for a turn that stores rows: what ends a turn on a phone whose clock does not move. */
+  maxRows: number;
+  /**
+   * A row goes out only while it is still a row of this source that the load
+   * of this time did not write: since the pass listed it, another source may
+   * have taken its product over.
+   */
+  source: string;
+  stamp: string;
+  turns: Turns;
+}
+
 /**
  * The writing of one load. A turn that throws has written nothing, and the
  * load is over then: what this holds of the index (is its merging ours, is a
@@ -149,6 +209,11 @@ export interface CatalogWrites {
    * `from` for a turn that only merged.
    */
   writeTurn(turn: CatalogTurn): number;
+  /**
+   * One turn that takes rows out: one transaction. Returns how many of the
+   * row numbers are done, which is `from` for a turn that only merged.
+   */
+  removeTurn(turn: CatalogRemoval): number;
   /** True while a merge of the index is owed that a turn had no time for. */
   owesMerges(): boolean;
   /** Gives the index its own merging back. For the last transaction of a load. */
@@ -157,6 +222,18 @@ export interface CatalogWrites {
   clearTheLog(): void;
 }
 
+/** What a turn does between its merges: rows that go in, or rows that go out. */
+interface Work {
+  /** How many rows are still to do. */
+  left: () => number;
+  /** Runs the statement that does the next `count` rows. */
+  run: (count: number) => void;
+  /** Called last in a turn that did rows, inside its transaction. */
+  seal?: () => void;
+}
+
+type RemovalStatement = ReturnType<typeof prepareRemoval>;
+
 /** Prepares the statements of one load. */
 export function openCatalogWrites(): CatalogWrites {
   const several = prepareRowStatement(ROWS_PER_STATEMENT);
@@ -164,6 +241,7 @@ export function openCatalogWrites(): CatalogWrites {
   const merge = sqliteConnection.prepareSync(indexCommand("merge", FTS_MERGE_PAGES));
   const changes = sqliteConnection.prepareSync("SELECT total_changes() AS n");
   let checkpoint: ReturnType<typeof sqliteConnection.prepareSync> | null = null;
+  let removal: { several: RemovalStatement; single: RemovalStatement } | null = null;
   let mergingIsOurs = false;
   let statementsSinceAMerge = 0;
   let isMerging = false;
@@ -182,37 +260,78 @@ export function openCatalogWrites(): CatalogWrites {
     return countOfChanges() - before >= 2;
   };
 
+  /**
+   * One turn, which is one transaction: statements of a few rows each, and
+   * after every few of them merges of the index until one finds nothing to
+   * do. It ends when its time is used, when it holds the most rows a turn
+   * may, or when no row and no merge is left.
+   */
+  const aTurn = (work: Work, maxRows: number, turns: Turns): void => {
+    inOneTransaction(() => {
+      if (!mergingIsOurs) {
+        sqliteConnection.execSync(indexCommand("automerge", 0));
+        mergingIsOurs = true;
+      }
+      let done = 0;
+      do {
+        if (isMerging) {
+          if (!mergeFoundWork()) {
+            isMerging = false;
+            statementsSinceAMerge = 0;
+          }
+          continue;
+        }
+        const left = work.left();
+        if (left <= 0) break;
+        // Only the last few rows go one by one.
+        const count = left >= ROWS_PER_STATEMENT ? ROWS_PER_STATEMENT : 1;
+        if (done > 0 && done + count > maxRows) break;
+        work.run(count);
+        done += count;
+        statementsSinceAMerge += 1;
+        isMerging = statementsSinceAMerge >= FTS_MERGE_AFTER_STATEMENTS;
+      } while (!turns.due());
+      if (done > 0) work.seal?.();
+    });
+  };
+
   return {
     writeTurn(turn) {
       let reached = turn.from;
-      inOneTransaction(() => {
-        if (!mergingIsOurs) {
-          sqliteConnection.execSync(indexCommand("automerge", 0));
-          mergingIsOurs = true;
-        }
-        do {
-          if (isMerging) {
-            if (!mergeFoundWork()) {
-              isMerging = false;
-              statementsSinceAMerge = 0;
-            }
-            continue;
-          }
-          const left = turn.end - reached;
-          if (left <= 0) break;
-          // Only the last few rows of a file go in one by one.
-          const count = left >= ROWS_PER_STATEMENT ? ROWS_PER_STATEMENT : 1;
-          const stored = reached - turn.from;
-          if (stored > 0 && stored + count > turn.maxRows) break;
-          const from = reached;
-          const rows = Array.from({ length: count }, (_, at) => turn.rowAt(from + at));
-          (count === 1 ? single : several).run(valuesOf(rows));
-          reached += count;
-          statementsSinceAMerge += 1;
-          isMerging = statementsSinceAMerge >= FTS_MERGE_AFTER_STATEMENTS;
-        } while (!turn.turns.due());
-        if (reached > turn.from) turn.keepPlace(reached);
-      });
+      aTurn(
+        {
+          left: () => turn.end - reached,
+          run: (count) => {
+            const from = reached;
+            const rows = Array.from({ length: count }, (_, at) => turn.rowAt(from + at));
+            (count === 1 ? single : several).run(valuesOf(rows));
+            reached += count;
+          },
+          seal: () => turn.keepPlace(reached),
+        },
+        turn.maxRows,
+        turn.turns,
+      );
+      return reached;
+    },
+
+    removeTurn(turn) {
+      // Prepared when the first row is to go: most loads have none.
+      removal ??= { several: prepareRemoval(ROWS_PER_STATEMENT), single: prepareRemoval(1) };
+      const statements = removal;
+      let reached = turn.from;
+      aTurn(
+        {
+          left: () => turn.rowNumbers.length - reached,
+          run: (count) => {
+            const rowNumbers = turn.rowNumbers.slice(reached, reached + count);
+            (count === 1 ? statements.single : statements.several).run(removalValues(rowNumbers, turn.source, turn.stamp));
+            reached += count;
+          },
+        },
+        turn.maxRows,
+        turn.turns,
+      );
       return reached;
     },
 

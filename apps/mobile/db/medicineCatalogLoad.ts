@@ -17,13 +17,20 @@
 //  - rows go in in turns. A turn is one transaction: it ends when its time is
 //    used, or when it holds LOAD_TURN_MAX_ROWS rows on a phone whose clock
 //    does not move. Whatever waits (a tap, a redraw) gets its turn after
-//    every one of them, the last one too: the last step is one more write.
-//    How a turn writes is in db/medicineCatalogWrite.ts;
+//    every one of them, the last one too: the last step is more work, and
+//    it is done in turns as well. How a turn writes is in
+//    db/medicineCatalogWrite.ts;
 //  - a load that was stopped goes on from its last turn the next time: its
-//    place is kept in the ledger, in the same transaction as the rows;
+//    place is kept in the ledger, in the same transaction as the rows. One
+//    that was stopped in its last step goes on with that step;
 //  - a load is called complete only when the catalogue holds, for this
-//    source, the rows of the file and no other row: what an earlier file of
-//    the source left behind goes out in the transaction that says "complete";
+//    source, the rows of the file and no other row. The last step first
+//    goes over the table once, a window of rows at a time, and counts the
+//    rows of this load: when they are not the rows of the file the load
+//    ends there, and nothing was taken out. What an earlier file of the
+//    source left behind then goes out in turns, and one last short
+//    transaction counts the rows of the source once more and says
+//    "complete";
 //  - rows of another source are never removed. A product that another source
 //    holds too becomes this file's row, though: a row's id comes from the
 //    product (brand, strength, dosage form, maker) and not from its source,
@@ -40,8 +47,8 @@
 // INVARIANT, as for the importer: this module writes `medicine_catalog` and
 // `medicine_catalog_imports` and NOTHING else.
 
-import { eq, sql } from "drizzle-orm";
-import { db } from "./client";
+import { eq, getTableName, sql } from "drizzle-orm";
+import { db, sqliteConnection } from "./client";
 import type { StoredCatalogRow } from "./medicineCatalogImport";
 import { inOneTransaction, openCatalogWrites } from "./medicineCatalogWrite";
 import type { CatalogWrites } from "./medicineCatalogWrite";
@@ -51,6 +58,7 @@ import { checkCatalogFile } from "../domain/catalogFileCheck";
 import type { CatalogFileBytes, CatalogFileRefusal } from "../domain/catalogFileCheck";
 import { uuidV5 } from "../domain/deterministicId";
 import { turnsOf } from "../domain/turns";
+import type { Turns } from "../domain/turns";
 
 /**
  * The most rows of one turn, which is one transaction. It is the time that
@@ -71,6 +79,12 @@ const TURN_BUDGET_MS = 12;
  * of some turn, and that turn is a long one.
  */
 const CHECKPOINT_AFTER_ROWS: number = 100;
+
+/**
+ * Rows of one window of the pass that the last step makes over the table. A
+ * window is one statement: the shortest piece of work the pass has.
+ */
+const PASS_WINDOW_ROWS = 200;
 
 /** Fixed namespace: a file's row in the ledger gets its id from the file's SHA-256. */
 const LOAD_LEDGER_NAMESPACE = "b7a4c2e9-3f61-5d08-9a47-6e1c0d2f8b35";
@@ -283,40 +297,165 @@ function placeKeeperOf(ledgerId: string): (reached: number) => void {
   };
 }
 
+/** What the turns of one load share. */
+interface Load {
+  manifest: CatalogManifest;
+  ledgerId: string;
+  /** The time the load began, which every row of it carries. */
+  stamp: string;
+  writes: CatalogWrites;
+  turns: Turns;
+  /** Awaited after every turn that wrote, with the rows it stored or took out: see `restsOf`. */
+  restAfter: (rows: number) => Promise<void>;
+}
+
 /**
- * The last step, one transaction: rows of this source that this load did not
- * write go out (an older version of the file, or another file under the same
- * version: neither carries this load's time), the count is checked against
- * the manifest, the search index gets its own merging back, and only then is
- * the file marked complete. A wrong count throws, which puts the removed rows
- * back.
- *
- * Today nothing is there to remove. When a second version of the file ships,
- * measure this step on a phone: removing thousands of rows is one long write.
+ * What follows every turn that wrote: whatever waits gets its turn, and once
+ * enough rows went in or out since the last time, SQLite is asked to clear
+ * its log, in a turn of its own.
  */
-function complete(manifest: CatalogManifest, ledgerId: string, stamp: string, writes: CatalogWrites): void {
+function restsOf(writes: CatalogWrites, turns: Turns): (rows: number) => Promise<void> {
+  let rowsSinceTheLogWasCleared = 0;
+  return async (rows) => {
+    rowsSinceTheLogWasCleared += rows;
+    await turns.rest();
+    if (CHECKPOINT_AFTER_ROWS > 0 && rowsSinceTheLogWasCleared >= CHECKPOINT_AFTER_ROWS) {
+      writes.clearTheLog();
+      rowsSinceTheLogWasCleared = 0;
+      await turns.rest();
+    }
+  };
+}
+
+function incomplete(manifest: CatalogManifest, held: number): IncompleteLoad {
+  return new IncompleteLoad(
+    `The catalogue holds ${held} rows of "${manifest.source}" after the load; the file has ${manifest.rows}`,
+  );
+}
+
+const CATALOGUE = getTableName(medicineCatalog);
+const SOURCE = medicineCatalog.source.name;
+const UPDATED_AT = medicineCatalog.updatedAt.name;
+
+/**
+ * One window of the pass that the last step makes over the table: the next
+ * PASS_WINDOW_ROWS rows after a row number (SQLite's `rowid`), whatever
+ * their source. Its answer is one row. ?1 is the source, ?2 the time of the
+ * load, ?3 the row number to begin after.
+ */
+const WINDOW_OF_THE_PASS = `
+  SELECT max(at) AS last, count(*) AS seen, coalesce(sum(ours), 0) AS ours, group_concat(leftBehind) AS leftBehind
+  FROM (SELECT rowid AS at,
+               ("${SOURCE}" = ?1 AND "${UPDATED_AT}" = ?2) AS ours,
+               CASE WHEN "${SOURCE}" = ?1 AND "${UPDATED_AT}" <> ?2 THEN rowid END AS leftBehind
+        FROM "${CATALOGUE}"
+        WHERE rowid > ?3
+        ORDER BY rowid
+        LIMIT ${PASS_WINDOW_ROWS})`;
+
+interface PassWindow {
+  /** The row number of the last row of the window; null when no row was left. */
+  last: number | null;
+  /** How many rows the window holds. */
+  seen: number;
+  /** How many of them this load wrote. */
+  ours: number;
+  /** The row numbers of those that are of the source and that this load did not write, with commas between them. */
+  leftBehind: string | null;
+}
+
+/**
+ * The first part of the last step: one pass over the table, a window of rows
+ * at a time, resting whenever the time of a turn is used. Returns the row
+ * numbers of the rows that an earlier file of the source left behind. Throws
+ * when the table does not hold, of this load, the rows of the file: nothing
+ * has been taken out by then.
+ *
+ * A pass, and not one count: which rows are of this load is in `updated_at`,
+ * which no index holds, so a count of them reads every row of the table in
+ * one statement. That held a phone for half a second (Galaxy A04s,
+ * 2026-12-27).
+ */
+async function passOverTheTable(load: Load): Promise<number[]> {
+  const { manifest, stamp, turns } = load;
+  const statement = sqliteConnection.prepareSync(WINDOW_OF_THE_PASS);
+  const leftBehind: number[] = [];
+  let ours = 0;
+  // SQLite numbers the rows it stores from 1.
+  let after = 0;
+  for (;;) {
+    const found = statement.executeSync<PassWindow>([manifest.source, stamp, after]).getAllSync()[0];
+    if (!found || found.last === null) break;
+    ours += found.ours;
+    if (found.leftBehind !== null) leftBehind.push(...found.leftBehind.split(",").map(Number));
+    // A window that is not full is the last of the table.
+    if (found.seen < PASS_WINDOW_ROWS) break;
+    after = found.last;
+    if (turns.due()) await turns.rest();
+  }
+  if (ours !== manifest.rows) throw incomplete(manifest, ours);
+  return leftBehind;
+}
+
+/**
+ * The end of the last step, one short transaction: the source must hold as
+ * many rows as the file has (an index alone says how many), the search index
+ * gets its own merging back, and only then is the file marked complete.
+ *
+ * The pass counted the rows of this load before anything was taken out. This
+ * count sees what the pass could not: a row of the source that came in after
+ * it, or one that did not go out.
+ */
+function complete(load: Load): void {
+  const { manifest } = load;
   inOneTransaction(() => {
-    db.delete(medicineCatalog)
-      .where(sql`${medicineCatalog.source} = ${manifest.source}
-                 and ${medicineCatalog.updatedAt} <> ${stamp}`)
-      .run();
     const held = db
       .select({ value: sql<number>`count(*)` })
       .from(medicineCatalog)
       .where(eq(medicineCatalog.source, manifest.source))
       .get();
-    if (held?.value !== manifest.rows) {
-      throw new IncompleteLoad(
-        `The catalogue holds ${held?.value ?? 0} rows of "${manifest.source}" after the load; ` +
-          `the file has ${manifest.rows}`,
-      );
-    }
-    writes.giveMergingBack();
+    if (held?.value !== manifest.rows) throw incomplete(manifest, held?.value ?? 0);
+    load.writes.giveMergingBack();
     db.update(medicineCatalogImports)
       .set({ status: "completed", finishedAt: new Date().toISOString() })
-      .where(eq(medicineCatalogImports.id, ledgerId))
+      .where(eq(medicineCatalogImports.id, load.ledgerId))
       .run();
   });
+}
+
+/**
+ * The last step of a load, once every row of the file is in. Rows of this
+ * source that this load did not write are to go: an older version of the
+ * file, or another file under the same version, and neither carries the time
+ * of this load.
+ *
+ * It looks first and takes out afterwards. The pass says which rows those
+ * are, and ends the load when the rows of this load are not the rows of the
+ * file. Then they go out in turns, as the rows went in. The place of the load
+ * in the ledger stays the end of the file all the while, so a load that is
+ * stopped here goes on here.
+ */
+async function lastStep(load: Load): Promise<void> {
+  const { manifest, stamp, writes, turns } = load;
+  const leftBehind = await passOverTheTable(load);
+  let gone = 0;
+  // As for the rows that went in: the turns go on while the index is owed a merge.
+  while (gone < leftBehind.length || writes.owesMerges()) {
+    const reached = writes.removeTurn({
+      rowNumbers: leftBehind,
+      from: gone,
+      maxRows: LOAD_TURN_MAX_ROWS,
+      source: manifest.source,
+      stamp,
+      turns,
+    });
+    const removed = reached - gone;
+    gone = reached;
+    await load.restAfter(removed);
+  }
+  // The pass does not rest after its last window.
+  if (turns.due()) await turns.rest();
+  complete(load);
 }
 
 /**
@@ -417,7 +556,7 @@ async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
   try {
     const writes = openCatalogWrites();
     const keepPlace = placeKeeperOf(ledgerId);
-    let rowsSinceTheLogWasCleared = 0;
+    const load: Load = { manifest, ledgerId, stamp: place.stamp, writes, turns, restAfter: restsOf(writes, turns) };
     // The turns go on after the last row while the index is owed a merge.
     while (cursor < manifest.rows || writes.owesMerges()) {
       // `cursor` moves only when a turn is over: a turn that throws wrote nothing.
@@ -429,23 +568,20 @@ async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
         keepPlace,
         turns,
       });
-      if (reached > cursor) {
-        rowsSinceTheLogWasCleared += reached - cursor;
+      const stored = reached - cursor;
+      if (stored > 0) {
         cursor = reached;
         input.onProgress?.(cursor, manifest.rows);
       }
-      await turns.rest();
-      if (CHECKPOINT_AFTER_ROWS > 0 && rowsSinceTheLogWasCleared >= CHECKPOINT_AFTER_ROWS) {
-        writes.clearTheLog();
-        rowsSinceTheLogWasCleared = 0;
-        await turns.rest();
-      }
+      await load.restAfter(stored);
     }
-    complete(manifest, ledgerId, place.stamp, writes);
+    await lastStep(load);
     return { status: "loaded", rows: manifest.rows, resumedFrom: place.cursor };
   } catch (error: unknown) {
     // An incomplete load is begun again from the first row the next time: a
-    // row that went missing under it is then written again.
+    // row that went missing under it is then written again. A load that was
+    // stopped in its last step keeps its place, the end of the file: the next
+    // one goes on with that step.
     markFailed(ledgerId, error instanceof IncompleteLoad ? 0 : cursor, reasonOf(error));
     if (error instanceof NotARow) return { status: "refused", reason: "row" };
     throw error;
