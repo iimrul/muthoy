@@ -10,6 +10,9 @@
 // phone needs the catalogue too (founder, 2026-12-26).
 //
 // What it holds to:
+//  - a phone that has the catalogue is asked little at a start of the app:
+//    its ledger, and one count that an index alone answers (`isLoaded`).
+//    Neither the file nor a row of the catalogue is read then;
 //  - a file that is not the one in the manifest is refused before anything is
 //    written, and the rows that are there stay. The file comes as bytes and
 //    is looked at in turns (domain/catalogFileCheck.ts): finding its lines and

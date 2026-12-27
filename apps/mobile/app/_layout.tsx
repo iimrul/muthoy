@@ -138,10 +138,12 @@ export default function RootLayout() {
       return;
     }
     // The medicine catalogue that the app carries goes into SQLite once, in
-    // the background. It needs the database and nothing else: no sign-in, no
-    // shop, no network. It is asked for again when a restore has made the
-    // database ready again; a phone that has the catalogue answers after
-    // three small queries. Never rejects, and reports how it ended itself.
+    // the background, in turns that give way to whatever waits. It needs the
+    // database and nothing else: no sign-in, no shop, no network. It is asked
+    // for again when a restore has made the database ready again; a phone
+    // that has the catalogue answers from the loader's ledger and one count,
+    // and reads neither the file nor a row. Never rejects, and reports how it
+    // ended itself.
     void startCatalogLoad();
   }, [isDatabaseReady]);
 

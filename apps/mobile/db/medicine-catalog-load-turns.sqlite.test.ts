@@ -1,12 +1,14 @@
-// The write loop of the loader of the catalogue file that an app build
-// carries (db/medicineCatalogLoad.ts with db/medicineCatalogWrite.ts), run
-// against a real SQLite database: rows go in in turns that end when their
-// time is used, the statements of a load are prepared once, the search index
-// is merged in small pieces while the rows go in, and a checkpoint has a turn
-// of its own.
+// The turns of the loader of the catalogue file that an app build carries
+// (db/medicineCatalogLoad.ts with db/medicineCatalogWrite.ts), run against a
+// real SQLite database: rows go in in turns that end when their time is
+// used, the statements of a load are prepared once, the search index is
+// merged in small pieces while the rows go in, a checkpoint has a turn of
+// its own, and the last step is done in turns as well: a pass over the
+// table, and then the rows that an earlier file of the source left go out.
 //
 // What a load does with a file as a whole (which file it takes, the ledger,
-// the last step, a second file) is in medicine-catalog-load.sqlite.test.ts.
+// what its last step decides, a second file) is in
+// medicine-catalog-load.sqlite.test.ts.
 // Every product in this file is made up; no row of a data file is used.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -285,7 +287,7 @@ function columnsWrittenAgain(sql: string): string[] {
   return [...again.matchAll(/"(\w+)" = /g)].map((match) => String(match[1])).sort();
 }
 
-describe('The turns in which the rows of the catalogue file go in', () => {
+describe('The turns of a load of the catalogue file', () => {
   describe('a load of 2,003 rows on a phone whose clock moves', () => {
     // The clock is 5 ms further every time it is read: a turn is over after a
     // few statements, long before 200 rows are in.

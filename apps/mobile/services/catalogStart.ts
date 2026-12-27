@@ -7,8 +7,8 @@
 // (assets/catalog/), the reader of the file (native/catalogFileReader.ts),
 // the loader (db/medicineCatalogLoad.ts) and the service that tells the
 // screens how far the load is (services/catalogLoad.ts). On a phone that has
-// the catalogue, the loader answers after three small queries and the file is
-// never read.
+// the catalogue, the loader answers from its ledger and one count that an
+// index alone answers: the file is not read, and no row of the catalogue.
 //
 // No screen shows how a load ended. The search screen says where the
 // catalogue stands (state/catalogLoadState.ts), and monitoring gets one event:
