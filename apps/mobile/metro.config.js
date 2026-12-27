@@ -153,4 +153,10 @@ config.resolver.nodeModulesPaths = [
 // (paired with babel.config.js's inline-import plugin).
 config.resolver.sourceExts.push('sql');
 
+// The medicine catalogue built into the app is one .jsonl file
+// (assets/catalog/medicine-catalog.jsonl, named in native/catalogAsset.ts).
+// As an asset type it goes into a build as a file of its own. It is data and
+// is never to be read as code, so it is not a source type.
+config.resolver.assetExts.push('jsonl');
+
 module.exports = withNativeWind(config, { input: './global.css' });
