@@ -9292,3 +9292,144 @@ nothing of a shop); that needs his yes.
   close fault are named and left; nothing was built "since it was there".
   Rule 16: nothing ran against Production; no build was made. Rules 7 and
   8: no shop data, phone number or PIN is in this entry.
+
+## 2026-12-28 — Medicine catalogue: when a load is refused or its file cannot be read, monitoring now learns why (draft PR #52 on top of #49); built test-first, reviewed twice, not merged
+
+- **What this entry is.** Both reviews of the catalogue's loader asked for
+  one small job before the first release-type build (deferred item L4 of
+  PR #49): a load that is refused, or a file that cannot be read, reached
+  monitoring without its reason. The founder was told beforehand that this
+  job is done while the measurement on his phone waits for him, tests first,
+  as a PR of its own. It is not database, sync or money code, so rule 10
+  asked for no plan: it changes only which event name a monitoring report
+  carries.
+- **Why it matters.** No screen shows how a load ended, and a monitoring
+  report is an event from a closed list and no text
+  (`domain/errorRedaction.ts`). A refusal arrived as
+  `db.medicine_catalog.refused` whatever the reason, and a file that could
+  not be read as `db.medicine_catalog.failed` whatever the step. On a built
+  app, without a debugger, that is all a phone can tell us. Had the first
+  built app shown no suggestions, we would not have known why.
+- **What changed** (commit `637f6a6` on #49's tip `5f8c618`; seven files,
+  210 lines in, 15 out).
+  - `domain/errorRedaction.ts`: eight events more in the closed list. One
+    for each reason of a refusal (`db.medicine_catalog.refused.hash`,
+    `.header`, `.row_count`, `.sample`, `.row`) and one for each step of the
+    file's reader (`db.medicine_catalog.failed.asset`, `.read`, `.digest`).
+    The two plain events stay for a refusal or a failure that names neither.
+  - `services/catalogStart.ts`: the report chooses the event from two typed
+    tables, so a reason or a step that is added later does not compile until
+    it has an event. A word without an event of its own is reported as the
+    plain event; no report is dropped. A step is named for the reader's own
+    error class only.
+  - Tests in four files; one comment in `native/catalogFileReader.ts`.
+  - Not changed: the loader, the reader's code, the Sentry code
+    (`crashReporting/sentryEvent.ts` builds its filter, its groups and its
+    levels from the same list), tables, migrations, sync, money, stock, any
+    screen or text, any dependency.
+- **What a user sees.** Nothing.
+- **Where it is.** Branch `feat/medicine-catalog-load-reasons`, draft
+  PR #52 against `main`. It is #49's tip plus this one commit, and it is
+  opened against `main` because CI runs only for pull requests into `main`
+  or `dev`. Until #49 is merged its "Files changed" shows #49's files too.
+  Not merged: it must not be merged before #49, and not without the
+  founder's yes.
+- **Tests.** Written first. With the tests in and the code not yet: 27
+  failed, 37 passed (three files), every failure for the missing event. With
+  the code: 64 passed. Ten mistakes planted on purpose, one at a time, each
+  taken out again: the reason looked up in the plain object; the step looked
+  up in the plain object; any error's `step` taken, with no look at its
+  class; two reasons' events swapped; one event missing from the list; one
+  event too many in the list; a new event counted as a success; always the
+  plain refusal; the error not handed to the report; the loader wrapping
+  the reader's failure in another error. All ten are caught. On the final
+  files: the catalogue's, the layout's and the monitoring's tests together,
+  21 files, 663 passed; `tsc --noEmit` exit 0; ESLint no output.
+  CI on the PR (run 52174042588, on the merge with main `9a5b503`):
+  success, 445 files, 11,161 tests passed, 7 skipped; H-9 contracts 65
+  pass, 0 fail.
+- **The two reviews** (two fresh reviewers, before the commit).
+  - Security: nothing Critical, High or Medium, and no defect in the changed
+    files. Only fixed words become events; a reason or a step is used as a
+    key and nothing else; the start of the load still never rejects; which
+    of the eight is sent says something about the build's file or the
+    phone's ability to read it, never about a shop or a person. Three Low
+    points, all there before this change and outside it (deferred, below).
+  - Code: approve, nothing Critical or Important. Four Minor points. Three
+    are in the commit: a test that the loader hands on the reader's own
+    error (the step is read off it) and writes nothing of a load that got
+    no file; the Sentry test now uses the kinds and routes the app really
+    sends; the reader's head comment. The fourth is kept on purpose (first
+    decision below).
+- **Decided by me, with the cost if wrong.**
+  1. The lookup tables and the fallback to the plain events stay, though the
+     code reviewer calls them more than the types need. A reporter that
+     drops a report on a value outside its types fails without a sound.
+     Cost: about twelve lines and three tests more than the simplest form.
+  2. The eight are events in the closed list, not a new field of the
+     report. A field would change the one shape a provider receives, the
+     Sentry tag list and every test that pins a report's keys. Cost: a new
+     reason or step needs a new name in the list.
+  3. The reason `row-count` travels as `row_count`, because the list writes
+     an underscore inside a segment. Cost: a reader of Sentry has to know
+     both spellings.
+  4. A step is taken from the reader's own class. The app's shipped code
+     tells its own error classes apart the same way (PIN login, checkout,
+     sync), so it should hold in a built app; this change itself has not
+     run in one. Cost if wrong: a reader failure arrives as the plain
+     failure with the kind `CatalogFileReadError`, the state before this
+     change.
+  5. A refusal keeps the route `unknown`, as before. Cost: a Sentry filter
+     on `route:startup` shows failures, not refusals.
+  6. Not taken along, though the same function is touched: the guard for a
+     fifth kind of answer (deferred in #49). Not taken along, though my
+     notes said "with the next data file or with this job": a test over the
+     parsed values of the catalogue file. It is about the data file and
+     stays for the next one. Cost: both stay deferred.
+  7. The PR is a draft against `main`, stacked on #49. Cost: its page shows
+     #49's commits too until #49 is merged.
+- **Deferred, not changed** (also in the PR text). None is in the diff.
+  - A listener of the load state that throws after a refusal or a failure
+    makes the start report the plain failure with the listener's error
+    kind: the reason or the step is lost for that start
+    (`services/catalogLoad.ts`). The only listeners are the Search tab's
+    own.
+  - Nothing sends the phone's local buffer of reports again
+    (`monitoring/sink.ts`). A report made while the phone is offline leaves
+    it only if the Sentry library keeps it; not verified. It belongs to the
+    hosted half of monitoring (H-8).
+  - An error whose `name` throws when it is read loses its report. Nothing
+    on this path makes such an error.
+  - Not judged without a built app: the class check in a release bundle,
+    and real delivery to Sentry. PR #52 has a box for it: on the first
+    release-type build one catalogue event is looked for in Sentry.
+- **In the shared folder.** Seven working copies were edited in place from
+  about 03:05 and put back to #49's state at 03:27, each checked by its
+  hash. The other session was told before (five files named) and after (all
+  seven, with the two it had not been told of). No whole-suite run, no
+  Metro, no install, no lockfile change, no use of the shared git index.
+- **Learned from the other session, for a later app build** (its message of
+  about 03:33; information, not an approval, and not checked by me).
+  Production has had 54 migrations since 2026-12-28 00:33, the same 54 as
+  main `9a5b503`. Its two functions were deployed from `3f0113b`, and
+  `backend/supabase/functions` has not changed since. Migrations 55 and 56
+  (draft PR #51) are on neither; an app build from main does not need them.
+- **State.** PR #49 is open at `5f8c618`, not merged (the measurement on
+  the founder's phone is still to come). PR #52 is open as a draft at
+  `637f6a6`, not merged. main is `9a5b503`. The founder's phone was not
+  touched since 2026-12-27 18:50. No Metro, adb or other program of this
+  session is running, and no temporary file of it is in the repository
+  folder.
+- **Still needs a yes.** What the entry before this one lists, and one
+  more: the merge of PR #52 (after #49). The order I propose for the build
+  he asked for: the measurement on his phone; the merge of #49 if it
+  passes; the merge of #52; a built app on DEV (the first run of the file
+  reader's release path, and the look for one catalogue event in Sentry);
+  then the production app from main.
+- **CLAUDE.md check.** Rule 8 and the monitoring contract: no text reaches a
+  report; the security review checked this change against it. Rule 10: not
+  database, sync or money; nothing of the loader or of the close was
+  touched. Rule 11: he asked for a production build to test on, and rule 16
+  says DEV first; that is put to him before any build. Rule 13: one job;
+  two neighbours that would have been quick were left (decision 6). Rule
+  16: nothing ran against a server; no build was made.

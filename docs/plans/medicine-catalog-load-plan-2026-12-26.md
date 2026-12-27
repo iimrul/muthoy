@@ -1509,6 +1509,25 @@ Open, in this order:
    catalogue tables; the R8 test build.
 6. Step 10 (documents).
 
+### Status of the monitoring follow-up (2026-12-28, 03:50)
+
+Point 4 of the list above has two halves. The first is built: a refused load
+and a failed read of the file reach monitoring under an event of their own
+(five reasons, three steps). It is draft PR #52
+(`feat/medicine-catalog-load-reasons`, commit `637f6a6` on `5f8c618`), opened
+against `main` and stacked on PR #49: tests first, ten planted mistakes
+caught, a code review and a security review with nothing above Minor or Low.
+CI on the merge with main `9a5b503`: 445 test files, 11,161 tests passed,
+7 skipped. Not merged: after #49, and with the founder's yes.
+`DECISIONS.md`, second entry of 2026-12-28, has the decisions and what is
+deferred. The second half, the question "a built app on DEV first?", is put
+to the founder with the next report.
+
+The order proposed for the build he asked for: the measurement on his phone;
+the merge of #49 if it passes; the merge of #52; a built app on DEV (the
+first run of the file reader's release path, and the look for one catalogue
+event in Sentry); then the production app from main.
+
 ## Known limits that this plan does not remove
 
 - The data is from July 2022. It holds about 83% of the brands MedEx lists
