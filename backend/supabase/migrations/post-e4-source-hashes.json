@@ -27,7 +27,7 @@
     "20261227010000_sellers_get_medicines.sql": "0ad41edb4db29c5da97369bc24e2d71c1956a37ad69555ba6f5fde30517a11df",
     "20261227020000_sales_bring_what_they_name.sql": "3fa72717ffa846da82437ce1d4feeee63a5c11e447fd24f991f279828ce591d6",
     "20261227030000_credit_viewers_get_credits.sql": "6523b0e98c234dbc6f7668824e7276fa7929efd91145cb4373df191ca457aaeb",
-    "20261227040000_reused_batch_numbers.sql": "f781eb77f8e22e277bbdf68b4ce4a348f04268bc4a9d8acc3134a49647d401a3"
+    "20261227040000_reused_batch_numbers.sql": "98f5df58e755bf432a55b36e398f4f256f396c77905c09e8ac24be1ec87a3a95"
   },
   "supersedes": {
     "scripts/h9-prod-preflight.mjs": {
@@ -44,7 +44,7 @@
     },
     "backend/supabase/migrations/ROLLBACK.md": {
       "e4": "9b61681b89bee9394b9093b4932d39a70cac31f699931419f1619f084f9f5d0a",
-      "now": "56b34ba0695a4679aa17d3c267bf70786b0e7b598915e60d117efca65436d32f"
+      "now": "d987e72e0cdeac2edd161dce13016dbdd584cb08b44423d6100d2fbaf6c5e074"
     },
     "backend/supabase/migrations/README.md": {
       "e4": "9114aafed4be01c0abe3ff4f4e0388d868ebb7fcabd9221278ec528d0c80f51f",
