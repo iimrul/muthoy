@@ -31,7 +31,7 @@
 --    first. Only a phone that had made the same correction itself, and was refused,
 --    asks about it: "B1" here, "B1" there. If its owner takes the other one's, the
 --    spaces stay on that phone. The server takes them off when that batch comes from
---    there, unless that number was changed elsewhere meanwhile.
+--    there.
 --
 -- 2. Newer means: than its last sale or change, by the clock of the phone that made
 --    it, and by two milliseconds for each number it gave up. Not more, and not the
@@ -58,6 +58,15 @@
 --    their sales name (54). The first one is in front of every page that has the
 --    other, for of its correction they hear in no other way.
 --
+-- 7. A phone sends a batch as a whole. One that has not heard of the correction sends
+--    the old number along with a new price. While no other batch has that number the
+--    batch takes it back, as before. But when another one has it, the server had to
+--    refuse the price with it, and that phone, with a change nobody else knew of,
+--    stopped at the other batch. Now the batch keeps the number it has, and the rest is
+--    taken, as of a millisecond later, for a phone takes only what is newer than its
+--    own. Whoever sends an old number still has it, so that the batch then comes in
+--    front once more.
+--
 -- FROM BEFORE. A correction made before this migration is known only when the batch
 -- had been sold under its old number, for the sale line says so. A phone that stopped
 -- at such a number goes on by itself at its next sync.
@@ -74,11 +83,12 @@
 --       in and changing the shop ask first. They fail until that phone had a sync, or
 --       until that batch is sold or changed once more.
 --       Sold between the sending and the answer: when the other batch was not in that
---       answer, the phone waits until somebody signs in on it.
---       Refused: the phone waits until that batch is sold or changed once more, and,
---       when more than a page of other rows came between the two, until somebody then
---       signs in on it. With two numbers the wrong way round such a phone could go on
---       before, with both batches under their old numbers.
+--       answer, the phone waits until somebody signs in on it, or changes that batch
+--       there.
+--       Refused, as when the right to it was gone: the phone waits until that batch is
+--       sold or changed once more, and, when more than a page of other rows came between
+--       the two, until somebody then signs in on it. With two numbers the wrong way
+--       round such a phone could go on before, with both batches under their old numbers.
 --   - A price changed on a phone before the first batch was sold elsewhere, when the
 --     server refused it, or somebody signs in before it was sent. With that batch in
 --     front the phone goes back to the price of the server, and stays there until the
@@ -108,7 +118,8 @@ begin
       (2, 'sync_pull_changes_b2_pre_role_credit', v_pull, '49288823edd045a6241040778c59c58d', '0c74440c9b94bf6a5ca402a7404887ee'),
       (3, 'sync_pull_changes_b2_pre_reused_numbers', v_pull, null, '49288823edd045a6241040778c59c58d'),
       (4, 'sync_pull_changes_b2_pre_parents', v_pull, '1673e24f8e69520c0083a04dd16d2acc', '1673e24f8e69520c0083a04dd16d2acc'),
-      (5, 'batch_number_given_up', '()', null, 'e64db2abb5bf7cc7cf21a84c1a258860')
+      (5, 'batch_number_given_up', '()', null, 'e0f9fcdcd3eb0163578a5380ec0da6c9'),
+      (6, 'batch_number_kept', '()', null, 'd2f1731a4c85e2bf041ae4e281817b7d')
     ) known(place, name, arguments, first_time, again)
     where v_again or known.first_time is not null
     order by known.place
@@ -127,9 +138,10 @@ begin
 
   if (to_regclass('public.batch_former_numbers') is not null) <> v_again
     or (to_regprocedure('public.batch_number_given_up()') is not null) <> v_again
-    or (select t.tgenabled::text from pg_trigger t
-          where t.tgrelid = 'public.batches'::regclass and t.tgname = 'batches_number_given_up')
-        is distinct from (case when v_again then 'O' end) then
+    or (to_regprocedure('public.batch_number_kept()') is not null) <> v_again
+    or (select string_agg(t.tgname || ' ' || t.tgenabled::text, ', ' order by t.tgname) from pg_trigger t
+          where t.tgrelid = 'public.batches'::regclass and t.tgname in ('batches_number_given_up', 'batches_number_kept'))
+        is distinct from (case when v_again then 'batches_number_given_up O, batches_number_kept O' end) then
     raise exception 'reused batch numbers: only half of this migration is there';
   end if;
 
@@ -150,7 +162,7 @@ create table if not exists public.batch_former_numbers (
 create index if not exists batch_former_numbers_number_idx
   on public.batch_former_numbers (shop_id, batch_no);
 comment on table public.batch_former_numbers is
-  'The numbers a batch had before, and when another batch of that medicine last got them. Only the pull reads it (migration 56).';
+  'The numbers a batch had before, and since when the phones have to hear of it: another batch of that medicine got one, or a phone sent it again (migration 56).';
 
 -- The server's own notes: no policy, and no right for anybody.
 alter table public.batch_former_numbers enable row level security;
@@ -160,11 +172,8 @@ create or replace function public.batch_number_given_up()
 returns trigger language plpgsql security definer set search_path = public as $fn$
 begin
   if tg_op = 'UPDATE' then
+    -- With a space less behind it, it is the same number.
     if rtrim(new.batch_no) = rtrim(old.batch_no) then
-      -- The same number. The spaces of a row that came first go, and that phone hears of it. See 1.
-      if length(new.batch_no) > length(old.batch_no) then
-        update batches set batch_no = old.batch_no, updated_at = new.updated_at + interval '1 millisecond' where id = new.id;
-      end if;
       return null;
     end if;
     insert into batch_former_numbers (batch_id, shop_id, batch_no)
@@ -178,12 +187,47 @@ begin
 end
 $fn$;
 
--- Only the trigger calls it.
+create or replace function public.batch_number_kept()
+returns trigger language plpgsql security definer set search_path = public as $fn$
+declare
+  v_number text := new.batch_no;
+begin
+  if rtrim(new.batch_no) = rtrim(old.batch_no) then
+    -- The same number. The spaces of a row that came first go. See 1.
+    if length(new.batch_no) > length(old.batch_no) then
+      v_number := old.batch_no;
+    end if;
+  else
+    -- One it gave up, and another batch has it. See 7.
+    update batch_former_numbers f set used_again_at = clock_timestamp()
+      from batches o
+      where f.batch_id = new.id and f.batch_no = rtrim(new.batch_no)
+        and o.shop_id = new.shop_id and o.medicine_id = new.medicine_id and o.batch_no = f.batch_no;
+    if found then
+      v_number := old.batch_no;
+    elsif exists (select 1 from batch_former_numbers f where f.batch_id = new.id and f.batch_no = rtrim(new.batch_no)) then
+      v_number := rtrim(new.batch_no);
+    end if;
+  end if;
+  if v_number <> new.batch_no then
+    new.batch_no := v_number;
+    -- A moment later than that phone's own change: so it hears of it, and asks nobody.
+    new.updated_at := new.updated_at + interval '1 millisecond';
+  end if;
+  return new;
+end
+$fn$;
+
+-- Only the triggers call them.
 revoke all on function public.batch_number_given_up() from public, anon, authenticated, service_role;
+revoke all on function public.batch_number_kept() from public, anon, authenticated, service_role;
 
 create or replace trigger batches_number_given_up
   after insert or update of batch_no on public.batches
   for each row execute function public.batch_number_given_up();
+create or replace trigger batches_number_kept
+  before update of batch_no on public.batches
+  for each row execute function public.batch_number_kept();
 
 -- What the sale lines remember from before.
 insert into public.batch_former_numbers (batch_id, shop_id, batch_no)

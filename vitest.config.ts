@@ -562,6 +562,7 @@ export default defineConfig({
       // Migration 56: a batch number that was corrected can be used for another batch
       // without stopping the other phones (founder 2026-12-27).
       "backend/supabase/pgtest/reused-batch-numbers.pgtest.ts",
+      "backend/supabase/pgtest/reused-batch-numbers-migration.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

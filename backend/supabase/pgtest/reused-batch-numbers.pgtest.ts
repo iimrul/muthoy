@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  catalog, changedInOrder, EVERY_WAY, fullShopId, migrationBody, parentsFirst, phoneLinks, secondsIn, seedFullShop, sellAgain, switchOn,
-  takeBack54, takeBack56, undone, untriggered, type PulledRow, type RowRef, type Switch,
-} from './fullShop';
+  batch, batchNumbers, GIVEN_UP, KEPT, medicine, minutesAgo, numbered, openShop, OUTER, PAGE, PAGE_54, PARENTS, SPACES, told, type PullOptions, type Row,
+} from './batchNumbers';
 import {
-  applyRow, createHarness, MANAGER_A, OWNER_A, OWNER_B, ROLE_OWNER_A, ROLE_OWNER_B, seedShops, SHOP_A, SHOP_B, STAFF_A, type Harness,
-} from './harness';
+  changedInOrder, EVERY_WAY, fullShopId, parentsFirst, phoneLinks, secondsIn, sellAgain, switchOn, undone, untriggered, type RowRef, type Switch,
+} from './fullShop';
+import { MANAGER_A, OWNER_A, OWNER_B, SHOP_A, SHOP_B, STAFF_A, type Harness } from './harness';
 
 /**
  * Migration 56: a batch number that was corrected can be used for another batch
@@ -17,87 +17,29 @@ import {
  * could not store batch 2, and never received anything again.
  *
  * The app's own code meets this in sync-pull-real-phone. Here is what the server
- * writes down, what it sends, and the migration itself.
+ * writes down, what it takes from a phone, and what it sends.
  */
 
-const MIGRATION_55 = '20261227030000_credit_viewers_get_credits.sql';
-const MIGRATION_56 = '20261227040000_reused_batch_numbers.sql';
-
-const OUTER = 'sync_pull_changes_b2';
-const PAGE = 'sync_pull_changes_b2_pre_role_credit';
-/** The page as it was before: migration 54's. */
-const PAGE_54 = 'sync_pull_changes_b2_pre_reused_numbers';
-const PARENTS = 'sync_pull_changes_b2_pre_parents';
-const GIVEN_UP = 'batch_number_given_up';
-const SIGNATURE = '(uuid,uuid,timestamptz,text,uuid,integer)';
-const signatureOf = (name: string): string => (name === GIVEN_UP ? '()' : SIGNATURE);
-
-interface Row extends PulledRow { updated_at: string }
-interface PullOptions { since?: Row; limit?: number | null; from?: string; shop?: string }
-
 let h: Harness;
+const { pull, lastRow, comesIn, corrected, dearer, sold, sends, sentUp, givenUp, changedAt, reused } = batchNumbers(() => h);
 
-const batch = (n: number): string => fullShopId('a', 'batches', n);
-const medicine = (n: number): string => fullShopId('a', 'medicines', n);
 const refOf = (row: Row): RowRef => ({ table: row.table_name, id: row.row_id });
 const nameOf = (row: Row): string => `${row.table_name} ${row.row_id}`;
-const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 /** A phone reads a time to the millisecond. */
 const asAPhoneReadsIt = (row: Row): number => new Date(row.row_data.updated_at as string).getTime();
 
-async function pull(who: string, { since, limit = 500, from = OUTER, shop = SHOP_A }: PullOptions = {}): Promise<Row[]> {
-  return h.all<Row>(
-    `select table_name, row_id, updated_at::text, row_data from ${from}($1, $2, $3::timestamptz, $4, $5::uuid, $6)`,
-    [shop, who, since?.updated_at ?? null, since?.table_name ?? null, since?.row_id ?? null, limit],
-  );
-}
-/** The last row a phone has that heard everything until now. */
-const lastRow = async (): Promise<Row> => (await pull(OWNER_A)).at(-1)!;
-
-const comesIn = (n: number, number: string, of = 1): Promise<void> => h.exec(`
-  insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price)
-    values ('${batch(n)}', '${SHOP_A}', '${medicine(of)}', '${number}', 100, 200)`);
-const corrected = (n: number, number: string, at = minutesAgo(10)): Promise<void> =>
-  h.exec(`update batches set batch_no = '${number}', updated_at = '${at}' where id = '${batch(n)}'`);
-const dearer = (n: number, at: string): Promise<void> =>
-  h.exec(`update batches set sale_price = sale_price + 1, updated_at = '${at}' where id = '${batch(n)}'`);
-const sold = (n: number, at = minutesAgo(1)): Promise<void> => h.exec(`
-  insert into inventory_movements (id, shop_id, batch_id, change_qty, reason, created_by, created_at, updated_at)
-    values (gen_random_uuid(), '${SHOP_A}', '${batch(n)}', -1, 'sale', '${OWNER_A}', '${at}', '${at}')`);
-/** The way a phone sends a batch: the whole row, and its own time. */
-async function sentUp(n: number, changed: Record<string, unknown>, at: string): Promise<void> {
-  const known = await h.all<{ row: Record<string, unknown> }>(
-    'select to_jsonb(b.*) as row from batches b where id = any($1) order by id = $2 desc', [[batch(n), batch(1)], batch(n)]);
-  const answer = await applyRow(h, {
-    table: 'batches', op: 'update', row: { ...known[0]!.row, id: batch(n), ...changed, updated_at: at }, shopId: SHOP_A, callerUserId: OWNER_A,
-  });
-  expect(answer).toMatchObject({ ok: true });
-}
-/** The numbers this batch gave up, and since when another one of its medicine has each. */
-const givenUp = async (n: number): Promise<Record<string, string | null>> => Object.fromEntries((await h.all<{ batch_no: string; at: string | null }>(
-  'select batch_no, used_again_at::text as at from batch_former_numbers where batch_id = $1', [batch(n)])).map((row) => [row.batch_no, row.at]));
-const changedAt = async (n: number): Promise<string> =>
-  (await h.one<{ at: string }>('select server_changed_at::text as at from batches where id = $1', [batch(n)])).at;
-
-/** Medicine 1 has the batches B1 and B11; there are two more medicines, and another pharmacy. */
-async function openShop(through?: string): Promise<void> {
-  h = await createHarness(through ? { through } : {});
-  await seedShops(h);
-  await seedFullShop(h, 'a', SHOP_A, { owner: OWNER_A, staff: STAFF_A, manager: OWNER_A, ownerRole: ROLE_OWNER_A }, 3);
-  await seedFullShop(h, 'b', SHOP_B, { owner: OWNER_B, staff: OWNER_B, manager: OWNER_B, ownerRole: ROLE_OWNER_B }, 1);
-  await comesIn(11, 'B11');
-}
-
-/** Batch 1 was B1 until it was corrected, and batch 12 came in as B1. The last row a phone had seen before that. */
-async function reused(at = minutesAgo(10)): Promise<Row> {
-  const last = await lastRow();
-  await corrected(1, 'B1-right', at);
-  await comesIn(12, 'B1');
-  return last;
+/** What is sent in front of the page. Behind it the page itself must follow, to the letter. */
+async function inFront(who: string, options: PullOptions = {}): Promise<Row[]> {
+  const whole = await pull(who, options);
+  const page = await pull(who, { ...options, from: PAGE_54 });
+  const front = whole.slice(0, whole.length - page.length);
+  expect(whole.slice(front.length)).toEqual(page);
+  expect(front.filter((row) => row.table_name !== 'batches')).toEqual([]);
+  return front;
 }
 
 describe('a number that a batch gives up', () => {
-  beforeAll(() => openShop(), 180_000);
+  beforeAll(async () => { h = await openShop(); }, 180_000);
 
   afterAll(async () => {
     await h?.close();
@@ -165,23 +107,114 @@ describe('a number that a batch gives up', () => {
     });
   });
 
+  /** The number and the price a batch has, and how much later than the phone said it was changed. */
+  const now = async (n: number, sent: string): Promise<string> => (await h.one<{ now: string }>(
+    `select batch_no || ' at ' || sale_price || ', later by ' || (updated_at - $2::timestamptz) as now from batches where id = $1`, [batch(n), sent])).now;
+
+  it('does not come back with the new price of a phone that has not heard of it, once another batch has it', async () => {
+    await undone(h, async () => {
+      await reused();
+      const sent = minutesAgo(5);
+      await sentUp(1, { batch_no: 'B1', sale_price: 250 }, sent);
+      // A moment later than that phone's own change: so it takes the right number.
+      expect(await now(1, sent)).toBe('B1-right at 250, later by 00:00:00.001');
+      expect(Object.keys(await givenUp(1))).toEqual(['B1']);
+      // Not when that one is in the archive, either.
+      await h.exec(`update batches set is_deleted = true, deleted_at = now() where id = '${batch(12)}'`);
+      const again = minutesAgo(4);
+      await sentUp(1, { batch_no: 'B1', sale_price: 260 }, again);
+      expect(await now(1, again)).toBe('B1-right at 260, later by 00:00:00.001');
+    });
+  });
+
+  it('does not come back to either of two that had been the wrong way round', async () => {
+    await undone(h, async () => {
+      await corrected(1, 'for a moment');
+      await corrected(11, 'B1');
+      await corrected(1, 'B11');
+      const sent = minutesAgo(5);
+      await sentUp(1, { batch_no: 'B1', sale_price: 250 }, sent);
+      await sentUp(11, { batch_no: 'B11', sale_price: 260 }, sent);
+      expect(await now(1, sent)).toBe('B11 at 250, later by 00:00:00.001');
+      expect(await now(11, sent)).toBe('B1 at 260, later by 00:00:00.001');
+    });
+  });
+
+  it('comes back, as before, as long as no other batch of that medicine has it', async () => {
+    await undone(h, async () => {
+      await corrected(1, 'B1-right');
+      // Of another medicine, or in another pharmacy, it is another number.
+      await corrected(2, 'B1');
+      expect(await h.all(`select batch_no from batches where shop_id = '${SHOP_B}'`)).toEqual([{ batch_no: 'B1' }]);
+      const sent = minutesAgo(5);
+      await sentUp(1, { batch_no: 'B1', sale_price: 250 }, sent);
+      expect(await now(1, sent)).toBe('B1 at 250, later by 00:00:00');
+    });
+  });
+
+  it('is told once more after that, also to who had heard of it', async () => {
+    await undone(h, async () => {
+      await reused();
+      const since = await lastRow();
+      await sentUp(1, { batch_no: 'B1-right', sale_price: 240 }, minutesAgo(6));
+      expect(await inFront(OWNER_A, { since })).toEqual([]);
+      await sentUp(1, { batch_no: 'B1', sale_price: 250 }, minutesAgo(5));
+      expect(told(await inFront(OWNER_A, { since }))).toEqual(['1 B1-right']);
+      expect(await inFront(OWNER_A, { since: await lastRow() })).toEqual([]);
+    });
+  });
+
+  it('is refused, and the price with it, as before, when it is one that batch never had', async () => {
+    await undone(h, async () => {
+      await reused();
+      // Another one gave it up, and a third one has it.
+      await corrected(12, 'B12');
+      await comesIn(13, 'B1');
+      await corrected(11, 'B1-other');
+      expect(Object.keys(await givenUp(12))).toEqual(['B1']);
+      expect(await sends(11, { batch_no: 'B1', sale_price: 250 }, minutesAgo(5))).toMatchObject({ ok: false, code: '23505' });
+    });
+  });
+
   it('is the same one with spaces behind it, and the server takes them off when a phone still has them', async () => {
     await undone(h, async () => {
       await corrected(1, 'B1-right');
       const last = await lastRow();
       const sent = minutesAgo(-5);
-      const now = (): Promise<{ batch_no: string; sale_price: number; after: string }> => h.one(
-        `select batch_no, sale_price::int, (updated_at - $2::timestamptz)::text as after from batches where id = $1`, [batch(1), sent]);
       await sentUp(1, { batch_no: 'B1-right   ', sale_price: 250 }, sent);
       // A moment later than that phone's own: so it takes them off as well.
-      expect(await now()).toEqual({ batch_no: 'B1-right', sale_price: 250, after: '00:00:00.001' });
+      expect(await now(1, sent)).toBe('B1-right at 250, later by 00:00:00.001');
       expect(told(await pull(OWNER_A, { since: last }))).toEqual(['1 B1-right']);
 
       // Somebody typed one too many, and takes it off.
       await untriggered(h, () => h.exec(`update batches set batch_no = 'B1-right ', updated_at = '${minutesAgo(1)}' where id = '${batch(1)}'`));
       await sentUp(1, { batch_no: 'B1-right', sale_price: 260 }, sent);
-      expect(await now()).toEqual({ batch_no: 'B1-right', sale_price: 260, after: '00:00:00' });
+      expect(await now(1, sent)).toBe('B1-right at 260, later by 00:00:00');
       expect(await givenUp(1)).toEqual({ B1: null });
+    });
+  });
+
+  it.each([
+    { when: 'nobody has it', number: 'B1', happens: async () => {} },
+    { when: 'another batch has it', number: 'B1-right', happens: () => comesIn(12, 'B1') },
+  ])('is the same one with spaces behind it also when the batch got another number since, and $when', async ({ number, happens }) => {
+    await undone(h, async () => {
+      await corrected(1, 'B1-right');
+      await happens();
+      const sent = minutesAgo(5);
+      await sentUp(1, { batch_no: 'B1   ', sale_price: 250 }, sent);
+      expect(await now(1, sent)).toBe(`${number} at 250, later by 00:00:00.001`);
+    });
+  });
+
+  it('is taken as somebody typed it, as before, when it is new to that batch', async () => {
+    await undone(h, async () => {
+      // Another one had it for a while.
+      await corrected(11, 'B1-new');
+      await corrected(11, 'B11');
+      const sent = minutesAgo(-5);
+      await sentUp(1, { batch_no: 'B1-new ', sale_price: 250 }, sent);
+      expect(await now(1, sent)).toBe('B1-new  at 250, later by 00:00:00');
     });
   });
 
@@ -204,30 +237,14 @@ describe('a number that a batch gives up', () => {
         where has_table_privilege(role, 'public.batch_former_numbers', privilege)
       union all
       select role, 'execute' from unnest(array['anon', 'authenticated', 'service_role']) role
-        where has_function_privilege(role, 'public.batch_number_given_up()', 'execute')`);
+        where has_function_privilege(role, 'public.${GIVEN_UP}()', 'execute') or has_function_privilege(role, 'public.${KEPT}()', 'execute')`);
     expect(allowed).toEqual([]);
     expect(await h.one(`select relrowsecurity from pg_class where oid = 'public.batch_former_numbers'::regclass`)).toEqual({ relrowsecurity: true });
   });
 });
 
-const SPACES = / +$/;
-const numbered = new Map(Array.from({ length: 40 }, (_, n) => [batch(n), n]));
-/** Which batch, by which number: "1 B1-right", or "1 B1-right _" when there are spaces behind it. */
-const told = (rows: readonly Row[]): string[] =>
-  rows.map((row) => `${numbered.get(row.row_id)} ${String(row.row_data.batch_no).replace(SPACES, ' _')}`);
-
-/** What is sent in front of the page. Behind it the page itself must follow, to the letter. */
-async function inFront(who: string, options: PullOptions = {}): Promise<Row[]> {
-  const whole = await pull(who, options);
-  const page = await pull(who, { ...options, from: PAGE_54 });
-  const front = whole.slice(0, whole.length - page.length);
-  expect(whole.slice(front.length)).toEqual(page);
-  expect(front.filter((row) => row.table_name !== 'batches')).toEqual([]);
-  return front;
-}
-
 describe('a page of the pull', () => {
-  beforeAll(() => openShop(), 180_000);
+  beforeAll(async () => { h = await openShop(); }, 180_000);
 
   afterAll(async () => {
     await h?.close();
@@ -647,149 +664,6 @@ describe('a page of the pull', () => {
       expect(theirs).toEqual(await pull(OWNER_B, { shop: SHOP_B, from: PAGE_54 }));
       await h.exec(`update users set is_active = false where id = '${STAFF_A}'`);
       expect(await pull(STAFF_A)).toEqual([]);
-    });
-  });
-});
-
-/** On the database as migration 55 left it, so that no later migration gets in the way. */
-describe('the migration itself', () => {
-  const apply = (): Promise<void> => h.exec(migrationBody(MIGRATION_56));
-  /** Names without the numbers the database gives its triggers. */
-  const kinds = (names: Iterable<string>): string[] => [...names].map((name) => name.replace(/^trigger \d+/, 'trigger')).sort();
-
-  beforeAll(() => openShop(MIGRATION_55), 180_000);
-
-  afterAll(async () => {
-    await h?.close();
-  });
-
-  it('puts a page in front of the page there was, and writes the numbers down; a second time it changes nothing', async () => {
-    await undone(h, async () => {
-      const before = await catalog(h);
-      await apply();
-      const after = await catalog(h);
-      const signature = SIGNATURE.replace('timestamptz', 'timestamp with time zone');
-      expect(kinds([...after.keys()].filter((name) => !before.has(name)))).toEqual([
-        'function batch_number_given_up()', `function ${PAGE_54}${signature}`,
-        'table batch_former_numbers', 'trigger batches_number_given_up',
-      ]);
-      expect([...before.keys()].filter((name) => !after.has(name))).toEqual([]);
-      expect([...before].filter(([name, text]) => after.get(name) !== text).map(([name]) => name)).toEqual([`function ${PAGE}${signature}`]);
-      expect(after.get(`function ${PAGE_54}${signature}`)).toBe(before.get(`function ${PAGE}${signature}`)!.replace(PAGE, PAGE_54));
-
-      await corrected(1, 'B1-right');
-      await apply();
-      expect(await catalog(h)).toEqual(after);
-      expect(await givenUp(1)).toEqual({ B1: null });
-    });
-  });
-
-  it('is taken back by what ROLLBACK.md says, to the letter, and can be put on again', async () => {
-    await undone(h, async () => {
-      const before = await catalog(h);
-      await apply();
-      const after = await catalog(h);
-      await corrected(1, 'B1-right');
-      await takeBack56(h);
-      expect(await catalog(h)).toEqual(before);
-      await apply();
-      expect(kinds((await catalog(h)).keys())).toEqual(kinds(after.keys()));
-    });
-  });
-
-  it('writes down what the receipts of a corrected batch remember, and which of those numbers are in use again', async () => {
-    await undone(h, async () => {
-      await corrected(1, 'B1-right');
-      await corrected(3, 'B3-right');
-      await comesIn(13, 'B3', 3);
-      // Of another medicine it is another number.
-      await comesIn(14, 'B1', 2);
-      // Sales 1, 3 and 4 were before a correction; sale 2 is of a batch that was never corrected; sale 5 does not say.
-      const said = (sale: number, number: string): Promise<void> =>
-        h.exec(`update sale_items set batch_no_snapshot = '${number}' where id = '${fullShopId('a', 'sale_items', sale)}'`);
-      await sellAgain(h, 'a', SHOP_A, OWNER_A, { n: 4, of: 1 });
-      await sellAgain(h, 'a', SHOP_A, OWNER_A, { n: 5, of: 3 });
-      await said(1, 'B1');
-      await said(2, 'B2');
-      await said(3, 'B3');
-      await said(4, 'B1');
-      await apply();
-      const written = [
-        { batch_id: batch(1), shop_id: SHOP_A, batch_no: 'B1', used_again_at: null },
-        { batch_id: batch(3), shop_id: SHOP_A, batch_no: 'B3', used_again_at: await changedAt(13) },
-      ];
-      const all = (): Promise<unknown[]> =>
-        h.all('select batch_id, shop_id, batch_no, used_again_at::text from batch_former_numbers order by batch_no');
-      expect(await all()).toEqual(written);
-      // A second time it does not move that moment, nor take a batch that has its own number back for another one.
-      await sentUp(13, { sale_price: 300 }, minutesAgo(-1));
-      expect(await changedAt(13)).not.toBe(written[1]!.used_again_at);
-      await corrected(1, 'B1');
-      await apply();
-      expect(await all()).toEqual([written[0], { ...written[0], batch_no: 'B1-right' }, written[1]]);
-    });
-  });
-
-  it('closes its functions and its table to the API, also when they had been opened', async () => {
-    await undone(h, async () => {
-      await apply();
-      await h.exec(`
-        grant execute on function public.${PAGE}${SIGNATURE}, public.${PAGE_54}${SIGNATURE}, public.${GIVEN_UP}()
-          to anon, authenticated, service_role;
-        grant all on public.batch_former_numbers to anon, authenticated, service_role;
-        alter table public.batch_former_numbers disable row level security;`);
-      await apply();
-      const callers = await h.all<{ caller: string }>(`
-        select role || ': ' || p.proname as caller from unnest(array['anon', 'authenticated', 'service_role']) role, pg_proc p
-          where (p.proname like 'sync_pull_changes_b2%' or p.proname = '${GIVEN_UP}') and has_function_privilege(role, p.oid, 'execute')`);
-      expect(callers).toEqual([{ caller: `service_role: ${OUTER}` }]);
-      expect(await h.one(`select relrowsecurity, relacl::text ~ '(anon|authenticated|service_role)=' as open
-        from pg_class where oid = 'public.batch_former_numbers'::regclass`)).toEqual({ relrowsecurity: true, open: false });
-    });
-  });
-
-  const REFUSALS = [
-    { what: 'was changed', refusal: 'is a later or unknown version',
-      change: (name: string) => `do $edit$ begin execute regexp_replace(pg_get_functiondef('public.${name}${signatureOf(name)}'::regprocedure),
-        'AS (\\$\\w*\\$)', E'AS \\\\1 -- a later change\\n'); end $edit$` },
-    { what: 'runs as its caller', refusal: 'is missing, or its owner or security settings changed',
-      change: (name: string) => `alter function public.${name}${signatureOf(name)} security invoker` },
-    { what: 'looks elsewhere', refusal: 'is missing, or its owner or security settings changed',
-      change: (name: string) => `alter function public.${name}${signatureOf(name)} reset search_path` },
-    { what: 'belongs to somebody else', refusal: 'is missing, or its owner or security settings changed',
-      change: (name: string) => `alter function public.${name}${signatureOf(name)} owner to service_role` },
-  ];
-  it.each([
-    ...[OUTER, PAGE, PARENTS].map((name) => ({ name, when: 'the first time' })),
-    ...[OUTER, PAGE, PAGE_54, PARENTS, GIVEN_UP].map((name) => ({ name, when: 'a second time' })),
-  ].flatMap((one) => REFUSALS.map((refusal) => ({ ...one, ...refusal }))))('refuses $when when $name $what', async ({ name, when, change, refusal }) => {
-    await undone(h, async () => {
-      if (when === 'a second time') await apply();
-      await h.exec(change(name));
-      await expect(apply()).rejects.toThrow(`reused batch numbers: ${name} ${refusal}`);
-    });
-  });
-
-  it('refuses a database that migration 54 has not reached', async () => {
-    await undone(h, async () => {
-      await takeBack54(h);
-      await expect(apply()).rejects.toThrow(`reused batch numbers: ${PAGE} is a later or unknown version`);
-    });
-  });
-
-  it.each([
-    ['the table is there without the page', 'create table public.batch_former_numbers (batch_id uuid)', false],
-    ['its function is there without the page', `create function public.${GIVEN_UP}() returns trigger language plpgsql as 'begin return null; end'`, false],
-    ['the trigger is there without the page', `
-      create function public.half() returns trigger language plpgsql as 'begin return null; end';
-      create trigger batches_number_given_up after update on public.batches execute function public.half()`, false],
-    ['the numbers are not written down any more', 'drop trigger batches_number_given_up on public.batches', true],
-    ['the trigger is switched off', 'alter table public.batches disable trigger batches_number_given_up', true],
-  ])('refuses when %s', async (_what, change, applied) => {
-    await undone(h, async () => {
-      if (applied) await apply();
-      await h.exec(change);
-      await expect(apply()).rejects.toThrow('reused batch numbers: only half of this migration is there');
     });
   });
 });

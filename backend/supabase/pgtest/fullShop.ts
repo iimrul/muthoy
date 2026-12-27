@@ -309,7 +309,9 @@ export async function takeBack56(h: Harness): Promise<void> {
     drop function public.sync_pull_changes_b2_pre_role_credit${PULL_ARGUMENTS};
     alter function public.sync_pull_changes_b2_pre_reused_numbers${PULL_ARGUMENTS}
       rename to sync_pull_changes_b2_pre_role_credit;
+    drop trigger batches_number_kept on public.batches;
     drop trigger batches_number_given_up on public.batches;
+    drop function public.batch_number_kept();
     drop function public.batch_number_given_up();
     drop table public.batch_former_numbers;`);
 }

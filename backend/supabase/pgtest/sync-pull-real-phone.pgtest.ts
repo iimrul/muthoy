@@ -5,7 +5,7 @@ import {
   takeBack54, takeBack55, takeBack56, undone, untriggered, type RowRef, type Switch,
 } from './fullShop';
 import {
-  createHarness, MANAGER_A, OWNER_A, ROLE_OWNER_A, seedShops, SHOP_A, STAFF_A, type Harness,
+  applyRow, createHarness, MANAGER_A, OWNER_A, ROLE_OWNER_A, seedShops, SHOP_A, STAFF_A, type Harness,
 } from './harness';
 
 /**
@@ -477,6 +477,29 @@ describe('a batch number that was corrected and then used for another batch', ()
     end if; end $$`);
   const batchRows = (...numbers: number[]): RowRef[] => numbers.map((n) => ({ table: 'batches', id: batch(n) }));
 
+  let changes = 0;
+  /** What a phone writes down for a change of a batch that it sent up, or that the server refused: this, and the row itself. */
+  const writesDown = (phone: Phone, status: 'sent' | 'failed', payload: object, n = 1): void => {
+    changes += 1;
+    phone.does(`insert into sync_queue (id, seq, shop_id, table_name, row_id, op, status, payload)
+      values ('change-${changes}', ${changes}, '${SHOP_A}', 'batches', '${batch(n)}', 'update', '${status}', '${JSON.stringify(payload)}')`);
+  };
+  /** Changed on this phone. What this gives back sends it up: all of that batch, as this phone had it at that moment. */
+  const changedHere = (phone: Phone, n: number, change: Partial<Batch>, at: number): (() => Promise<void>) => {
+    const when = minutesAgo(at);
+    const values = Object.entries({ ...change, updated_at: when }).map(([name, value]) => `${name} = '${value}'`);
+    phone.does(`update batches set ${values.join(', ')} where id = '${batch(n)}'`);
+    const { batch_no, sale_price } = phone.batches().find(({ id }) => id === batch(n))!;
+    return async () => {
+      const { row } = await h.one<{ row: object }>('select to_jsonb(b.*) as row from batches b where id = $1', [batch(n)]);
+      const payload = { ...row, batch_no, sale_price, updated_at: when };
+      await h.exec('savepoint sent');
+      const { ok } = await applyRow(h, { table: 'batches', op: 'update', row: payload, shopId: SHOP_A, callerUserId: OWNER_A });
+      if (!ok) await h.exec('rollback to savepoint sent');
+      writesDown(phone, ok ? 'sent' : 'failed', payload, n);
+    };
+  };
+
   /** Before the first of all moments changedInOrder() gives a row. */
   const LONG_AGO = '2025-12-31T12:00:00.000Z';
   /** Medicine 1 has the batches B1, B2 and B3, and nothing has happened to them for long. This phone knows them. */
@@ -502,6 +525,11 @@ describe('a batch number that was corrected and then used for another batch', ()
       await corrected(1, 'B1-right');
       await soldHere(phone, 1);
       await comesIn(4, 'B1');
+    } },
+    { what: 'this phone changed its price before it heard of it', happens: async (phone) => {
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      await changedHere(phone, 1, { sale_price: 300 }, 5)();
     } },
     { what: 'two numbers were the wrong way round', happens: async () => {
       await corrected(1, 'for a moment', 12);
@@ -678,16 +706,34 @@ describe('a batch number that was corrected and then used for another batch', ()
     });
   }, 60_000);
 
-  /** What a phone writes down for a change of batch 1 that the server refused: this, and the row itself. */
-  const refusedHere = (phone: Phone, payload: object): void => phone.does(`
-    insert into sync_queue (id, seq, shop_id, table_name, row_id, op, status, payload)
-      values ('refused', 1, '${SHOP_A}', 'batches', '${batch(1)}', 'update', 'failed', '${JSON.stringify(payload)}')`);
+  it('does not stop a phone that gave two batches their old numbers back, when the price of one was changed elsewhere meanwhile', async () => {
+    await undone(h, async () => {
+      const phone = await inUse(OWNER);
+      await corrected(1, 'for a moment', 30);
+      await corrected(2, 'B1', 29);
+      await corrected(1, 'B2', 28);
+      await phone.sync();
+      expect(phone.batches()).toEqual(await serverBatches());
+
+      const sends = [
+        changedHere(phone, 1, { batch_no: 'for a moment' }, 9),
+        changedHere(phone, 2, { batch_no: 'B2' }, 7),
+        changedHere(phone, 1, { batch_no: 'B1' }, 6),
+      ];
+      // For the server the first of the three is older than this, so that B2 is not free.
+      await h.exec(`update batches set sale_price = 250, updated_at = '${minutesAgo(8)}' where id = '${batch(1)}'`);
+      for (const send of sends) await send();
+      await phone.sync();
+      expect(phone.batches()).toEqual(await serverBatches());
+      expect(phone.questions()).toEqual([]);
+    });
+  }, 60_000);
 
   it('reaches a phone whose own change of that batch the server refused before, and the owner is asked about it by its right number', async () => {
     await undone(h, async () => {
       const phone = await inUse(OWNER);
       phone.does(`update batches set sale_price = 300, updated_at = '${minutesAgo(12)}' where id = '${batch(1)}'`);
-      refusedHere(phone, { batch_no: 'B1', sale_price: 300, updated_at: minutesAgo(12) });
+      writesDown(phone, 'failed', { batch_no: 'B1', sale_price: 300, updated_at: minutesAgo(12) });
       await corrected(1, 'B1-right');
       await comesIn(4, 'B1');
       await soldElsewhere(1);
@@ -706,7 +752,7 @@ describe('a batch number that was corrected and then used for another batch', ()
         update batches set batch_no = 'B1', updated_at = '${minutesAgo(30)}' where id = '${batch(2)}';
         update batches set batch_no = 'B2', updated_at = '${minutesAgo(30)}' where id = '${batch(1)}'`);
       const { row } = await h.one<{ row: object }>('select to_jsonb(b.*) as row from batches b where id = $1', [batch(1)]);
-      refusedHere(phone, { ...row, batch_no: 'B2', updated_at: minutesAgo(30) });
+      writesDown(phone, 'failed', { ...row, batch_no: 'B2', updated_at: minutesAgo(30) });
       await corrected(1, 'for a moment', 12);
       await corrected(2, 'B1', 11);
       await corrected(1, 'B2', 10);
@@ -724,7 +770,7 @@ describe('a batch number that was corrected and then used for another batch', ()
       await comesIn(4, 'B1');
       phone.does(`update batches set batch_no = 'B1-right', updated_at = '${minutesAgo(1)}' where id = '${batch(1)}'`);
       const { row } = await h.one<{ row: object }>('select to_jsonb(b.*) as row from batches b where id = $1', [batch(1)]);
-      refusedHere(phone, { ...row, updated_at: minutesAgo(1) });
+      writesDown(phone, 'failed', { ...row, updated_at: minutesAgo(1) });
       await phone.sync();
       expect(phone.batches()).toEqual(await serverBatches());
       expect(phone.questions()).toEqual([]);
