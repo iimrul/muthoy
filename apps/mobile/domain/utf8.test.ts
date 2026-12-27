@@ -2,14 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { decodeUtf8 } from './utf8';
 
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const lenient = new TextDecoder('utf-8', { ignoreBOM: true });
+const encoder = new TextEncoder();
 
 /** What the platform's own strict decoder says: the text, or null where it refuses. */
-function byThePlatform(bytes: Uint8Array): string | null {
+function byTheStrictDecoder(bytes: Uint8Array): string | null {
   try {
     return strict.decode(bytes);
   } catch {
     return null;
   }
+}
+
+/**
+ * The same answer, asked without a refusal that throws. Bytes are well-formed exactly
+ * when the platform's lenient decoder and then its encoder give the same bytes back:
+ * whatever the decoder had to replace comes back as the bytes of U+FFFD, and those are
+ * well-formed, so they are not the bytes that were replaced. A thrown refusal costs
+ * about 35 microseconds, and the two sweeps below ask 160,000 times: asked that way
+ * they took about five seconds together and timed out when other tests ran beside them.
+ */
+function byThePlatform(bytes: Uint8Array): string | null {
+  const text = lenient.decode(bytes);
+  const back = encoder.encode(text);
+  if (back.length !== bytes.length) return null;
+  for (let at = 0; at < bytes.length; at += 1) {
+    if (back[at] !== bytes[at]) return null;
+  }
+  return text;
 }
 
 function whole(bytes: number[] | Uint8Array): string | null {
@@ -18,7 +38,11 @@ function whole(bytes: number[] | Uint8Array): string | null {
 }
 
 function bytesOf(text: string): Uint8Array {
-  return new TextEncoder().encode(text);
+  return encoder.encode(text);
+}
+
+function inHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16)).join(' ');
 }
 
 /** A small generator with a seed, so a failure can be run again. */
@@ -31,6 +55,45 @@ function seeded(seed: number): () => number {
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** Byte strings made up from a seed: every other one any bytes, the rest text, three in four of those cut or changed. */
+function madeUp(count: number): Uint8Array[] {
+  const next = seeded(20261227);
+  const pick = (below: number): number => Math.floor(next() * below);
+  const points = [0x41, 0x7f, 0xe9, 0x7ff, 0x9a8, 0xd7ff, 0xe000, 0xfffd, 0x1f48a, 0x10ffff];
+
+  return Array.from({ length: count }, (_none, round) => {
+    if (round % 2 === 0) return Uint8Array.from({ length: pick(12) }, () => pick(256));
+    const text = Array.from({ length: 1 + pick(6) }, () => String.fromCodePoint(points[pick(points.length)]!)).join('');
+    let bytes = bytesOf(text);
+    const damage = pick(4);
+    if (damage === 1) bytes = bytes.slice(0, pick(bytes.length + 1));
+    if (damage === 2) bytes[pick(bytes.length)] = pick(256);
+    if (damage === 3) bytes = bytes.slice(pick(bytes.length));
+    return bytes;
+  });
+}
+
+const REFUSED: [string, number[]][] = [
+  ['a continuation byte alone', [0x80]],
+  ['a continuation byte after a whole character', [0x41, 0xbf]],
+  ['two bytes for what fits in one', [0xc0, 0x80]],
+  ['two bytes for what fits in one, the other lead', [0xc1, 0xbf]],
+  ['three bytes for what fits in two', [0xe0, 0x80, 0x80]],
+  ['three bytes for what fits in two, the last such form', [0xe0, 0x9f, 0xbf]],
+  ['four bytes for what fits in three', [0xf0, 0x80, 0x80, 0x80]],
+  ['four bytes for what fits in three, the last such form', [0xf0, 0x8f, 0xbf, 0xbf]],
+  ['the first half of a surrogate pair', [0xed, 0xa0, 0x80]],
+  ['the second half of a surrogate pair', [0xed, 0xbf, 0xbf]],
+  ['a surrogate pair written as two characters', [0xed, 0xa0, 0xbd, 0xed, 0xb2, 0x8a]],
+  ['a character above U+10FFFF', [0xf4, 0x90, 0x80, 0x80]],
+  ['a lead byte that no character begins with', [0xf5, 0x80, 0x80, 0x80]],
+  ['the byte FF', [0xff]],
+  ['a second byte that is no continuation', [0xe2, 0x28, 0xa1]],
+  ['a third byte that is no continuation', [0xe2, 0x82, 0x28]],
+  ['a lead byte at the very end', [0x41, 0xe2]],
+  ['a four-byte character without its last byte', [0xf0, 0x9f, 0x92]],
+];
 
 describe('decodeUtf8', () => {
   it('gives back text of one, two, three and four bytes a character', () => {
@@ -65,25 +128,7 @@ describe('decodeUtf8', () => {
     expect(decodeUtf8(bytesOf('\u{1F48A}'), 0, 3)).toBeNull();
   });
 
-  it.each([
-    ['a continuation byte alone', [0x80]],
-    ['a continuation byte after a whole character', [0x41, 0xbf]],
-    ['two bytes for what fits in one', [0xc0, 0x80]],
-    ['two bytes for what fits in one, the other lead', [0xc1, 0xbf]],
-    ['three bytes for what fits in two', [0xe0, 0x80, 0x80]],
-    ['three bytes for what fits in two, the last such form', [0xe0, 0x9f, 0xbf]],
-    ['four bytes for what fits in three', [0xf0, 0x80, 0x80, 0x80]],
-    ['four bytes for what fits in three, the last such form', [0xf0, 0x8f, 0xbf, 0xbf]],
-    ['the first half of a surrogate pair', [0xed, 0xa0, 0x80]],
-    ['the second half of a surrogate pair', [0xed, 0xbf, 0xbf]],
-    ['a surrogate pair written as two characters', [0xed, 0xa0, 0xbd, 0xed, 0xb2, 0x8a]],
-    ['a character above U+10FFFF', [0xf4, 0x90, 0x80, 0x80]],
-    ['a lead byte that no character begins with', [0xf5, 0x80, 0x80, 0x80]],
-    ['the byte FF', [0xff]],
-    ['a second byte that is no continuation', [0xe2, 0x28, 0xa1]],
-    ['a third byte that is no continuation', [0xe2, 0x82, 0x28]],
-    ['a lead byte at the very end', [0x41, 0xe2]],
-  ])('refuses %s', (_what, bytes) => {
+  it.each(REFUSED)('refuses %s', (_what, bytes) => {
     expect(whole(bytes)).toBeNull();
   });
 
@@ -107,13 +152,24 @@ describe('decodeUtf8', () => {
     expect(whole(bytesOf(text))).toBe(text);
   });
 
+  it('asks the platform, for the two sweeps, in a way that answers as its strict decoder does', () => {
+    for (const [what, bytes] of REFUSED) {
+      const array = Uint8Array.from(bytes);
+      expect(byTheStrictDecoder(array), what).toBeNull();
+      expect(byThePlatform(array), what).toBeNull();
+    }
+    for (const bytes of madeUp(4000)) {
+      if (byThePlatform(bytes) !== byTheStrictDecoder(bytes)) throw new Error(`differs for ${inHex(bytes)}`);
+    }
+  });
+
   it('says what the platform says for every one- and two-byte string', () => {
     for (let first = 0; first < 256; first += 1) {
       expect(whole([first])).toBe(byThePlatform(Uint8Array.of(first)));
       for (let second = 0; second < 256; second += 1) {
         const bytes = Uint8Array.of(first, second);
         if (whole(bytes) !== byThePlatform(bytes)) {
-          throw new Error(`differs for ${first.toString(16)} ${second.toString(16)}`);
+          throw new Error(`differs for ${inHex(bytes)}`);
         }
       }
     }
@@ -126,7 +182,7 @@ describe('decodeUtf8', () => {
         for (const third of edges) {
           const bytes = Uint8Array.of(lead, second, third);
           if (whole(bytes) !== byThePlatform(bytes)) {
-            throw new Error(`differs for ${[lead, second, third].map((byte) => byte.toString(16)).join(' ')}`);
+            throw new Error(`differs for ${inHex(bytes)}`);
           }
         }
       }
@@ -137,9 +193,7 @@ describe('decodeUtf8', () => {
           for (const fourth of edges) {
             const bytes = Uint8Array.of(lead, second, third, fourth);
             if (whole(bytes) !== byThePlatform(bytes)) {
-              throw new Error(
-                `differs for ${[lead, second, third, fourth].map((byte) => byte.toString(16)).join(' ')}`,
-              );
+              throw new Error(`differs for ${inHex(bytes)}`);
             }
           }
         }
@@ -148,25 +202,8 @@ describe('decodeUtf8', () => {
   });
 
   it('says what the platform says for 4,000 made-up byte strings, damaged text among them', () => {
-    const next = seeded(20261227);
-    const pick = (below: number): number => Math.floor(next() * below);
-    const points = [0x41, 0x7f, 0xe9, 0x7ff, 0x9a8, 0xd7ff, 0xe000, 0xfffd, 0x1f48a, 0x10ffff];
-
-    for (let round = 0; round < 4000; round += 1) {
-      let bytes: Uint8Array;
-      if (round % 2 === 0) {
-        bytes = Uint8Array.from({ length: pick(12) }, () => pick(256));
-      } else {
-        const text = Array.from({ length: 1 + pick(6) }, () => String.fromCodePoint(points[pick(points.length)]!)).join('');
-        bytes = bytesOf(text);
-        const damage = pick(4);
-        if (damage === 1) bytes = bytes.slice(0, pick(bytes.length + 1));
-        if (damage === 2) bytes[pick(bytes.length)] = pick(256);
-        if (damage === 3) bytes = bytes.slice(pick(bytes.length));
-      }
-      if (whole(bytes) !== byThePlatform(bytes)) {
-        throw new Error(`round ${round} differs for ${Array.from(bytes, (byte) => byte.toString(16)).join(' ')}`);
-      }
+    for (const bytes of madeUp(4000)) {
+      if (whole(bytes) !== byTheStrictDecoder(bytes)) throw new Error(`differs for ${inHex(bytes)}`);
     }
   });
 });
