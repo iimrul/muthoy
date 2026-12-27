@@ -995,6 +995,32 @@ Modify `apps/mobile/app/_layout.tsx`, `tests/app-layout.test.tsx`,
 - [ ] `DECISIONS.md`, memory. Then the founder is asked for the phone check
   and, separately, the merge.
 
+### Status of the wiring (2026-12-27, 17:45)
+
+Tasks 1 to 8 are done, except what Task 8 leaves to the founder. The wiring is
+PR #49 (`feat/medicine-catalog-wiring`, tip `8eb6d59`, seven commits on main
+`8118fcf`), not merged. Two reviews found nothing critical; two findings were
+fixed test-first (`3d861fa`, `8eb6d59`). CI on the merge with main `f212c11`:
+440 test files, 10,953 tests passed, 7 skipped. `DECISIONS.md`, sixth entry of
+2026-12-27, has the decisions taken while building, the reviews' findings and
+what was left as it is.
+
+Open, in this order:
+
+1. The phone check of step 8, now with more to measure: one `loaded`, 21,639
+   rows, no copy left in the cache folder, a silent second start; and the
+   times: the whole load, the longest write, taps while the load runs, the
+   check at every start. Both reviewers put it before the merge.
+2. The merge of PR #49 (the founder's yes).
+3. If the numbers ask for it: a remedy for the weight of the load (smaller
+   writes, or writes bounded by time; an index that holds `updated_at`, or the
+   every-start check moved). That is loader code: a plan and the founder's yes
+   first (rule 10).
+4. Before the first release build: the reader's step and the loader's reason
+   as closed monitoring sub-events, and the same phone check on that build.
+   Before the first iOS build: the copy is recognised by its name as well.
+5. Step 10 (documents).
+
 ## Known limits that this plan does not remove
 
 - The data is from July 2022. It holds about 83% of the brands MedEx lists

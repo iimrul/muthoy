@@ -8531,3 +8531,242 @@ until now.
   changed GitHub only. Rule 9: the catalogue is reference data, no shop data.
   Licence: the file is used by the founder's decision; the licence condition
   of `docs/plans/medicine-catalog-provenance.md` is not met.
+
+## 2026-12-27 — Medicine catalogue, option C: the wiring is built and is PR #49 (the file is public since 16:47); two reviews, two fixes, CI green on the merge with main f212c11; not merged: the phone check and the merge wait for the founder
+
+- **What was built.** Branch `feat/medicine-catalog-wiring`: seven commits on
+  main `8118fcf`, tip `8eb6d59`, 22 files, PR #49 against main. It is Tasks 1
+  to 8 of "Wiring of option C" in
+  `docs/plans/medicine-catalog-load-plan-2026-12-26.md`.
+  - `034121f`: the file `apps/mobile/assets/catalog/medicine-catalog.jsonl`
+    (21,639 rows, 5,574,107 bytes, SHA-256 `4bbe93ce…5674d`), its manifest, a
+    two-line `.gitattributes` in that folder (`-text`: the bytes stay as they
+    are on every checkout), two tests over the committed file, one line in
+    `vitest.config.ts`.
+  - `387add9`: Metro hands a `.jsonl` file to the app as an asset. `expo-asset
+    ~57.0.13` becomes a declared dependency of the app (it is in every build
+    already through `expo`; no new native code); the lockfile gains the
+    importer entry only.
+  - `924ea7b`: the reader. The asset library copies the file into the cache
+    folder, the copy is read once as text, the phone hashes that text's own
+    UTF-8 bytes, and the copy is removed. A failure names a step and nothing
+    else.
+  - `31e6de9`: three monitoring events (`db.medicine_catalog.loaded`,
+    `.refused`, `.failed`) and one error kind, added to the closed lists.
+  - `25e5412`: `services/catalogStart.ts` and one effect in `app/_layout.tsx`.
+    When the database is ready the load is asked for: at every start, with
+    nobody signed in, and again after a restore. It never rejects.
+  - `3d861fa`, `8eb6d59`: the two fixes after the reviews (below).
+- **What a user gets.** No new screen and no new words. After the first start
+  with a build that holds this, Add Medicine → Search finds the catalogue's
+  brands and fills in generic and company. No such build exists yet.
+- **The file is public.** The push of 16:47 put the catalogue file into the
+  public repository, as the founder decided on 2026-12-27 (fifth entry of that
+  day). It cannot be taken back. Checked on the commit itself: 5,574,107
+  bytes, the SHA-256 the manifest names, no carriage return. Checked before
+  the push: no secret-shaped string in the change; the file has no line with
+  an address or a link and no long run of digits outside its ids.
+- **How it was built.** Each test was seen to fail before its code existed.
+  One-line breakages of the new code, each noticed by at least one test:
+  reader 17, start service 13, layout effect 5. The shared folder stayed on
+  the admin session's branch the whole time: the commits were cut through
+  temporary indexes from main's own files plus my lines, with no local branch
+  and no change to that session's index or HEAD.
+- **Decisions taken while building, each with its cost if it is wrong.**
+  - The working ledger was kept by hand in the session's scratch folder,
+    because the usual scripts expect the work branch to be checked out. Cost:
+    if that folder is wiped the ledger is gone; this entry is its durable
+    copy.
+  - One assertion (the asset module names the data file) moved from the file's
+    test to the reader's test, because the module is created in the later
+    task. Cost: none.
+  - That a failed read reports the kind `CatalogFileReadError` is checked end
+    to end in the service's test, with the real redaction, the real monitoring
+    buffer and the real reader, because domain code must not import native
+    code. Cost if wrong: a renamed class would report as `unknown`.
+  - The two tests over the whole file have a limit of 180 s where the default
+    is 5 s (making every row again takes about 25 s on this PC; the full load
+    takes 15 to 20 s on this PC and under 4 s on the CI runner). Cost: CI
+    time.
+  - The lockfile entry was produced by pnpm itself, in a scratch copy that
+    held only the manifests of main, and not typed by hand. Cost: none found;
+    the result is byte-equal.
+  - The install in the shared folder ran as `pnpm install --frozen-lockfile
+    --offline --ignore-scripts --store-dir
+    "D:/Muthoy/node_modules/.integration-store"`, because a plain install
+    wants to rebuild `node_modules` there. Cost: a later plain install by
+    someone else stops where it stopped before.
+  - That install pruned 20 store folders nothing referred to, and two links
+    pointed into one of them (`semver@7.8.6`, in no lockfile). Both were
+    re-pointed to `semver@7.8.5`, as the lockfile records. Cost if wrong: the
+    ESLint tooling resolves another semver. Checked afterwards: both packages
+    see 7.8.5; 3,837 links, none dead. The admin session was told.
+  - The reader removes a file only when the asset library made it for this
+    read (the asset was no file before the read, and the address after the
+    copy is not the asset's own). The plan said "removes the cache copy
+    afterwards"; where a platform keeps assets as files of the app, that
+    wording would remove a file that is no copy. Cost if wrong: a 5.3 MiB copy
+    stays in the cache folder, which the phone empties by itself.
+  - The service has no development-only console line. After the review this
+    was amended: the phone check uses a temporary timing line that is never
+    committed. Cost: none.
+  - `startCatalogLoad` also catches a rejection of the load service itself and
+    reports it as failed; the layout calls it without waiting and catches
+    nothing. Cost if wrong: a load whose rows went in is reported as failed
+    when a listener of the load state throws; the next start then answers
+    "already loaded" and is silent.
+- **Checks, with the numbers.**
+  - Whole suite on the PC, 16:03 to 16:46, before the review fixes: 440 files,
+    10,945 tests; 10,943 passed, 2 failed. Neither failure is in this change:
+    `apps/mobile/tests/h9-prod-preflight.test.ts` "refuses a policy whose line
+    endings alone differ" (known, on Windows only), and
+    `apps/mobile/db/h7-pin-reservation.sqlite.test.ts` "does not change who
+    may log in: owner, manager and staff all still do" (timed out at 5 s while
+    the PC also ran the two reviewers; run alone right after: 9 passed).
+  - `node scripts/h9/test/remediation.test.mjs`: 65 pass, 0 fail. `tsc
+    --noEmit` in `apps/mobile`: exit 0. ESLint on the touched files: no
+    output.
+  - CI run 52097296355 on `25e5412`: success; 439 test files, 10,905 tests
+    passed, 7 skipped.
+  - After the fixes, CI run 52100709132 on `8eb6d59`: success. It tested the
+    merge with main `f212c11` (see "Main moved meanwhile"): lint and typecheck
+    passed; **440 test files, 10,953 tests passed, 7 skipped**; H-9 contracts
+    65 pass, 0 fail.
+- **Two reviews of the whole branch.** A code reviewer and a security
+  reviewer, each a fresh session on the most capable model, read the branch
+  from git and ran no test (the suite was running). Every claim was compared
+  with the code or with the library's source before anything was changed.
+  - Code review: nothing critical, two important findings, five minor ones;
+    "ready to merge: with fixes".
+  - Security review: nothing critical, high or medium; five low. The reader
+    hashes the text where conditions 1 and 2 of the earlier review asked for a
+    byte buffer; the verdict on that is **sign-off with conditions**.
+    Conditions 3, 4 and 7 are met, 5 with a small gap, 6 with a gap (both are
+    among the minor points below). "Safe to merge: with fixes".
+  - **Fixed, test first (1).** The event `db.medicine_catalog.loaded` went to
+    Sentry as an error, because only names ending in `.backfilled` counted as
+    a success. Now a closed list of success events decides. Test: "sends the
+    events that report a success as information, and every other event as an
+    error"; it failed with `expected "info", received "error"`, then passed.
+    Commit `8eb6d59`.
+  - **Fixed, test first (2).** The reader refuses a text that holds a NUL
+    before any hash is asked for: on Android a string reaches native code as a
+    C string that ends at the first NUL, so the phone would have hashed only
+    the part before it. This is the one condition of the security sign-off
+    that is code. Test: 'names the step "text" for a text with a NUL, behind
+    which the phone would hash nothing, and asks for no hash'; it failed with
+    "the read was expected to fail and did not", then passed. Commit
+    `3d861fa`, which also makes two comments true (this app gets a new asset
+    object at every call; the library keeps one only with update channels).
+  - **Not changed, by decision: the weight of the load on the JavaScript
+    thread** (code review, important). The first load is 109 writes of 200
+    rows, each one synchronous transaction. Under the test runner one write
+    takes about 150 to 185 ms on this Windows PC and at most about 25 to 35 ms
+    on the CI runner; on a phone nobody has measured it. At every later start
+    one of the loader's three queries visits all 21,639 rows, because no index
+    holds `updated_at`; the reviewer's estimate is 0.1 to 0.3 s on the Galaxy
+    A04s. The project's own line is "no single JS task exceeds ~16–30 ms" and
+    "taps stay < 100 ms" (`docs/plans/perf-ux-round-2-2026-11-21.md`). Why the
+    code stands today: both belong to the loader that PR #45 merged, which is
+    database code (rule 10: a plan and the founder's yes first), and no remedy
+    can be chosen without numbers from the phone. What happens instead: the
+    phone check measures the longest write, taps while the load runs and the
+    check at every start, with a temporary line that is not committed; the
+    advice to the founder is that the merge waits for those numbers. Cost if
+    wrong: for about a minute after the first start with a new build taps may
+    lag, once per install, and every start carries a fraction of a second of
+    extra work.
+  - **The other two conditions of the security sign-off are gates, not code.**
+    Before the merge, the DEV app on a real Android runtime must show one
+    `loaded`, 21,639 rows, no copy left in the cache folder and a silent
+    second start; a `refused` there means: do not merge, and read the file as
+    bytes instead. The same again on the first release-type build (the file
+    then comes from the app's own resources, a path Metro never takes) and on
+    the first iOS build. And the pins of `domain/bundledCatalogFile.test.ts`
+    hold for every later file: a file with a character outside the Basic
+    Multilingual Plane needs another reader. Cost if skipped: a build on which
+    every phone refuses the file.
+  - **Minor points, recorded and not changed.** (a) Decide "this is the
+    library's throwaway copy" by its name as well, not only by comparing
+    addresses: before the first iOS build. (b) A build whose file is refused,
+    or a phone whose load keeps failing, repeats the copy, the read, the hash
+    and one Sentry message at every start: report once per file per install,
+    before builds go to many phones. (c) The reader's step and the loader's
+    reason for a refusal never reach monitoring: add them as closed
+    sub-events; both reviewers say before the first release build. (d) The
+    test over the file looks for control characters in the raw text, not in
+    the values after JSON escapes are read: pin "no backslash in the file"
+    (today there is none; checked), with the next catalogue file. (e)
+    `report()` in the start service has no exhaustiveness guard. (f) "Three
+    small queries" in `app/_layout.tsx`, in the start service and in the
+    loader's own comment: one of the three visits every row; reword with the
+    remedy. (g) Two older comments read wrongly once the table is filled:
+    `db/medicineCatalog.ts` 11–13 and
+    `tests/inventory/inventory-remediation.test.tsx` 284–285; step 10 of the
+    plan lists them. (h) No test asserts that the copy is removed after a
+    failed read or a refused text (one `finally` block that other tests
+    cover); one assertion of the whole-file test is implied by two others. (i)
+    The stand-in for the asset library models only one of its two ways of
+    keeping an asset; a copy that fails half-way leaves a partial file that
+    the library replaces at the next start; three tests of the whole-file
+    database test share one database with the first.
+  - **What the reviewers set aside, and how it stands.** The licence of the
+    data, the file being public, no retry button, no build and no Production
+    step: each was the founder's decision. Whether the rows are right and
+    current (data of July 2022, 844 rows without strength): a pharmacist sees
+    the pre-filled generic and company and can change them before Save; a
+    known limit. The loader's design and the Search tab's words: merged with
+    PR #45. The growth of the app against the wish for 40 to 50 MB: told to
+    the founder on 2026-12-26; "slimmer tables" is still his open question.
+    Whether the catalogue fits the sprint's scope lock: the founder asked for
+    it. A Metro that hangs can hang the load, in a development session only. A
+    build without Supabase settings still loads the catalogue: intended. The
+    private pnpm store of the shared folder: CI's clean install is the
+    authority, and it is green.
+- **Main moved meanwhile.** The admin session's PR #48 (migration 53) was
+  merged at 16:57: main = `f212c11`. PR #49 is "clean" against it, and the
+  second CI run above tested exactly that merge.
+- **Outside git.** `node_modules` of the shared folder: the install described
+  above (one new link for `expo-asset`, 20 pruned store folders, two links
+  re-pointed). `.git/info/exclude`: my five lines that hid the catalogue file
+  were removed, since the file is tracked now; the `/archive.zip` line stays.
+  For a read-only look at the test devices an adb server was started at 17:33
+  and stopped again; no device was connected. No emulator was started: at
+  about 17:40 the PC had 2.9 GB of memory available and another session had
+  just begun a heavy job, which an emulator plus Metro could have broken. The
+  text of PR #49 was brought up to date at 17:41.
+- **Known limits.** Nothing has run on a phone or an emulator: the time of the
+  first load, the memory that reading 5.3 MiB as one text takes, and whether
+  the asset library hands over a readable copy of a `.jsonl` file on a device
+  are not known. A release build takes the file from the app's own resources;
+  that path cannot be tried without a build. iOS was never built. Monitoring
+  shows that a load failed and the kind of the error, not the step or the
+  reason. No retry from the screen: a failed load is tried again at the next
+  start. A newer catalogue needs a new build. The download grows by about 1.6
+  MiB; the file's 5.3 MiB and the loaded tables (about 11.7 MB on the PC) are
+  on the phone's storage. The data is from July 2022.
+- **Not done.** PR #49 is not merged. No EAS build. Nothing on DEV, on
+  Production or on a phone. Step 10 of the plan (the provenance document, the
+  B6-01 ledger lines, the two older comments). No remedy for the weight of the
+  load.
+- **Still needs its own yes, each time:** the check on the founder's phone
+  (DEV app, from Metro); the merge of PR #49; any change to the loader; every
+  EAS build; every Production step. Open from before: slimmer catalogue
+  tables, and one R8 test build.
+- **Does this follow CLAUDE.md?** Rule 1: no screen or component imports the
+  reader, the service or Supabase; the layout calls one service function. Rule
+  7: the catalogue has no shop id; the load writes `medicine_catalog` and
+  `medicine_catalog_imports` only. Rule 9: reference data; no shop starts with
+  stock. Rule 10: the wiring is what was described to the founder before his
+  "গ করো"; the remedy for the load's weight is database code and is therefore
+  not built without a plan and his yes. Rule 11: the departure from conditions
+  1 and 2 was said in the plan and in the pull request, and the security
+  reviewer judged it. Rule 13: nothing beyond the wiring; the first fix
+  touches `crashReporting/sentryEvent.ts` and its test, two files outside the
+  plan's list, because the plan's own event would otherwise have been filed as
+  an error. Rule 16: nothing ran against DEV or Production; only GitHub
+  changed. Where it might not: no device or end-to-end run exists for this
+  change yet, and no coverage figure was taken (the one-line breakages stand
+  in for it); both reviewers put the device check before the merge. Licence:
+  the file is used by the founder's decision; the licence condition of
+  `docs/plans/medicine-catalog-provenance.md` is not met.
