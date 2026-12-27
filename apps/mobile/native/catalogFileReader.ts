@@ -10,12 +10,15 @@
 // the manifest's, so a text that the read changed in any way is refused there.
 //
 // Why the hash of the text is the hash of the file: the committed file is
-// UTF-8 without a byte-order mark and holds no character outside the Basic
-// Multilingual Plane (domain/bundledCatalogFile.test.ts shows it on the
-// committed bytes), so encoding its text gives back the bytes that were read.
-// Half of a surrogate pair is not encoded the same way everywhere. A text
-// that holds a surrogate is therefore not that file, and is refused here
-// under its own step instead of as a wrong hash.
+// UTF-8 without a byte-order mark, and holds no NUL and no character outside
+// the Basic Multilingual Plane (domain/bundledCatalogFile.test.ts shows it on
+// the committed bytes), so encoding its text gives back the bytes that were
+// read. Two things are not hashed the same way everywhere. Half of a
+// surrogate pair has no single encoding. And on Android the text reaches the
+// hash as a C string, which ends at the first NUL: the hash would then be of
+// the part before it and not of the text. A text that holds either is
+// therefore not that file, and is refused here under its own step, before
+// any hash is asked for.
 //
 // A failure names the step that failed and nothing of the phone: no address
 // and no cause. The caller reports it (services/catalogStart.ts), and
@@ -47,6 +50,7 @@ export class CatalogFileReadError extends Error {
 }
 
 const A_FILE_OF_THE_PHONE = "file://";
+const A_NUL = "\u0000";
 const A_SURROGATE = /[\uD800-\uDFFF]/;
 const SHA256_IN_HEX = /^[0-9a-f]{64}$/;
 
@@ -97,10 +101,12 @@ async function sha256Of(text: string): Promise<string> {
 }
 
 /**
- * Removes the copy and makes the library forget it. Without the second part
- * the library would answer the next read with the address of a file that is
- * gone. A copy that cannot be removed is left to the phone, which empties its
- * cache folder itself.
+ * Removes the copy and makes the library forget it. Where the library keeps
+ * one object for an asset (an app that takes updates over the air), it would
+ * otherwise answer the next read with the address of a file that is gone.
+ * This app's builds get a new object at every call, so there the second part
+ * changes nothing. A copy that cannot be removed is left to the phone, which
+ * empties its cache folder itself.
  */
 function removeCopy(file: FileOfTheAsset): void {
   try {
@@ -120,7 +126,7 @@ export async function readBundledCatalogFile(): Promise<CatalogFileContent> {
   const file = await fileOfTheAsset();
   try {
     const text = await textOf(file.uri);
-    if (A_SURROGATE.test(text)) throw new CatalogFileReadError("text");
+    if (text.includes(A_NUL) || A_SURROGATE.test(text)) throw new CatalogFileReadError("text");
     return { sha256: await sha256Of(text), text };
   } finally {
     // Only a copy made for this read. A file that was there before it (the

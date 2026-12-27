@@ -65,7 +65,10 @@ vi.mock('expo-asset', () => {
       if (phone.notInTheAssetList) {
         throw new Error(`Module "${String(moduleId)}" is missing from the asset registry`);
       }
-      // The library keeps one object for an asset and answers with it again.
+      // The stricter of the library's two ways: one object for an asset,
+      // answered again at every call (an app that takes updates over the
+      // air). This app's builds get a new object at every call, and for
+      // those the reader's "forget the copy" step is not needed.
       if (!phone.asset) {
         const asset = new Asset(phone.addressInTheApp);
         if (phone.alreadyAFileAt) {
@@ -304,6 +307,9 @@ describe('a read that fails', () => {
   it.each([
     ['half of a pair', '["a","\uD83D"]\n'],
     ['a whole pair, a character outside the Basic Multilingual Plane', '["a","\uD83D\uDC8A"]\n'],
+    // On Android the text reaches the hash as a C string, which ends at the
+    // first NUL: the phone would hash only what stands before it.
+    ['a NUL, behind which the phone would hash nothing', `${TEXT}\u0000["b","more"]\n`],
   ])('names the step "text" for a text with %s, and asks for no hash', async (_what, text) => {
     phone.fileText = text;
 
