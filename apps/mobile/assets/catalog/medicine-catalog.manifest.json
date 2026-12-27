@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "source": "medex",
+  "sourceVersion": "1",
+  "keyRecipe": 3,
+  "rows": 21639,
+  "bytes": 5574107,
+  "sha256": "4bbe93ceec51f8a3f43087fbae25f507bbc6f72ac0ecc616910ed5413445674d",
+  "inputSha256": "fa0767285719e093b124a2e68958e86afab9619e499a79e466024f095b0b8791",
+  "counts": {
+    "sourceRows": 21714,
+    "notForSaleRows": 8,
+    "cellsTidied": 213,
+    "percentValuesRestored": 63,
+    "percentPaddingRemoved": 539,
+    "unitsFromDropLabel": 978,
+    "dosageLabelsExtended": 1436,
+    "exactDuplicatesDropped": 17,
+    "groupsWithOneId": 49,
+    "rowsMergedAway": 50,
+    "unitsEmptiedByDisagreement": 44,
+    "genericsEmptiedByDisagreement": 5,
+    "recordsWithUnitTheAppDoesNotKnow": 186,
+    "records": 21639
+  }
+}

@@ -1,0 +1,13 @@
+# The medicine catalogue that is built into the app, and its manifest.
+#
+# The app loads the .jsonl only when its SHA-256 is the one in the manifest
+# (apps/mobile/db/medicineCatalogLoad.ts). git must therefore hand out the
+# bytes that were committed. With core.autocrlf on, git on Windows checks a
+# text file out with CRLF, and every phone would refuse a file built that
+# way. `-text` switches every conversion off for this one file.
+#
+# These rules are kept in this folder and not in the root .gitattributes,
+# whose own SHA-256 is recorded as evidence
+# (backend/supabase/migrations/post-e4-source-hashes.json).
+medicine-catalog.jsonl -text
+medicine-catalog.manifest.json text eol=lf
