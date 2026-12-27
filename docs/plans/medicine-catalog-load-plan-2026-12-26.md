@@ -1021,6 +1021,34 @@ Open, in this order:
    Before the first iOS build: the copy is recognised by its name as well.
 5. Step 10 (documents).
 
+### Status of the wiring (2026-12-27, 19:00): the phone check failed on weight
+
+The check of step 8 ran on the founder's phone (dev app, DEV), 18:39 to 18:50.
+The catalogue goes in whole: `loaded` with 21,639 rows, no copy left in the
+cache folder, `already-loaded` and silence on the next two starts. But in dev
+mode on that phone the load takes 276 s and holds the JS thread for 99 % of it
+(109 writes of about 2.2 s each; one hold of 4.55 s before the first write),
+and the every-start check holds it for 0.5 to 0.7 s. PR #49 is therefore not
+merged (tip `8eb6d59`, main `f212c11`). `DECISIONS.md`, seventh entry of
+2026-12-27, has the numbers and how they were taken.
+
+Open, in this order:
+
+1. The founder's yes to a remedy, and then its plan in this document before
+   any code (rule 10): writes bounded by time, one prepared statement for all
+   rows, the file check and the reader's scan in short pieces, a cheap
+   every-start check.
+2. The remedy, test-first, reviewed, CI green.
+3. The phone check again with the pass line stated beforehand. The catalogue's
+   rows have to be taken out of the dev app on the founder's phone once for it
+   (his yes). The search screen with the catalogue in is looked at in the same
+   check.
+4. The merge of PR #49 (the founder's yes, after a check that passes).
+5. Before the first release build: the reader's step and the loader's reason
+   as closed monitoring sub-events, and the same phone check on that build.
+   Before the first iOS build: the copy is recognised by its name as well.
+6. Step 10 (documents).
+
 ## Known limits that this plan does not remove
 
 - The data is from July 2022. It holds about 83% of the brands MedEx lists

@@ -8770,3 +8770,124 @@ until now.
   in for it); both reviewers put the device check before the merge. Licence:
   the file is used by the founder's decision; the licence condition of
   `docs/plans/medicine-catalog-provenance.md` is not met.
+
+## 2026-12-27 — Medicine catalogue: PR #49 checked on the founder's phone (dev app, DEV). The catalogue goes in whole, but the load holds the app for 4 min 36 s and the every-start check for half a second; not merged; a lighter loader waits for the founder's yes
+
+- **What the founder said.** 2026-12-27, about 18:20: "হ্যা চালাও। করো মেইনে
+  মার্জ". It answered this question: run the check on his phone (dev app, DEV
+  server), and merge PR #49 into main if the catalogue loads properly and the
+  app does not get stuck.
+- **What ran.** 18:39 to 18:50, Dhaka time, on the founder's Galaxy A04s. The
+  dev app (`com.muthoy.pos.dev`, the dev client installed on 2026-12-01) took
+  its JS from Metro on this PC, out of the shared folder. Variant
+  `development`, server DEV (`btfprhticjgeihcngpif`): both the manifest Metro
+  served and the app's own first log line say so. Production was not touched.
+  No build was made.
+- **Which code ran.** The shared folder is on the admin session's branch, so
+  it was compared first with GitHub's test merge of #49 into main (`381072d`,
+  tree `281f5b2`; a local merge of `f212c11` and `8eb6d59` gives the same
+  tree). 43 files of `apps/mobile` differ and no file exists only in the
+  folder. 42 of them are the files of PR #44, which this branch does not have:
+  40 screens and components (text sizes, the bell badge, the batch pill),
+  `tailwind.config.js` and `tests/font-tokens.test.ts`. The last one is a test
+  file, `tests/migration-rollback-classification.test.ts`. No file of `db/`
+  (the local migrations too), `services/`, `sync/`, `domain/` or `native/`
+  differs. So the loader, the reader, the start service and all database code
+  were those of main + #49, and the screens showed the text sizes from before
+  PR #44.
+- **How it was measured.** For 18 minutes the working copy of
+  `apps/mobile/services/catalogStart.ts` was a temporary copy that also
+  measures and prints; it was never committed. It held a 10 ms ticker (a tick
+  that comes late shows how long the JS thread was held), the time of the
+  read, the time of each write (taken where the loader reports progress), and
+  the time of the first synchronous part of the loader's call (on a start
+  after the first, that is the every-start check). The loader, the reader and
+  SQLite were not changed. Timers on Android fire once a frame, so a hold
+  under 40 ms was not counted.
+- **Result 1: the catalogue goes in whole.**
+  - First start: `loaded`, 21,639 rows, begun at row 0.
+  - No copy of the file was left in the app's cache folder (it holds the 14
+    font files of 2026-12-01 and nothing of the catalogue).
+  - Second and third start: `already-loaded`, and nothing is reported.
+  - The app stayed in front the whole time, no crash line, 12 sync-cycle lines
+    and no error among them.
+- **Result 2: the load is far too heavy (dev mode, this phone).**
+  - The whole load took 276 s (4 min 36 s). The JS thread was held for 273 s
+    of that: 99 %.
+  - Each of the 109 writes of 200 rows held the thread for about 2.2 s
+    (shortest 2.05 s, median 2.18 s, longest 3.74 s). That is about 11 ms a
+    row.
+  - Before the first write: the read took 2.1 s and held the thread three
+    times (0.96 s, 0.25 s, 0.63 s); then came one hold of 4.55 s (the check of
+    the file, the ledger and the first write together).
+  - 113 holds were longer than 1 s, 151 longer than 100 ms.
+  - The every-start check held the thread for 0.49 s on the second start and
+    0.66 s on the third, in one piece.
+  - For comparison, the first 30 s of the same app's start without a load, in
+    dev mode: 36 holds, the longest 3.66 s, four over 1 s, 17.9 s held in all.
+    Dev mode on this phone is slow by itself (measured before, on 2026-11-20).
+    A release build runs JS faster; how much faster is not measured, because
+    no release-type build holds this code.
+  - The project's own line is "no single JS task exceeds about 16 to 30 ms;
+    taps stay under 100 ms" (`docs/plans/perf-ux-round-2-2026-11-21.md`). In
+    dev mode a write is about 100 times over it.
+- **Where the time goes (reasoned from the numbers, not measured piece by
+  piece).** The CI runner writes 200 rows in 25 to 35 ms at most, this PC
+  under load in 150 to 185 ms, the phone in dev mode in about 2,200 ms. A gap
+  that wide between a desktop with a compiling JS engine and Hermes
+  interpreting on this phone points at JS work, not at SQLite. Two pieces of
+  JS work happen for every row: the line is parsed and checked, and
+  `upsertCatalogRows` builds a new statement (the SQL text is put together
+  again and prepared again for each row). The every-start check is the other
+  way round. Its count by source, version and time finds the rows through the
+  index on source and version and then has to read every one of the 21,639
+  table rows for the time, on encrypted pages. That is SQLite's own work, so a
+  release build will not make it much faster.
+- **Decision: not merged.** The condition was "if the catalogue loads properly
+  and the app does not get stuck". The first half holds, the second does not.
+  The line set before the measurement says the same (a hold of 1 s or more: no
+  merge, show the numbers, ask). PR #49 stays open at `8eb6d59`, main stays at
+  `f212c11`. main without the wiring never calls the loader, so a build from
+  main behaves as before. Cost if this is wrong: none for users; the wiring
+  reaches main later.
+- **What a remedy has to do.** It is loader and database code, so a plan and
+  the founder's yes come first (rule 10). In outline:
+  1. Writes bounded by time and not by a number of rows: a few milliseconds of
+work, then a turn for taps.
+  2. One prepared statement for all rows in place of a new one for each row.
+  3. The check of the file and the reader's scan in short pieces as well; the
+one hand-over of the text to the hashing code may stay one piece, if its
+length is measured and stated.
+  4. The every-start check made cheap: the phone trusts its own record that
+the load finished and counts again only when there is a reason, or an index
+carries the time, or both.
+  5. The same phone check again with the pass line stated beforehand. For that
+the catalogue's rows have to be taken out of the dev app on the founder's
+phone once (the medicine reference rows of the file and their ledger row,
+nothing of a shop); that needs his yes.
+- **State left behind.**
+  - The founder's phone: the dev app's database now holds the catalogue
+    (21,639 rows) and is at the local migrations of main. The dev app was
+    closed and the port link removed. No setting of the phone was changed,
+    nothing was tapped, no screenshot was taken.
+  - The PC: Metro is stopped (nothing listens on 8081, no Metro process is
+    left), and the adb server this session started is stopped.
+    `services/catalogStart.ts` is the committed text again (blob `bc62ab7`,
+    checked by hash), and the app folder differs from main + #49 in the same
+    43 files as before the check.
+  - The admin session was told before the start and after the end. During the
+    check it applied its migration 54 to DEV (its own work); the phone's sync
+    showed nothing of it.
+- **Not checked.** The search screen on the phone with the catalogue in (no
+  tap was made). A release-type build. iOS. The time of each step inside the
+  reader and inside one write: only their sums are known.
+- **Still needs a yes.** The remedy (its plan first). Taking the catalogue's
+  rows out of the dev app for the second check. The merge of #49 after a
+  second check that passes. Every EAS build. Every Production step.
+- **CLAUDE.md check.** Rule 16: DEV only. Rule 10: no loader or database code
+  was changed; the measuring copy of one service file is gone. Rule 13:
+  nothing outside the approved check was done, and the merge was held back
+  because its condition failed. Rules 7 and 8: no shop data, phone number or
+  PIN was read or written down. Rule 11: a first start that holds the app for
+  minutes contradicts the project's performance line, and this entry says so
+  plainly.
