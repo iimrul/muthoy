@@ -1,13 +1,15 @@
 # Loading the medicine catalogue so Add Medicine fills in generic and company: plan (2026-12-26)
 
 Status: **approved by the founder on 2026-12-26 with option A, step 6 in and the 8
-rows out (see "Founder's answers" below).**
+rows out. On 2026-12-27 he changed step 4 to option B (see "2026-12-27: the
+founder changed step 4" below). The option B design is proposed and waits for
+his yes.**
 
 Built and tested on the PC by 2026-12-27: steps 1, 2, 3, 5 and 6 (PR #45, branch
-`feat/medicine-catalog-load`, not merged). Not built: the wiring that calls the
-loader, the data file in git (the repository is still public), and steps 8 to
-10. Where the code departs from this plan is listed in `DECISIONS.md`, entry of
-2026-12-27.
+`feat/medicine-catalog-load`, not merged). Not built: anything of option B (the
+parts, migration 52, the upload, the download service) and steps 8 to 10. The
+data file is not in git and, with option B, never will be. Where the code
+departs from this plan is listed in `DECISIONS.md`, entries of 2026-12-27.
 
 ## The ask
 
@@ -372,6 +374,260 @@ Checked before the switch to private (read-only, 2026-12-26):
 
 The founder decides before switching: a payment method with a small budget,
 fewer CI minutes, or option B instead of A.
+
+## 2026-12-27: the founder changed step 4 from option A to option B
+
+After the founder asked what GitHub has to do with the medicine file, the
+relation was explained in plain words (the app is built only from files
+committed in git, git's online copy is GitHub, and GitHub is public). The three
+options were shown again. Founder, 2026-12-27: "তুমি খ পথে যাও। ক দরকার নেই".
+
+What that changes:
+
+- The data file never goes into git and never into the APK. The repository
+  stays public. The questions about a private repository and GitHub Actions
+  minutes are closed, and secret push protection stays.
+- Dropped from this plan: `expo-asset` as a declared dependency, the `.jsonl`
+  asset type in `apps/mobile/metro.config.js`, the data file in git, the
+  whole-file test in CI.
+- Kept exactly as built: everything in PR #45 (PC script, row module, search
+  fix, loader, empty-search texts).
+
+## Option B design (proposed 2026-12-27, waiting for the founder's yes)
+
+Status: **proposed**. Nothing below is built. The founder was shown this design
+in Bengali on 2026-12-27 and asked for a yes; CLAUDE.md rule 10 applies
+(database and sync), so no code is written before that yes.
+
+### Intent
+
+A pharmacist types a brand, finds it, and gets generic and company filled in,
+without the catalogue file being in GitHub or in the APK. The phone fetches the
+file once from our own Supabase Storage after sign-in and works offline from
+then on.
+
+Why B and not A: the founder does not want to change anything on GitHub
+(private repository, payment method, Actions minutes). This is the writer's
+reading of his answer; he was told it and can correct it.
+
+### Goals, non-goals, anti-goals
+
+Goals:
+
+- One download per install (5,574,107 bytes), in the background, never in the
+  way of a sale.
+- It finishes on weak mobile data: small parts, resume, never a restart from
+  zero.
+- The phone accepts only the exact bytes this app version was built for.
+- Owner phones and staff phones alike.
+- No new screen and no new text.
+
+Non-goals (not in this work):
+
+- A newer catalogue without a new app build.
+- Compression, delta updates, a Wi-Fi-only switch, a download limit per user.
+- Any change to the loader, the search, the row module or the empty-search
+  texts of PR #45.
+
+Anti-goals (a build that does one of these has failed):
+
+- A screen or component calls Supabase (rule 1).
+- A retry loop that burns the user's mobile data or the organisation's egress.
+- Objects copied from DEV to Production (rule 16).
+- A download that starts before sign-in, before the database is ready, or
+  while a recovery restore swaps the database files.
+
+### Constraints (checked in the code on 2026-12-27)
+
+- Every app user, owner or staff, holds a real Supabase Auth session after
+  device login or actor switch: the server mints it
+  (`backend/supabase/functions/sync/_shared/identity.ts`,
+  `mintSessionForAppUser`) and the phone stores it
+  (`apps/mobile/sync/deviceAuth.ts:370`, `:671`). A Storage rule
+  `to authenticated` therefore covers both. To be seen on a real staff phone in
+  the DEV check, not assumed.
+- The app's Supabase client refuses any other origin and any redirect, and puts
+  a 120 s deadline on `/storage/v1/` (`apps/mobile/sync/supabaseClient.ts`,
+  `apps/mobile/sync/requestDeadline.ts:18`).
+- The pieces B needs exist already: a Storage download with a size cap and a
+  strict UTF-8 decode (`apps/mobile/sync/recoveryStorage.ts:69-80`), SHA-256 of
+  bytes (`apps/mobile/native/recoveryCrypto.ts`), files on the phone through
+  `expo-file-system` (`apps/mobile/sync/attachments.ts`), a reconnect signal
+  (`apps/mobile/sync/connectivity.ts`, `subscribeToReconnect`). No new
+  dependency and no lockfile change.
+- Storage rules live in a migration
+  (`backend/supabase/migrations/20260821010000_phase_b2_sales_inventory_sync.sql:353-362`)
+  and are tested on real PostgreSQL with a minimal storage schema
+  (`backend/supabase/pgtest/recovery-storage-contract.pgtest.ts`).
+- A new migration moves these together, as commit 8840fea did for 51: the SQL
+  file, `README.md`, `ROLLBACK.md`, `post-e4-source-hashes.json`,
+  `rollback-classification.json` and its test, a pgtest,
+  `backend/supabase/pgtest/checkFile.ts`, `scripts/h9-prod-preflight.mjs`.
+  The chain is at 51 on DEV and in main; Production is at 49.
+- DEV and Production are two projects of one Free organisation. Supabase counts
+  egress per organisation: 5 GB a month uncached for both together. Over it,
+  after an email and a grace period, every API request of the organisation's
+  projects gets HTTP 402 until the next cycle or an upgrade (Supabase
+  documentation, read 2026-12-27).
+- The loader takes the whole file as `{ sha256, text }`, checks the hash first
+  and never hashes by itself (`apps/mobile/db/medicineCatalogLoad.ts:60-82`).
+  The sync engine starts from `apps/mobile/app/_layout.tsx:296` once a session
+  exists.
+
+### Approaches
+
+1. **One object, one request.** Least code. On a slow link 5.3 MB does not
+   finish inside the 120 s deadline; every retry starts from zero; every failed
+   try costs the user data and the organisation egress. Not taken.
+2. **One object, native resumable download to disk.** One object on the server.
+   It goes around the guarded client (origin check, deadline, environment
+   gate), needs a phone-side interface this app has never used, and needs byte
+   ranges to work end to end. Not taken.
+3. **Parts (chosen).** The PC script cuts the prepared file into parts of whole
+   lines; the manifest compiled into the app lists every part's name, size and
+   SHA-256. The app fetches one part at a time with the client it already has,
+   checks it, keeps it on the phone, and when all are there joins them and
+   gives the loader the whole file. It uses only what the app already does, a
+   part is small enough for a slow link, and resume is "skip the parts already
+   here".
+
+The founder speaks of outcomes and left the how to the builder; 3 is the
+builder's call, told to him in plain words.
+
+### Design
+
+**PC script (`scripts/medicine-catalog/build.ts`)**
+
+- Besides the one prepared file it writes the parts. A part is a run of whole
+  lines, at most 262,144 bytes; the header line is the start of part 0. Joining
+  the parts in order gives the prepared file byte for byte (about 22 parts).
+- The manifest gains `bytes` and `parts` (index, object name, bytes, SHA-256).
+  Object names are content-addressed so that another catalogue version never
+  overwrites this one:
+  `<source>/<sourceVersion>/<sha256 of the whole file>/<3-digit index>.<sha256 of the part>.jsonl`.
+- The script also writes the manifest as a small module that is committed and
+  compiled into the app. It holds hashes, sizes and names, no row. A test pins
+  its form: 64 lower-case hex, sizes that add up to `bytes`, indexes 0 to n-1,
+  names of the pattern above.
+- Same input, same bytes, every run, as today.
+
+**Supabase (migration 52, DEV first)**
+
+- A private bucket `medicine-catalog` with a file size limit.
+- One rule: signed-in users may read objects of this bucket
+  (`for select to authenticated using (bucket_id = 'medicine-catalog')`).
+- No rule for insert, update or removal: only the service role writes.
+- A pgtest on real PostgreSQL: an owner and a staff member can read; an
+  anonymous caller cannot; a signed-in caller cannot write, change or remove;
+  the rules of the other buckets are unchanged.
+- The rollback note and the classification that the migrations README asks
+  for.
+
+**Upload (a PC script next to the build script)**
+
+- Arguments: the build's output folder and the project ref. It refuses every
+  ref but DEV. Production needs its own flag together with the Production ref,
+  and that run happens only after the founder's yes for that step.
+- Before uploading it checks the whole prepared file, because CI never sees
+  it: every row is one the row module accepts, ids are unique, hash, size and
+  row count equal the manifest, and no line or field is over the caps.
+- It uploads each part without overwrite. "Already there" is settled by
+  downloading the object and comparing its hash. It ends by downloading every
+  part and comparing size and SHA-256.
+- The service key is read at run time and is never written to disk, to the log
+  or to git.
+- Production gets its parts from the PC build, never from DEV.
+
+**App**
+
+- A pure module for the parts: which are missing, the object path of a part,
+  the join, the percent, the waits between tries. Tested with made-up data.
+- A storage adapter over the existing client, in the form of
+  `recoveryStorage.ts`: the path is checked against the pattern,
+  `ensureCloudStartupAllowed()` runs first, the answer is capped in size.
+- A download service (not a screen): for each part in order, keep the copy on
+  the phone when its size and SHA-256 are right; otherwise fetch it, check it,
+  store it. A wrong part is thrown away. After three failures in one run the
+  run ends and waits for the next trigger. When every part is there it joins
+  them, computes the SHA-256 of the very bytes it decodes (strict UTF-8, no
+  change of line ends), and returns `{ sha256, text }`. That is the `readFile`
+  the loader of PR #45 already takes.
+- Parts are kept in the app's cache folder and removed after a completed load.
+- Triggers: behind the same gate as the sync engine
+  (`apps/mobile/app/_layout.tsx:295`: database ready, Supabase configured,
+  signed in, authority allowed) and on reconnect, as long as the catalogue is
+  not loaded. One run at a time. No flag for a running recovery restore was
+  found in the code; the builder must show that the database-ready gate
+  covers it, or add the check.
+- The screen: unchanged. Offline or not started: today's "not connected" text.
+  While it runs: the existing "loading (N%)" line, one percent for both halves.
+  Reader errors never reach the screen; paths are stripped before anything is
+  reported.
+
+**Security**
+
+- Integrity: a part is accepted only when its SHA-256 is in the compiled
+  manifest, and the loader checks the whole file's hash again. The server
+  cannot make a phone load other rows.
+- Confidentiality: none is claimed. Every signed-in user can read the bucket,
+  as every user could have unpacked the APK under option A.
+- Availability: one install costs 5.3 MB of the 5 GB that DEV and Production
+  share each month. A signed-in user could download in a loop and use it up;
+  accepted for the pilot and told to the founder. A limit can come later (an
+  Edge Function that hands out signed URLs and counts).
+- Of the seven conditions of the security review (DECISIONS, 2026-12-27):
+  1, 2, 3, 6 and 7 hold as written. 4 becomes: the manifest is a build constant
+  and the bytes come only from this bucket through the guarded client. 5
+  becomes: the upload script checks the whole file, because CI has none.
+
+**Tests**
+
+- Unit tests with made-up rows, never rows of the file: cut and join byte for
+  byte; the manifest's form; the download service (resume, wrong hash, wrong
+  size, offline, three failures then stop, complete then one loader call and an
+  empty cache).
+- The pgtest of migration 52. The whole suite in CI.
+- DEV phone check, DEV app from Metro, on the founder's phone: owner and
+  staff; airplane mode at first start; the app closed in the middle; measured
+  download time, load time, memory and search speed.
+
+**Not known until tried on a phone**
+
+- Reading the bytes of a downloaded object. `recoveryStorage.ts` calls
+  `arrayBuffer()` on the Blob that the client returns, but React Native
+  0.86.2's own `Libraries/Blob/Blob.js` has no `arrayBuffer`; its
+  `FileReader.readAsArrayBuffer` exists. Whether the recovery path has ever
+  run on a device is not known in this session. The first thing of step 4 is
+  to prove on the DEV app that one part's exact bytes can be read; if the
+  Blob cannot give them, read through `FileReader` or `expo/fetch`, behind
+  the same checks. The size and hash check does not depend on which is used.
+- Memory and time of the join and of about 21,600 inserts (open since the
+  security review), and the download time on mobile data.
+
+**Order**
+
+1. PC script: parts and manifest. No database.
+2. Migration 52 and its pgtest; then DEV.
+3. Upload to DEV, read back and compared.
+4. App: parts module, storage adapter, download service, triggers.
+5. Phone check on DEV.
+6. Production, each step with the founder's yes: migration 52, upload from the
+   PC, build.
+
+**Left to the builder**
+
+- The exact part size (at most 262,144 bytes) and object names of the pattern
+  above.
+- How the upload script reads the service key at run time (the CLI's storage
+  copy, or the Storage REST interface).
+- How the percent is shared between the download and the load.
+- The waits between tries.
+
+**Told to the founder, 2026-12-27**
+
+Mobile data is used, not only Wi-Fi. A newer catalogue needs a new build. Every
+signed-in user can read the file. The monthly download limit and what a loop
+could do. Production is touched only step by step with his yes.
 
 ## Known limits that this plan does not remove
 

@@ -8209,3 +8209,96 @@ until now.
   the founder's yes.
 - **No code changed** after this review. PR #45 still ends at
   `ec8a3a0`.
+
+## 2026-12-27 — Medicine catalogue: the founder moved from option A to option B (the phone downloads the file once from our own Supabase Storage); nothing changes on GitHub; PR #45 is up to date with main and green; the option B design waits for his yes
+
+- **What the founder asked.** After the report on PR #45 he wrote that he
+  still did not understand what was to be done on GitHub and what GitHub has
+  to do with the medicine database. The report had named the repository switch
+  and the Actions choice without saying what each thing is for.
+- **What he was told, in plain words.** GitHub holds the app's code; a phone
+  never goes there. An app build takes only files committed in git (the H-9
+  archive guard, `scripts/validate-mobile-environment.mjs`), git's online copy
+  is GitHub, and the repository is public (checked at 06:35 on 2026-12-27: an
+  anonymous `git ls-remote` was answered, and the private backup repository
+  refused as the control). So under option A the file could not go in before
+  the repository was private, and a private repository on the Free plan draws
+  CI and the daily Production backup from one monthly allowance of Actions
+  minutes. The plan's three options were shown again as A, B and C, each with
+  what it asks of him on GitHub and what he gets.
+- **Decision.** Founder, 2026-12-27: "তুমি খ পথে যাও। ক দরকার নেই". Option B:
+  the file is in neither GitHub nor the APK; the phone downloads it once from
+  our own Supabase Storage after sign-in and works offline after that.
+- **What follows.** The repository stays public. Nobody changes its
+  visibility, its billing or its CI for this work, and secret push protection
+  stays. The data file is never committed; it stays in the local exclude list
+  like `archive.zip`. What only option A needed is dropped: `expo-asset` as a
+  declared dependency, the `.jsonl` asset type in Metro, the data file and the
+  whole-file test in git. Everything in PR #45 is used as built: the loader
+  takes the file from a `readFile` it is given, so the bytes can come from a
+  download.
+- **The option B design** is in the plan
+  (`docs/plans/medicine-catalog-load-plan-2026-12-26.md`, section "Option B
+  design") and was put to the founder in Bengali with a request for a yes. It
+  is **not approved yet and nothing of it is built** (rule 10: database and
+  sync). In short: the PC script cuts the prepared file into about 22 parts of
+  at most 256 KiB; a manifest of names, sizes and SHA-256 values is compiled
+  into the app; migration 52 adds a private bucket that signed-in users may
+  read and only the service role may write; a PC script uploads the parts and
+  reads them back; a service in the app, never a screen, fetches the parts
+  with the client the app already has, checks each one, keeps them in the
+  cache folder, joins them and hands the whole file to the loader of PR #45.
+  DEV first. Every Production step needs its own yes, and Production gets its
+  parts from the PC, never from DEV.
+- **Why parts.** One request for 5.3 MB does not finish on a slow link inside
+  the client's 120 s deadline for Storage, and every retry would start from
+  zero at the user's cost. A native resumable download would go around the
+  guarded client. Parts use only what the app already does
+  (`apps/mobile/sync/recoveryStorage.ts`,
+  `apps/mobile/native/recoveryCrypto.ts`, `expo-file-system`), so there is no
+  new dependency and no lockfile change.
+- **Checked for the design.** Owner and staff both hold a real Supabase Auth
+  session after device login or actor switch
+  (`backend/supabase/functions/sync/_shared/identity.ts`,
+  `mintSessionForAppUser`), so one rule for signed-in users covers both; to be
+  seen on a staff phone in the DEV check. DEV and Production are two projects
+  of one Free organisation, and Supabase counts egress per organisation: 5 GB
+  a month for both; over it, after an email and a grace period, every request
+  gets HTTP 402 until the next cycle or an upgrade (Supabase documentation,
+  read 2026-12-27). One install costs 5.3 MB.
+- **Told to the founder as limits and risks.** Mobile data is used, not only
+  Wi-Fi. A newer catalogue needs a new app build. Every signed-in user can
+  read the file. A signed-in user who downloads in a loop could use up the
+  monthly egress; accepted for the pilot.
+- **Builder check of the design.** A fresh reviewer was given the design as
+  a builder who has to plan from it. It had not reported when this entry was
+  written; what it finds goes into the next entry and into the plan.
+- **Seen on the way, not changed.** `createDevRecoveryStorage`
+  (`apps/mobile/sync/recoveryStorage.ts`) has no caller in the app, and it
+  reads the downloaded Blob with `arrayBuffer()`, which React Native
+  0.86.2's Blob (`Libraries/Blob/Blob.js`) does not have; no polyfill was
+  found in our code. As written it would fail on a phone. This was not tried
+  on a device and nothing was changed; it matters when cloud recovery is
+  wired. For the catalogue the design therefore proves the read on a phone
+  first, and names `FileReader.readAsArrayBuffer` (present in 0.86.2) as the
+  way if the Blob cannot give its bytes.
+- **PR #46 and PR #45.** PR #46 (admin panel) was merged into main at 06:34
+  on 2026-12-27 = `a4c8b1f`, a real merge of `ce39750` and `20a4138`. PR #45
+  was brought up to date with it by merge commit `291f359`: no conflict; the
+  only file both sides changed is `vitest.config.ts`, and both sets of lines
+  are kept; no code of the branch changed; the merged tree holds no data file.
+  CI on `291f359` is green (run 52032947092: lint, type check and the whole
+  suite; 433 test files, 10,799 tests passed, 7 skipped, all seven in
+  `apps/mobile/tests/eas-archive.test.ts`). It ran all eight catalogue test
+  files (362 tests) and the four files that had failed in the one local run of
+  the whole suite (`adminLabels`, `h9-prod-preflight`, `medicineUploadCard`,
+  `medicineUploadTool`); all pass. CI on main `a4c8b1f` is green too (run
+  52032233594). PR #45 is still open; a merge needs the founder's yes, asked
+  again today.
+- **Not done.** No code of option B. Nothing on DEV, on Production, on a
+  phone or in EAS. Nothing changed on GitHub but the merge commit on the PR
+  branch and these documents.
+- **Does this follow CLAUDE.md?** Rule 10: the design is proposed and waits
+  for a yes. Rule 16: DEV first is in the design; no hosted command was run.
+  Rule 1: the download is a service, not a screen. Rule 9: reference data, no
+  shop data. Rule 13: nothing outside the catalogue was started.
