@@ -7789,7 +7789,8 @@ The founder (2026-12-27): "#47 মার্জ করো, বসাও, ঠি�
     itself at its next sync.
 - **What this puts on such a phone.** A batch carries its purchase price. It is now on
   the phone of a cashier without "View Stock" too, as it always was on every other
-  cashier's phone. None of their screens shows it.
+  cashier's phone. None of their screens shows it. The sale screen shows them what it
+  shows everyone who sells: the pieces and the expiry date of the batch sold next.
 - **"Hidden as before" needed a change in the app too.** The stock page asks for the
   switch itself, so it stays closed. The banners "কম স্টক" and "শিগগির মেয়াদ শেষ" asked for
   nothing and would have shown the stock. They now ask, and an alert waits for the next
