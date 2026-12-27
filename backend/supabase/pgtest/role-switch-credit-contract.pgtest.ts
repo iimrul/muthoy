@@ -333,6 +333,27 @@ async function pullPage(
   );
 }
 
+type PulledRow = Awaited<ReturnType<typeof pullPage>>[number];
+
+/**
+ * Taken page by page, the pull is still the whole pull: every row once at its
+ * own place, in order. Since migration 52 a page may also bring, ahead of time,
+ * a row that one of its own rows points at. That copy is extra, and it holds the
+ * same (masked) contents.
+ */
+function expectWholePull(paged: PulledRow[], whole: PulledRow[]) {
+  const byId = new Map(
+    whole.map((row) => [row.table_name + ":" + row.row_id, row]),
+  );
+  const same = (row: PulledRow) => byId.get(row.table_name + ":" + row.row_id);
+  expect(paged.map((row) => row.row_data)).toEqual(
+    paged.map((row) => same(row)?.row_data),
+  );
+  expect(
+    paged.filter((row) => row.updated_at === same(row)?.updated_at),
+  ).toEqual(whole);
+}
+
 describe("HELD credit contract independent boundaries", () => {
   it("accepts authorized Staff's masked collection and replay with exact ledgers", async () => {
     await grantCreditManagement();
@@ -503,10 +524,7 @@ describe("HELD credit contract independent boundaries", () => {
       if (rows.length < 2) break;
     }
     expect(paged.length).toBeGreaterThan(2);
-    expect(paged).toEqual(expected);
-    expect(
-      new Set(paged.map((row) => row.table_name + ":" + row.row_id)).size,
-    ).toBe(paged.length);
+    expectWholePull(paged, expected);
     expect(await pullPage("sync_pull_changes_b2", OWNER_A)).toEqual(
       await pullPage("sync_pull_changes_b2_pre_role_credit", OWNER_A),
     );
@@ -971,10 +989,7 @@ describe("F3/F4 final SQL projection and permission boundaries", () => {
       cursor = rows.at(-1)!;
     }
     expect(expected.length).toBeGreaterThan(2);
-    expect(paged).toEqual(expected);
-    expect(
-      new Set(paged.map((row) => row.table_name + ":" + row.row_id)).size,
-    ).toBe(paged.length);
+    expectWholePull(paged, expected);
     expect(missingAllocationParents(paged)).toEqual([]);
     expect(await snapshot()).toEqual(before);
   });
