@@ -142,8 +142,8 @@ describe('a volatile ADD COLUMN default is a backfill', () => {
 
 describe('the corrected PostgreSQL classification', () => {
   it('covers every migration on disk exactly once', () => {
-    expect(pg.length).toBe(53);
-    expect(new Set(pg.map((row) => row.name)).size).toBe(53);
+    expect(pg.length).toBe(54);
+    expect(new Set(pg.map((row) => row.name)).size).toBe(54);
   });
 
   it('is A 8 / B 24 / C 10 — not the 14 forward-only the first audit claimed', () => {
@@ -188,7 +188,8 @@ describe('the corrected PostgreSQL classification', () => {
     // grant or row changes, so B.
     // Migration 53 (2026-12-27): two arms of the read rule and the read policy
     // of two tables; no table, grant or row changes, so B.
-    expect(classCounts(pg)).toEqual({ A: 9, B: 34, C: 10 });
+    // Migration 54 (2026-12-27): the body of one function; B.
+    expect(classCounts(pg)).toEqual({ A: 9, B: 35, C: 10 });
   });
 
   it('declares its two judgements instead of inferring them', () => {
@@ -223,7 +224,7 @@ describe('the corrected PostgreSQL classification', () => {
   );
 
   it('states the corrected headline count in the document itself', () => {
-    expect(ROLLBACK_DOC).toContain('**A: 9 · B: 34 · C: 10 — of 53.**');
+    expect(ROLLBACK_DOC).toContain('**A: 9 · B: 35 · C: 10 — of 54.**');
   });
 
   it('carries no OTHER headline anywhere in any of the three documents', () => {

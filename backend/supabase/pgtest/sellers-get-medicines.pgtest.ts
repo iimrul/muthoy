@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  fullShopId, migrationBody, phoneLinks, seedFullShop, takeBack53, undone, type PhoneLink,
+  brokenLinks, catalog, EVERY_WAY, fullShopId, migrationBody, phoneLinks, readableBy as tablesOf, seedFullShop, switchOn as switchOnFor,
+  takeBack53, undone, type PhoneLink, type PulledRow, type Switch,
 } from './fullShop';
 import {
   claimsFor, createHarness, MANAGER_A, migrationSql, OWNER_A, ROLE_OWNER_A, seedShops, SHOP_A, STAFF_A, type Harness,
@@ -23,58 +24,27 @@ import {
 
 const MIGRATION_52 = '20261227000000_sync_pull_sends_parents.sql';
 const MIGRATION_53 = '20261227010000_sellers_get_medicines.sql';
-const SWITCHES = [
-  'sales', 'sale_return', 'sale_history', 'inventory_view', 'inventory_write',
-  'credit_view', 'credit_management', 'cash_management',
-] as const;
-type Switch = (typeof SWITCHES)[number];
-const EVERY_WAY: Switch[][] = Array.from({ length: 2 ** SWITCHES.length }, (_, way) =>
-  SWITCHES.filter((_key, bit) => (way >> bit) % 2 === 1));
 const STOCK = ['batches', 'medicines'];
 
 /** The database of the describe that is running. */
 let h: Harness;
 
-/** The cashier's own switches, all eight off. */
-async function seedSwitches(): Promise<void> {
-  await h.db.query(
-    `insert into user_permissions (id, shop_id, user_id, key, allowed)
-       select gen_random_uuid(), $1, $2, key, false from unnest($3::text[]) key`, [SHOP_A, STAFF_A, [...SWITCHES]],
-  );
-}
+const switchOn = (...on: Switch[]): Promise<void> => switchOnFor(h, STAFF_A, ...on);
 
-/** What the owner does on the cashier's page: these on, all the others off. */
-async function switchOn(...on: Switch[]): Promise<void> {
-  await h.db.query('update user_permissions set allowed = (key = any($1::text[])) where user_id = $2', [on, STAFF_A]);
-}
-
-async function readableBy(who: string): Promise<string[]> {
-  return (await h.one<{ tables: string[] }>('select sync_readable_tables($1, $2) as tables', [SHOP_A, who])).tables;
-}
+const readableBy = (who: string): Promise<string[]> => tablesOf(h, SHOP_A, who);
 
 describe('whoever sells', () => {
-  interface Row { table_name: string; row_id: string; row_data: Record<string, unknown> }
   /** The phone's foreign keys between two tables it pulls. */
   let links: PhoneLink[];
 
-  const pull = (who: string): Promise<Row[]> => h.all<Row>(
+  const pull = (who: string): Promise<PulledRow[]> => h.all<PulledRow>(
     'select table_name, row_id, row_data from sync_pull_changes_b2($1, $2, null, null, null, null)', [SHOP_A, who],
   );
-
-  /** Links of the rows sent whose other end was not sent. */
-  function missing(rows: Row[]): string[] {
-    const sent = new Set(rows.map((row) => `${row.table_name} ${row.row_id}`));
-    const names = (row: Row, link: PhoneLink): unknown => (row.table_name === link.child ? row.row_data[link.column] : null);
-    return links
-      .filter((link) => rows.some((row) => typeof names(row, link) === 'string' && !sent.has(`${link.parent} ${names(row, link)}`)))
-      .map((link) => `${link.child}.${link.column}`);
-  }
 
   beforeAll(async () => {
     h = await createHarness();
     await seedShops(h);
     await seedFullShop(h, 'a', SHOP_A, { owner: OWNER_A, staff: STAFF_A, manager: MANAGER_A, ownerRole: ROLE_OWNER_A }, 2);
-    await seedSwitches();
     const pulled = await readableBy(OWNER_A);
     links = phoneLinks().filter((link) => pulled.includes(link.child) && pulled.includes(link.parent));
   }, 180_000);
@@ -97,14 +67,14 @@ describe('whoever sells', () => {
     const broken: string[] = [];
     for (const on of EVERY_WAY.filter((way) => way.includes('sales'))) {
       await switchOn(...on);
-      broken.push(...missing(await pull(STAFF_A)).map((link) => `${on.join(' + ')}: ${link}`));
+      broken.push(...brokenLinks(await pull(STAFF_A), links).map((link) => `${on.join(' + ')}: ${link}`));
     }
     expect(broken).toEqual([]);
   }, 180_000);
 
   it('gets every medicine and every batch, just as the owner does', async () => {
     await switchOn('sales');
-    const stock = async (who: string): Promise<Row[]> => (await pull(who)).filter((row) => STOCK.includes(row.table_name));
+    const stock = async (who: string): Promise<PulledRow[]> => (await pull(who)).filter((row) => STOCK.includes(row.table_name));
     const owners = await stock(OWNER_A);
     expect(owners).toHaveLength(4);
     expect(await stock(STAFF_A)).toEqual(owners);
@@ -167,28 +137,9 @@ describe('the migration itself', () => {
   const apply = (): Promise<void> => h.exec(migrationBody(MIGRATION_53));
   const RULE = 'sync_table_readable_pre_role_credit(uuid,text)';
 
-  /** The functions, policies, triggers, tables and views, and who may use each table, column and function. */
-  async function catalog(): Promise<Map<string, string>> {
-    const rows = await h.all<{ name: string; text: string }>(`
-      select 'function ' || p.oid::regprocedure::text as name, concat_ws(' ', pg_get_functiondef(p.oid), p.proacl::text, p.proowner) as text
-        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p')
-      union all
-      select 'policy ' || o.polrelid::regclass || '.' || o.polname, concat_ws(' ', o.polcmd, o.polpermissive, o.polroles::text,
-          pg_get_expr(o.polqual, o.polrelid), pg_get_expr(o.polwithcheck, o.polrelid)) from pg_policy o
-      union all
-      select 'table ' || c.oid::regclass, concat_ws(' ', c.relrowsecurity, c.relforcerowsecurity, c.relacl::text,
-          (select string_agg(a.attname || a.attacl::text, ' ' order by a.attnum) from pg_attribute a where a.attrelid = c.oid))
-        from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
-      union all
-      select 'trigger ' || t.oid || ' ' || t.tgname, pg_get_triggerdef(t.oid) from pg_trigger t where not t.tgisinternal
-      order by 1`);
-    return new Map(rows.map((row) => [row.name, row.text]));
-  }
-
   beforeAll(async () => {
     h = await createHarness({ through: MIGRATION_52 });
     await seedShops(h);
-    await seedSwitches();
   }, 180_000);
 
   afterAll(async () => {
@@ -197,14 +148,14 @@ describe('the migration itself', () => {
 
   it('changes one rule and two policies, a second time nothing, and does not keep the shops waiting', async () => {
     await undone(h, async () => {
-      const before = await catalog();
+      const before = await catalog(h);
       await apply();
-      const after = await catalog();
+      const after = await catalog(h);
       expect([...after.keys()]).toEqual([...before.keys()]);
       expect([...after].filter(([name, text]) => before.get(name) !== text).map(([name]) => name).sort())
         .toEqual([`function ${RULE}`, 'policy batches.muthoy_read', 'policy medicines.muthoy_read']);
       await apply();
-      expect(await catalog()).toEqual(after);
+      expect(await catalog(h)).toEqual(after);
       expect(await h.one(`select current_setting('lock_timeout') as patience`)).toEqual({ patience: '5s' });
     });
     // "set local" outside the migration's own transaction would do nothing.
@@ -235,13 +186,13 @@ describe('the migration itself', () => {
 
   it('is taken back by what ROLLBACK.md says, to the letter, and can be put on again', async () => {
     await undone(h, async () => {
-      const before = await catalog();
+      const before = await catalog(h);
       await apply();
-      const after = await catalog();
+      const after = await catalog(h);
       await takeBack53(h);
-      expect(await catalog()).toEqual(before);
+      expect(await catalog(h)).toEqual(before);
       await apply();
-      expect(await catalog()).toEqual(after);
+      expect(await catalog(h)).toEqual(after);
     });
   });
 

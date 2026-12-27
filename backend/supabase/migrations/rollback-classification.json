@@ -53,7 +53,8 @@
     "20261215000000_admin_accounts.sql": "A",
     "20261226000000_admin_medicine_upload.sql": "B",
     "20261227000000_sync_pull_sends_parents.sql": "B",
-    "20261227010000_sellers_get_medicines.sql": "B"
+    "20261227010000_sellers_get_medicines.sql": "B",
+    "20261227020000_sales_bring_what_they_name.sql": "B"
   },
   "postgresDeclaredOverrides": [
     "20260813000000_initial_schema.sql",

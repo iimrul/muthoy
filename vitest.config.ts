@@ -553,6 +553,9 @@ export default defineConfig({
       // "View Stock" switched off (founder 2026-12-27). All 256 ways an owner can
       // set the eight switches that decide what a phone is sent.
       "backend/supabase/pgtest/sellers-get-medicines.pgtest.ts",
+      // Migration 54: a sale brings the medicines, batch and customer it names, also
+      // to a phone those lists are closed to (founder 2026-12-27). Again all 256 ways.
+      "backend/supabase/pgtest/sales-bring-what-they-name.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

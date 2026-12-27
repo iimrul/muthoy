@@ -1,16 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import phoneMigrations from '../../../apps/mobile/db/test/migrations';
 import {
-  addSets, changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, seedFullShop, takeBack53, undone, untriggered,
-  type RowRef,
+  addSets, changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, seedFullShop, sellAgain, switchOn, takeBack53,
+  takeBack54, undone, untriggered, type RowRef, type Switch,
 } from './fullShop';
 import {
   createHarness, MANAGER_A, OWNER_A, ROLE_OWNER_A, seedShops, SHOP_A, STAFF_A, type Harness,
 } from './harness';
 
 /**
- * Migrations 52 and 53 from the phone's side (founder, 2026-12-27: "ফোনের সিঙ্ক
- * সমস্যাটা DEV-এ ঠিক করো", and later that day "#47 মার্জ করো, বসাও, ঠিক করো").
+ * Migrations 52, 53 and 54 from the phone's side (founder, 2026-12-27: "ফোনের
+ * সিঙ্ক সমস্যাটা DEV-এ ঠিক করো", and later that day "#47 মার্জ করো, বসাও, ঠিক
+ * করো" and "#48 মার্জ করো, ৫৩ PROD-এ বসাও, বাকিটা DEV-এ ঠিক করো").
  *
  * The app's own pull code writes into the app's own SQLite, foreign keys on,
  * what the sync function's own `pull` answers from the real database functions,
@@ -91,6 +92,7 @@ async function newPhone(person: Person) {
     cursor: () => getLastPulledCursor(SHOP_A),
     rows: (): RowRef[] => HYDRATION_TABLE_ORDER.flatMap((table) =>
       (sqlite.prepare(`select id from ${table}`).all() as { id: string }[]).map(({ id }) => ({ table, id }))),
+    medicineNames: () => sqlite.prepare('select name from medicines order by id').all().map((row) => (row as { name: string }).name),
     brokenLinks: () => sqlite.prepare('PRAGMA foreign_key_check').all(),
     stock: () => sqlite.prepare('select id, stock from batches order by id').all().map((row) => ({ ...(row as object) })),
     /** Batches whose stock is not the sum of their movements. */
@@ -206,16 +208,25 @@ describe('signing in on a new phone while something is being sold', () => {
   }, 60_000);
 });
 
+/**
+ * Medicines no phone knows yet are bought, and sold: one by the owner, one by the
+ * cashier. A sale rung up offline can still come in after "sell" was switched off.
+ */
+const newMedicines = (): Promise<void> => addSets(h, 'a', SHOP_A, PEOPLE, 2, 3);
+
 describe('a cashier whose "View Stock" is switched off', () => {
   const switchedOff = (): Promise<void> => h.exec(`
     insert into user_permissions (id, shop_id, user_id, key, allowed)
       values (gen_random_uuid(), '${SHOP_A}', '${STAFF_A}', 'inventory_view', false)`);
-  /** Medicines the phone does not know yet are bought, and sold. */
-  const newMedicines = (): Promise<void> => addSets(h, 'a', SHOP_A, PEOPLE, 2, 3);
+  /** The server before migration 53. */
+  const before53 = async (): Promise<void> => {
+    await takeBack54(h);
+    await takeBack53(h);
+  };
 
   it('could not sign in on a new phone before migration 53', async () => {
     await undone(h, async () => {
-      await takeBack53(h);
+      await before53();
       await switchedOff();
       const phone = await newPhone(CASHIER);
       await expect(phone.signIn()).rejects.toThrow(/FOREIGN KEY|never arrived/);
@@ -240,7 +251,7 @@ describe('a cashier whose "View Stock" is switched off', () => {
 
   it('goes on with the phone they have, by itself, also when it had already stopped', async () => {
     await undone(h, async () => {
-      await takeBack53(h);
+      await before53();
       const phone = await newPhone(CASHIER);
       await phone.signIn();
       await switchedOff();
@@ -250,6 +261,87 @@ describe('a cashier whose "View Stock" is switched off', () => {
       await expect(phone.sync()).rejects.toThrow(/FOREIGN KEY/);
 
       await h.exec(migrationBody('20261227010000_sellers_get_medicines.sql'));
+      await phone.sync();
+      await expectEverything(phone, CASHIER);
+    });
+  }, 60_000);
+});
+
+describe('a cashier who does not sell any more', () => {
+  const NOW: { does: string; on: Switch[]; medicines: number }[] = [
+    { does: 'may do nothing', on: [], medicines: 2 },
+    { does: 'only looks back at the sales', on: ['sale_history'], medicines: 3 },
+    { does: 'keeps the credit book', on: ['credit_view', 'credit_management'], medicines: 2 },
+    // Sees the stock: only the customers of their own old sales were missing.
+    { does: 'looks after the stock', on: ['inventory_view', 'inventory_write'], medicines: 3 },
+  ];
+
+  it.each(NOW)('and $does could not sign in on a new phone before migration 54', async ({ on }) => {
+    await undone(h, async () => {
+      await takeBack54(h);
+      await switchOn(h, STAFF_A, ...on);
+      const phone = await newPhone(CASHIER);
+      await expect(phone.signIn()).rejects.toThrow(/FOREIGN KEY/);
+      expect(phone.rows()).toEqual([]);
+    });
+  }, 60_000);
+
+  it.each(NOW)('and $does signs in on a new phone, and goes on from there', async ({ on, medicines }) => {
+    await undone(h, async () => {
+      await switchOn(h, STAFF_A, ...on);
+      const phone = await newPhone(CASHIER);
+      await phone.signIn();
+      expect(names(phone.rows())).toEqual(names(await onServer(CASHIER)));
+      await newMedicines();
+      await phone.sync();
+      expect(names(phone.rows())).toEqual(names(await onServer(CASHIER)));
+      expect(phone.rows().filter((row) => row.table === 'medicines')).toHaveLength(medicines);
+      expect(phone.brokenLinks()).toEqual([]);
+      expect(phone.wrongStock()).toBe(0);
+    });
+  }, 60_000);
+
+  it('goes on with the phone they have, by itself, also when it had already stopped', async () => {
+    await undone(h, async () => {
+      await takeBack54(h);
+      const phone = await newPhone(CASHIER);
+      await phone.signIn();
+      await switchOn(h, STAFF_A, 'sale_history');
+      await phone.sync();
+      await newMedicines();
+      await expect(phone.sync()).rejects.toThrow(/FOREIGN KEY/);
+      await expect(phone.sync()).rejects.toThrow(/FOREIGN KEY/);
+
+      await h.exec(migrationBody('20261227020000_sales_bring_what_they_name.sql'));
+      await phone.sync();
+      expect(names(phone.rows())).toEqual(expect.arrayContaining(names(await onServer(CASHIER))));
+      expect(phone.brokenLinks()).toEqual([]);
+    });
+  }, 60_000);
+
+  it('hears of a new name with the next sale of that medicine', async () => {
+    await undone(h, async () => {
+      await switchOn(h, STAFF_A, 'sale_history');
+      const phone = await newPhone(CASHIER);
+      await phone.signIn();
+      await h.exec(`update medicines set name = 'Another name', updated_at = now() where id = '${fullShopId('a', 'medicines', 1)}'`);
+      await phone.sync();
+      expect(phone.medicineNames()).toEqual(['Medicine 1']);
+      await sellAgain(h, 'a', SHOP_A, OWNER_A, { n: 2, of: 1 });
+      await phone.sync();
+      expect(phone.medicineNames()).toEqual(['Another name']);
+    });
+  }, 60_000);
+
+  it('gets all there is to sell, with the right stock, when they sell again', async () => {
+    await undone(h, async () => {
+      await switchOn(h, STAFF_A);
+      const phone = await newPhone(CASHIER);
+      await phone.signIn();
+      // Of the batch they sold from before, not how much of it is left.
+      expect(phone.stock()).toEqual([{ id: fullShopId('a', 'batches', 1), stock: 0 }]);
+      await newMedicines();
+      await switchOn(h, STAFF_A, 'sales');
       await phone.sync();
       await expectEverything(phone, CASHIER);
     });

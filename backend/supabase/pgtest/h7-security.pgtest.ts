@@ -12,6 +12,7 @@ import {
   STAFF_A,
   T0,
 } from './harness';
+import { NAMED_BY } from './fullShop';
 
 // H-7. Each describe below corresponds to one audit finding, and each one
 // FAILS against the pre-H-7 schema — these are regression tests for defects
@@ -316,7 +317,21 @@ async function pullVisibleIds(userId: string, table: string): Promise<string[]> 
   return rows.map((row) => row.row_id);
 }
 
-describe('H-1: the Edge pull sends exactly what RLS would show', () => {
+/**
+ * Migration 54. Beside what RLS shows, the pull sends the medicines, batches and
+ * customers that the sales this person sees name, and nothing more: a phone
+ * cannot store such a sale without them.
+ */
+async function namedBySales(userId: string, table: string): Promise<string[]> {
+  const [child, column] = (NAMED_BY as Partial<Record<string, readonly [string, string]>>)[table] ?? [];
+  if (!child) return [];
+  const claims = await claimsFor(h, userId);
+  const rows = await h.as('authenticated', claims, () =>
+    h.all<{ id: string }>(`select distinct ${column} as id from ${child} where ${column} is not null`));
+  return rows.map((row) => row.id);
+}
+
+describe('H-1: the Edge pull sends exactly what RLS would show, and what its sales name', () => {
   beforeEach(async () => {
     await seedShopAData();
   });
@@ -364,20 +379,30 @@ describe('H-1: the Edge pull sends exactly what RLS would show', () => {
     ['collects dues but neither sells nor sees the stock', { sales: false, credit_management: true, inventory_view: false }, []],
     // Migration 53: whoever sells is sent what there is to sell.
     ['sells but may not see the stock', { inventory_view: false }, ['batches', 'medicines']],
-  ])('matches for a Staff member who %s', async (_label, mix, stock) => {
+  ])('matches for a Staff member who %s', async (_label, mix, open) => {
     // The parity rule has to hold for grants nobody anticipated, not just the
     // two presets. credit_management without sales is exactly the sort of
     // combination an owner produces with the permission checkboxes.
     await h.exec(Object.entries(mix).map(([key, allowed]) => `
       insert into user_permissions (id, shop_id, user_id, key, allowed, created_at, updated_at)
         values (gen_random_uuid(), '${SHOP_A}', '${STAFF_A}', '${key}', ${allowed}, '${T0}', '${T0}');`).join(''));
-    const sent: string[] = [];
+    // On the shelf, but in no sale.
+    await h.exec(`
+      insert into medicines (id, shop_id, name) values ('bb000000-0000-4000-8000-000000000050', '${SHOP_A}', 'Never sold');
+      insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price)
+        values ('bb000000-0000-4000-8000-000000000051', '${SHOP_A}', 'bb000000-0000-4000-8000-000000000050', 'Never sold', 100, 200);`);
+    const pulled = await h.all<{ table_name: string; row_id: string }>(
+      `select table_name, row_id from sync_pull_changes_b2($1,$2,null,null,null,5000) order by row_id`, [SHOP_A, STAFF_A]);
+    const shown: string[] = [];
     for (const table of PARITY_TABLES) {
-      const ids = await pullVisibleIds(STAFF_A, table);
-      expect(ids, table).toEqual(await rlsVisibleIds(STAFF_A, table));
-      if (ids.length > 0) sent.push(table);
+      const visible = await rlsVisibleIds(STAFF_A, table);
+      const named = await namedBySales(STAFF_A, table);
+      expect(pulled.filter((row) => row.table_name === table).map((row) => row.row_id), table)
+        .toEqual([...new Set([...visible, ...named])].sort());
+      if (visible.length > 0) shown.push(table);
     }
-    expect(['batches', 'medicines'].filter((table) => sent.includes(table))).toEqual(stock);
+    expect(['batches', 'medicines'].filter((table) => shown.includes(table))).toEqual(open);
+    expect(await namedBySales(STAFF_A, 'medicines')).toEqual(['bb000000-0000-4000-8000-000000000002']);
   });
 
   it("shows a Staff member their OWN sale but not a colleague's", async () => {

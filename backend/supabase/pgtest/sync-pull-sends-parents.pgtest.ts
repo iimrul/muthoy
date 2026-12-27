@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, secondsIn, seedFullShop, undone, untriggered,
-  type FullShopTable, type PhoneLink, type RowRef,
+  changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, readableBy as tablesOf, secondsIn, seedFullShop, undone,
+  untriggered, type FullShopTable, type PhoneLink, type RowRef,
 } from './fullShop';
 import {
   createHarness, MANAGER_A, OWNER_A, OWNER_B, ROLE_OWNER_A, ROLE_OWNER_B, ROLE_STAFF_A, seedShops,
@@ -32,9 +32,9 @@ type Cursor = { at: string; table: string; id: string } | null;
 
 const EVERYTHING = 100_000;
 /**
- * Only sees the sales history: is sent the sales, not the customers, medicines
- * and batches they name. A real phone cannot store that (DECISIONS.md,
- * 2026-12-27, still open); here it shows that a page keeps to what may be read.
+ * Only sees the sales history. The lists of customers, medicines and batches are
+ * closed to them: they get the rows the sales name (migration 54), and those have
+ * no place of their own in the pull.
  */
 const LOOKS_BACK_A = '3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c';
 
@@ -86,15 +86,13 @@ class Phone {
   readonly missing: string[] = [];
   private readonly held = new Set<string>();
 
-  constructor(private readonly readable?: ReadonlySet<string>) {}
-
   receive(page: Pulled[]): void {
     // The app applies a page in one transaction, parents first.
     for (const row of page) this.held.add(nameOf(refOf(row)));
     for (const row of page) {
       for (const link of links.filter((candidate) => candidate.child === row.table_name)) {
         const parent = row.row_data[link.column];
-        if (typeof parent !== 'string' || (this.readable && !this.readable.has(link.parent))) continue;
+        if (typeof parent !== 'string') continue;
         if (!this.has({ table: link.parent, id: parent })) {
           this.missing.push(`${nameOf(refOf(row))}: ${link.column} names a ${link.parent} row it was not sent`);
         }
@@ -120,12 +118,11 @@ function shuffled<T>(items: readonly T[], seed: number): T[] {
 }
 
 async function readableBy(who: string): Promise<Set<string>> {
-  const { tables } = await h.one<{ tables: string[] }>('select sync_readable_tables($1, $2) as tables', [SHOP_A, who]);
-  return new Set(tables);
+  return new Set(await tablesOf(h, SHOP_A, who));
 }
 
-beforeAll(async () => {
-  h = await createHarness();
+async function openShops(through?: string): Promise<void> {
+  h = await createHarness(through ? { through } : {});
   await seedShops(h);
   await seedFullShop(h, 'a', SHOP_A, { owner: OWNER_A, staff: STAFF_A, manager: MANAGER_A, ownerRole: ROLE_OWNER_A }, 3);
   await seedFullShop(h, 'b', SHOP_B, { owner: OWNER_B, staff: OWNER_B, manager: OWNER_B, ownerRole: ROLE_OWNER_B }, 1);
@@ -133,7 +130,9 @@ beforeAll(async () => {
   // A phone that pulls a shop has the shop's own row; every other link can be missing.
   links = phoneLinks().filter((link) => link.parent !== 'shops' && pulled.has(link.child) && pulled.has(link.parent));
   rows = parentsFirst((await pull()).map(refOf), links);
-}, 120_000);
+}
+
+beforeAll(() => openShops(), 120_000);
 
 afterAll(async () => {
   await h.close();
@@ -237,15 +236,16 @@ describe('a phone always gets what a row points at', () => {
 async function problemsWith(who: string, limit: number): Promise<string[]> {
   const whole = await pull({ who });
   const known = new Map(whole.map((row) => [nameOf(refOf(row)), row]));
+  const open = await readableBy(who);
   const pages = await pullAll({ who, limit });
-  const phone = new Phone(await readableBy(who));
+  const phone = new Phone();
   const problems: string[] = [];
   const atOwnPlace: string[] = [];
 
   pages.forEach((page, index) => {
     phone.receive(page);
     const ids = page.map((row) => nameOf(refOf(row)));
-    const own = page.map((row, at) => row.updated_at === known.get(ids[at]!)?.updated_at);
+    const own = page.map((row, at) => open.has(row.table_name) && row.updated_at === known.get(ids[at]!)?.updated_at);
     // The last early rows of a page may belong to the first row of the next one.
     const around = [...page, ...(pages[index + 1] ?? [])];
     page.filter((_, at) => !own[at]).map(refOf).forEach((early) => {
@@ -264,7 +264,8 @@ async function problemsWith(who: string, limit: number): Promise<string[]> {
       else if (JSON.stringify(expected.row_data) !== JSON.stringify(row.row_data)) problems.push(`${nameOf(refOf(row))} came with other contents`);
     }
   });
-  if (JSON.stringify(atOwnPlace) !== JSON.stringify([...known.keys()])) problems.push('not every row came once, at its own place and in order');
+  const places = whole.map(refOf).filter((row) => open.has(row.table)).map(nameOf);
+  if (JSON.stringify(atOwnPlace) !== JSON.stringify(places)) problems.push('not every row came once, at its own place and in order');
   return [...problems, ...phone.missing];
 }
 
@@ -299,7 +300,8 @@ describe('the pull stays what it was', () => {
     expect(storekeeper.some(same(inA('batches', 1)))).toBe(true);
     expect(storekeeper.some((row) => row.table === 'inventory_movements')).toBe(false);
     expect(looksBack.some(same(inA('sale_items', 2)))).toBe(true);
-    expect(looksBack.some((row) => ['customers', 'medicines', 'batches'].includes(row.table))).toBe(false);
+    expect([...(await readableBy(LOOKS_BACK_A))].filter((table) => ['customers', 'medicines', 'batches'].includes(table))).toEqual([]);
+    expect(looksBack.some(same(inA('medicines', 2)))).toBe(true);
   });
 
   it.each(people.flatMap((person) => [15, 40].map((limit) => ({ ...person, limit }))))(
@@ -330,12 +332,15 @@ describe('the pull stays what it was', () => {
     expect(await pull({ limit: null })).toEqual(await pull());
   });
 
-  it('moves on even when a page is smaller than one row and its parents', async () => {
+  it.each([
+    ['the owner', OWNER_A], ['someone who only sees the sales history', LOOKS_BACK_A],
+  ])('moves on, for %s, even when a page is smaller than one row and its parents', async (_name, who) => {
     await changedInOrder(h, [...rows].reverse());
+    const everything = (await pull({ who })).map(refOf);
     const phone = new Phone();
-    for (const page of await pullAll({ limit: 1 })) phone.receive(page);
+    for (const page of await pullAll({ who, limit: 1 })) phone.receive(page);
     expect(phone.missing).toEqual([]);
-    expect(rows.filter((row) => !phone.has(row))).toEqual([]);
+    expect(everything.filter((row) => !phone.has(row))).toEqual([]);
   }, 60_000);
 
   it('does not send a batch again with every page that names it', async () => {
@@ -403,7 +408,13 @@ describe('the pull stays what it was', () => {
   });
 });
 
+/** On the database as migration 52 left it: 54 replaces its function, and then it refuses. */
 describe('the migration itself', () => {
+  beforeAll(async () => {
+    await h.close();
+    await openShops(MIGRATION_52);
+  }, 120_000);
+
   const INNER = ['sync_pull_changes_b2_pre_role_credit', 'sync_pull_changes_b2_pre_parents'];
   const SIGNATURE = '(uuid,uuid,timestamptz,text,uuid,integer)';
   /** Without its own begin/commit, so that a test can take it back. */
