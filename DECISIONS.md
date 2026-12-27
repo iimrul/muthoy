@@ -8302,3 +8302,152 @@ until now.
   for a yes. Rule 16: DEV first is in the design; no hosted command was run.
   Rule 1: the download is a service, not a screen. Rule 9: reference data, no
   shop data. Rule 13: nothing outside the catalogue was started.
+
+## 2026-12-27 — Medicine catalogue: the founder asked for the simplest way with no limit and no cost; option B does not meet that; two ways that keep the file inside the app (C, and a new D) were put to him; the builder check of the B design is recorded; nothing built
+
+- **What the founder asked.** After the option B design was put to him he
+  wrote: "তোমার কাছে সব কমপ্লেক্সিটি কমায় এমন সলিউশন কি কি আছে? আমি চাচ্ছি না কোন সীমা
+  থাকুক এবং ফ্রি তেই আমি আপাততো থাকতে চাচ্ছি". Read as three conditions, for now:
+  the least complexity, no usage limit, free plans only. He did not answer
+  the two questions of the earlier message (start option B; merge PR #45), so
+  neither is approved.
+- **Option B does not meet the conditions.** It has a monthly limit: Supabase
+  Free counts 5 GB of egress a month for the whole organisation, so DEV and
+  Production share it, and past it, after an email and a grace period, every
+  request is refused until the next cycle or an upgrade. It has the most
+  parts of all the options: about 22 parts of the file, a migration, an
+  upload from the PC, a download service on the phone, and a DEV step and a
+  Production step for each. It needs the internet once on every phone. The
+  builder check below adds six places where the code contradicts the design.
+  Option A stays closed: it needs a private repository, and a private
+  repository on the Free plan puts CI and the daily Production backup under
+  one monthly allowance of Actions minutes.
+- **What meets all three: the file inside the app.** Then there is no server,
+  no download, no quota and no payment, and the phone needs no internet for
+  the catalogue. Two ways were put to him. On the phone they are the same,
+  and both use everything in PR #45 as built. Both need the wiring the plan
+  listed for A and C: `expo-asset` as a declared dependency of the app
+  (57.0.13 is already installed as a dependency of `expo` 57.0.15, but the
+  app cannot resolve it; declaring it changes the lockfile by the importer
+  entry, so the admin session is told first), the `.jsonl` asset type in
+  `apps/mobile/metro.config.js`, a reader that hands the file's text and
+  SHA-256 to the loader, and the call that starts the load.
+  - **C. The file is committed to the public repository.** The least work:
+    the build guard needs no change, because a tracked file under
+    `apps/mobile/` is an approved input. Its price is the one step in this
+    whole plan that cannot be undone: all 21,639 rows are then published on
+    GitHub for anyone to see and copy.
+  - **D (new). The file is inside the app but never in git.** It stays on the
+    PC at the app's asset path, ignored by git through a committed
+    `.gitignore` line. It reaches the build because EAS CLI 21.8.0 copies the
+    working tree filtered by `.easignore` alone. The H-9 archive guard
+    refuses exactly that today, so D needs one pinned exception in it (next
+    item). The plan had listed this under "looked at and not proposed"
+    because it changes a reviewed security guard; it is proposed now because
+    A and B each carry a limit and C cannot be undone.
+- **What D changes in the guard**
+  (`scripts/validate-mobile-environment.mjs`, read whole on 2026-12-27). One
+  path, `apps/mobile/assets/catalog/medicine-catalog.jsonl`, becomes an
+  approved and required input whose SHA-256 must equal the value in a
+  committed manifest next to it. Three places:
+  `assertNoUntrackedArchiveInputs` (the listing may hold that path and
+  nothing else; a missing file or another hash is refused), `inspectArchive`
+  (the approved set gains that path; the archived copy must have the pinned
+  hash; the existing loop already refuses an archive without it), and the
+  `--worker` hook on the EAS machine, which today checks the environment,
+  the profile and that no native project arrived, and reads no input file
+  (the file must be there with the pinned hash, so a build without it stops
+  before install). `assertCleanRevision` stays as it is, because git ignores
+  the file. What the guard promises is kept: the archive is fixed byte for
+  byte by the approved commit, since the commit holds the hash. Tests first,
+  with a made-up file and manifest, in the group of
+  `apps/mobile/tests/eas-archive.test.ts` that CI runs and in the group that
+  needs the pinned EAS CLI on the PC; then one `archive:inspect` run to see
+  the real archive hold the file and nothing else, before any build. This is
+  a change to a reviewed security guard: it needs the founder's yes and a
+  security review of the diff.
+- **Limits told to the founder for C and D alike.** A newer catalogue needs a
+  new app build (true of B too: the app holds the file's hash). The download
+  grows by about 1.6 MiB (deflate of the file, measured on the PC; an
+  estimate for the store). Anyone who has the app can take the file out of
+  it, as with any data shipped in an app; D keeps the file off an open web
+  page, it does not make it secret. For D alone: a build can start only from
+  a PC that holds the file (every build starts from this PC today), and a
+  copy of `archive.zip` (3,101,350 bytes) should be kept somewhere else,
+  because the prepared file is rebuilt from it
+  (`scripts/medicine-catalog/build.ts` refuses any other input).
+- **Checked for this answer (read-only).** The prepared file is still in the
+  scratch folder: 5,574,107 bytes, SHA-256
+  `4bbe93ceec51f8a3f43087fbae25f507bbc6f72ac0ecc616910ed5413445674d`, as
+  recorded. The guard's two secret patterns, copied into a scratch script and
+  compared with the guard's own text, find nothing in it as UTF-8 or as
+  UTF-16LE; the same code refuses a made-up secret-shaped control string.
+  `.easignore` re-includes `/apps/mobile`, and no pattern in it and no
+  forbidden-path pattern of `inspectArchive` matches the asset path. CI
+  (`.github/workflows/ci.yml`) runs lint, type check, the tests and the H-9
+  contracts and bundles nothing, so a file that is absent from git does not
+  fail CI by itself; lint and the tests must not need the real file (a plan
+  item for D).
+- **Recommendation given.** D. C cannot be undone, and D can still become C
+  on any later day by committing the file. C if the founder does not mind
+  the file being public for good; it is the simplest of all.
+- **Builder check of the option B design** (owed from the entry above). A
+  fresh reviewer read the design and the code as a builder who has to plan
+  from it; it read sources and ran nothing. Six findings:
+  1. The Storage download would not work on a phone as written:
+     `apps/mobile/sync/recoveryStorage.ts` reads the Blob with
+     `arrayBuffer()`, which React Native 0.86.2's Blob lacks; its only caller
+     is a test that fakes a Node Blob. Read the bytes as a stream and prove
+     one part on the DEV phone first.
+  2. The 120 s deadline ends when the response starts, not when the body has
+     been read (see "Seen on the way" below), so a part whose body stalls
+     could hang, and "one run at a time" would then block every later
+     trigger. The download needs its own abort for each part.
+  3. "Where the sync engine starts" is every foreground and reconnect
+     (`apps/mobile/app/_layout.tsx`), so "three failures, then the next
+     trigger" is three failures per foreground.
+  4. One percentage for download and load needs a change to
+     `apps/mobile/services/catalogLoad.ts`, against "PR #45 is kept exactly
+     as built", or a wrapper around it.
+  5. The list of files that move with a migration misses `.gitattributes`
+     (commit 8840fea added the SQL file's `text eol=lf` line there).
+  6. The chain's storage rules have no database test today: the block is
+     skipped where `storage.objects` is absent, and the cited test loads a
+     held file. The migration would have to be re-runnable and applied by
+     its own test after a minimal storage schema exists.
+
+  Three questions it could not settle from the code: what caps retries
+  across runs; whether the Production step would carry migrations 50 and 51
+  along (Production is at 49 and the preflight pins the chain by exact
+  membership); and whether "every signed-in user" may include a session that
+  has only passed OTP and has no shop yet. If the founder leaves option B,
+  all of this is moot for the catalogue; it is kept in the plan in case B
+  returns. The number 52 is no longer free either: another session's
+  migration file `20261227000000_sync_pull_sends_parents.sql` sits
+  uncommitted in the shared folder.
+- **Seen on the way, not changed (it concerns sync, not the catalogue).**
+  `fetchWithDeadline` (`apps/mobile/sync/requestDeadline.ts`), which every
+  Supabase request of the app goes through
+  (`apps/mobile/sync/supabaseClient.ts`), clears its timer as soon as `fetch`
+  resolves. On the phone the global `fetch` is Expo's
+  (`expo/src/winter/runtime.native.ts`; `EXPO_PUBLIC_USE_RN_FETCH` is set
+  nowhere in the repository). Both were read again for this entry. The
+  reviewer further reads from the installed sources that Expo's fetch
+  resolves before the body arrives and that its HTTP client has no read
+  timeout; that part was not re-read here. If it holds, a response that
+  stalls after its headers is not bounded by the deadline, for sync as for
+  anything else. Nothing was seen on a phone and nothing was changed: it
+  touches sync, so it needs its own plan and the founder's yes (rule 10).
+  Open item.
+- **Asked of the founder.** Which way, D or C; D includes the pinned
+  exception in the build guard. And again whether PR #45 may be merged into
+  main; every option needs it.
+- **Not done.** No code for B, C or D. No data file in git, no guard change,
+  no dependency or lockfile change. Nothing on DEV, on Production, on a phone
+  or in EAS. Nothing changed on GitHub but these documents.
+- **Does this follow CLAUDE.md?** Rule 10: only options and a recommendation
+  were given; the load writes to the phone's database, so no code before a
+  yes. Rule 11: he was told plainly that option B, which he chose this
+  morning, does not meet what he now asks. Rule 13: the deadline finding is
+  recorded, not worked on. Rule 16: no hosted command was run. Rule 9: the
+  catalogue is reference data, no shop data.

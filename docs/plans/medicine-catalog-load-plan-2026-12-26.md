@@ -1,15 +1,16 @@
 # Loading the medicine catalogue so Add Medicine fills in generic and company: plan (2026-12-26)
 
 Status: **approved by the founder on 2026-12-26 with option A, step 6 in and the 8
-rows out. On 2026-12-27 he changed step 4 to option B (see "2026-12-27: the
-founder changed step 4" below). The option B design is proposed and waits for
-his yes.**
+rows out. On 2026-12-27 he changed step 4 to option B, and later that day asked
+for the simplest way with no limit and no cost, which option B is not. Step 4 is
+open again: options C and D (see "2026-12-27, later" below) wait for his pick.
+The option B design below is kept for the record and is not approved.**
 
 Built and tested on the PC by 2026-12-27: steps 1, 2, 3, 5 and 6 (PR #45, branch
-`feat/medicine-catalog-load`, not merged). Not built: anything of option B (the
-parts, migration 52, the upload, the download service) and steps 8 to 10. The
-data file is not in git and, with option B, never will be. Where the code
-departs from this plan is listed in `DECISIONS.md`, entries of 2026-12-27.
+`feat/medicine-catalog-load`, not merged). Not built: the wiring that calls the
+loader, anything of options B, C or D, and steps 8 to 10. The data file is not
+in git. Where the code departs from this plan is listed in `DECISIONS.md`,
+entries of 2026-12-27.
 
 ## The ask
 
@@ -628,6 +629,194 @@ builder's call, told to him in plain words.
 Mobile data is used, not only Wi-Fi. A newer catalogue needs a new build. Every
 signed-in user can read the file. The monthly download limit and what a loop
 could do. Production is touched only step by step with his yes.
+
+### Builder check of this design (2026-12-27)
+
+A fresh reviewer read this design and the code as a builder who has to plan
+from it. It read sources and ran nothing. If option B returns, these are
+settled first.
+
+Where the code contradicts the design:
+
+1. The Storage download would not work on a phone as written.
+   `apps/mobile/sync/recoveryStorage.ts` reads the Blob with `arrayBuffer()`,
+   which React Native 0.86.2's Blob lacks, and `expo-blob` is not installed.
+   Its only caller is a test that fakes a Node Blob; its bucket SQL is a held
+   file; it refuses every project but DEV. Read the bytes as a stream
+   (`download().asStream()`, storage-js 2.112.3) and prove one part on the DEV
+   phone first.
+2. The 120 s deadline ends when the response starts. `fetchWithDeadline`
+   (`apps/mobile/sync/requestDeadline.ts`) clears its timer when `fetch`
+   resolves, and the phone's `fetch` is Expo's
+   (`expo/src/winter/runtime.native.ts`), which by the reviewer's reading
+   resolves before the body on a client without timeouts. A part whose body
+   stalls could hang, and "one run at a time" would then block every later
+   trigger. The adapter needs its own abort for each part.
+3. "Where the sync engine starts" is every foreground and reconnect
+   (`apps/mobile/app/_layout.tsx`): the gate closes on each and
+   `startSyncEngine` runs again when it reopens. "Three failures, then the next
+   trigger" is three failures per foreground, up to about 0.75 MB each.
+4. One percentage for download and load needs a change to
+   `apps/mobile/services/catalogLoad.ts` (it shows 0% while the file is read,
+   then counts rows from 0), against "kept exactly as built", or a wrapper.
+5. The list of files that move with a migration misses `.gitattributes`:
+   commit 8840fea added the SQL file's `text eol=lf` line there, which keeps
+   its recorded hash stable on Windows.
+6. The chain's storage rules have no database test today. The block in
+   `20260821010000_phase_b2_sales_inventory_sync.sql` is skipped where
+   `storage.objects` is absent, and the cited test loads a held file. The new
+   migration would have to be re-runnable and applied by its own test after a
+   minimal storage schema exists (`createHarness({ through })`).
+
+Questions the code does not answer:
+
+1. What caps retries across runs? With finding 3, a failure that cannot heal
+   (wrong hash, full disk, cleared cache) costs data at every foreground, which
+   is the stated anti-goal; a stop until the next app start could leave a
+   weak-data phone without the catalogue for days.
+2. Does the Production step carry migrations 50 and 51? Production is at 49
+   and the preflight pins the chain by exact membership, so the new migration
+   cannot go alone.
+3. Whom does "every signed-in user" include? `to authenticated` also admits a
+   session that has only passed OTP and has no shop yet, so the loop that can
+   use up the shared 5 GB would be open to any phone number.
+
+Also: the number 52 is no longer free. Another session's migration file,
+`20261227000000_sync_pull_sends_parents.sql`, sat uncommitted in the shared
+folder on 2026-12-27; a migration for B takes the next free number of its day.
+
+## 2026-12-27, later: the founder asks for the simplest way with no limit and no cost
+
+Founder, after the option B design was put to him: "তোমার কাছে সব কমপ্লেক্সিটি
+কমায় এমন সলিউশন কি কি আছে? আমি চাচ্ছি না কোন সীমা থাকুক এবং ফ্রি তেই আমি আপাততো থাকতে
+চাচ্ছি". Three conditions, for now: the least complexity, no usage limit, free
+plans only.
+
+Status: **step 4 is open again. Options C and D below were put to him on
+2026-12-27 and wait for his pick. Nothing is built.** The load writes to the
+phone's database (rule 10) and D changes a reviewed security guard, so no code
+before his yes.
+
+### The options against the three conditions
+
+| Option | Limit | Cost | To build and to keep | Internet on the phone |
+|---|---|---|---|---|
+| A. In the app, private repository | Actions minutes a month, shared by CI and the Production backup | free inside the allowance | the wiring | none |
+| B. Downloaded from Supabase Storage | 5 GB of egress a month, DEV and Production together | free inside the quota | parts, a migration, an upload, a download service, a DEV and a Production step for each | once per install |
+| C. In the app, file public in the repository | none | free | the wiring | none |
+| D. In the app, file on the PC only | none | free | the wiring and one pinned exception in the build guard | none |
+
+Only C and D meet all three. On the phone they are the same. Recommended: **D**,
+because C is the one step that cannot be undone and D can become C on any later
+day by committing the file. C if the founder does not mind the file being
+public for good; it is the simplest of all.
+
+### What C and D share: the wiring
+
+- The file sits at `apps/mobile/assets/catalog/medicine-catalog.jsonl`. Its
+  manifest (source, version, rows, SHA-256) is committed next to it and
+  compiled into the app.
+- `expo-asset` becomes a declared dependency of the app. Version 57.0.13 is
+  already installed as a dependency of `expo` 57.0.15 and ships inside every
+  build, but the app cannot resolve it today. The lockfile changes by the
+  importer entry; the admin session is told first.
+- `apps/mobile/metro.config.js` learns the `.jsonl` asset type.
+- A reader makes the `readFile` that `loadBundledCatalog` takes: one read of
+  the bundled file, the hash of those very bytes, strict UTF-8.
+- A service starts the load, never a screen. Proposed: once after the database
+  is ready, in the background, and from the Search tab if it has not finished
+  (`loadCatalogForSearch` in `apps/mobile/services/catalogLoad.ts`, whose
+  states the Search tab already shows).
+- The seven conditions of the security review (`DECISIONS.md`, 2026-12-27,
+  "seven conditions for the wiring step") apply as written.
+- No new native code, so the installed DEV app can run this from Metro without
+  a new build (to be seen in step 8).
+
+### C: the file is committed
+
+- The data file and the test over the whole file (condition 5) go into git,
+  and CI runs that test on every push.
+- The build guard does not change: a tracked file under `apps/mobile/` is an
+  approved input. Its secret scan finds nothing in the prepared file (checked
+  on 2026-12-27 with the guard's own two patterns, UTF-8 and UTF-16LE, and a
+  control string that the same code refuses).
+- All 21,639 rows are then published on GitHub for anyone to see and copy. A
+  public push cannot be taken back.
+
+### D: the file stays on the PC
+
+- A committed `.gitignore` line keeps the data file out of git; the manifest is
+  committed. The two lines in the local exclude file are replaced by this.
+- The file reaches the build because EAS CLI 21.8.0 copies the working tree
+  filtered by `.easignore` alone, and `.easignore` keeps `apps/mobile`.
+- The H-9 archive guard (`scripts/validate-mobile-environment.mjs`) refuses
+  exactly that today. It gets one pinned exception: that one path becomes an
+  approved and required input whose SHA-256 must equal the manifest's value.
+  - `assertNoUntrackedArchiveInputs`: the listing may hold that path and
+    nothing else; a missing file or another hash is refused.
+  - `inspectArchive`: the approved set gains that path; the archived copy must
+    have the pinned hash; the existing loop already refuses an archive without
+    it.
+  - `--worker` (the hook on the EAS machine, which today reads no input file):
+    the file must be there with the pinned hash, so a build without it stops
+    before install.
+  - `assertCleanRevision` stays as it is, because git ignores the file.
+  The guard's promise is kept: the archive is fixed byte for byte by the
+  approved commit, since the commit holds the hash.
+- Tests first, with a made-up file and manifest: in the group of
+  `apps/mobile/tests/eas-archive.test.ts` that CI runs (accepted with the right
+  hash; refused when missing, when changed, when tracked, and when any other
+  untracked file is present), in the group that needs the pinned EAS CLI on the
+  PC (the real archive holds the file), and for the worker hook.
+- The test over the whole file (condition 5) runs on the PC, where the file
+  is, and is skipped where the file is absent, as the tests that need the EAS
+  CLI are skipped in CI. It is run and recorded for the very hash the manifest
+  pins; from then on the guard and the loader hold every build and every phone
+  to that hash.
+- Lint, type check and the tests in CI must pass without the file: the one
+  line that names the asset lives in a file of its own, which tests replace.
+- One `archive:inspect` run shows the real archive holding the file and
+  nothing else, before any build.
+- A copy of `archive.zip` (3,101,350 bytes) is kept somewhere outside the PC:
+  the prepared file is rebuilt from it by `scripts/medicine-catalog/build.ts`,
+  which refuses any other input.
+- This is a change to a reviewed security guard: the founder's yes and a
+  security review of the diff come first.
+
+### Limits of C and D alike
+
+- A newer catalogue needs a new app build.
+- The download grows by about 1.6 MiB (deflate of the file, measured on the
+  PC; an estimate for the store). The file's 5.3 MiB and the loaded tables are
+  on the phone's storage.
+- Anyone who has the app can take the file out of it, as with any data shipped
+  in an app. D keeps the file off an open web page; it does not make it secret.
+- For D alone: a build can start only from a PC that holds the file. Every
+  build starts from this PC today.
+
+### Not known until tried
+
+- How long the first load of 21,639 rows takes on the founder's phone, and
+  what reading the file as one text of 5.3 MiB does to memory.
+- Whether `expo-asset` hands over a readable local file for a `.jsonl` asset
+  in a built app as it does from Metro: seen first on the DEV app from Metro
+  (step 8), then in a build. Every build is asked for separately.
+- For D: that EAS CLI 21.8.0 uploads a file that git ignores and `.easignore`
+  keeps. The guard's comments and its EAS tests say so for untracked files;
+  the `archive:inspect` run shows it for this file.
+
+### Order of work after the founder's pick
+
+1. PR #45 into main (needs his yes).
+2. A short design note for the picked option, then the plan; tests first.
+3. C: the data file, the manifest and the whole-file test. D: the guard
+   exception with its tests, the `.gitignore` line, the manifest, and the
+   whole-file test on the PC.
+4. The wiring: dependency (the admin session is told before the lockfile
+   changes), Metro, reader, start of the load.
+5. Reviews: code, and security (for D the guard's diff).
+6. Phone check on the DEV app from Metro (step 8).
+7. Builds and Production: each asked for separately (step 9).
 
 ## Known limits that this plan does not remove
 
