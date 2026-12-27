@@ -25,6 +25,7 @@ import {
   runOversellAlertCheck,
   syncClosingTimeScheduleAsync,
 } from '../native/notifications';
+import { startCatalogLoad } from '../services/catalogStart';
 import { useSessionStore } from '../state/sessionStore';
 import {
   handleAppStateChangeForAuthRefresh,
@@ -130,6 +131,18 @@ export default function RootLayout() {
     void registerNotificationBackgroundTaskAsync().catch((error: unknown) => {
       console.warn('Notification background task registration failed', error);
     });
+  }, [isDatabaseReady]);
+
+  useEffect(() => {
+    if (!isDatabaseReady) {
+      return;
+    }
+    // The medicine catalogue that the app carries goes into SQLite once, in
+    // the background. It needs the database and nothing else: no sign-in, no
+    // shop, no network. It is asked for again when a restore has made the
+    // database ready again; a phone that has the catalogue answers after
+    // three small queries. Never rejects, and reports how it ended itself.
+    void startCatalogLoad();
   }, [isDatabaseReady]);
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { EnvironmentRefusalError } from '../config/environmentPolicy';
 import { catalog } from '../i18n/catalog';
 
-const boot = vi.hoisted(() => ({ error: undefined as Error | undefined, locale: 'en' as 'en' | 'bn', auth: vi.fn(), sync: vi.fn(), billing: vi.fn(), notifications: vi.fn(), cleanup: vi.fn(), recovery: vi.fn(), retry: vi.fn() }));
+const boot = vi.hoisted(() => ({ error: undefined as Error | undefined, locale: 'en' as 'en' | 'bn', auth: vi.fn(), sync: vi.fn(), billing: vi.fn(), notifications: vi.fn(), cleanup: vi.fn(), recovery: vi.fn(), retry: vi.fn(), catalog: vi.fn() }));
 const view = ({ children }: { children?: ReactNode }) => createElement('div', null, children);
 vi.mock('react-native', () => ({ AppState: { currentState: 'active', addEventListener: vi.fn() } }));
 vi.mock('expo-router', () => ({ Stack: () => createElement('div', null, 'navigator') }));
@@ -22,6 +22,7 @@ vi.mock('../sync', () => ({ startSyncEngine: boot.sync, stopSyncEngine: vi.fn() 
 vi.mock('../sync/billingHydration', () => ({ startBillingHydration: boot.billing, stopBillingHydration: vi.fn() }));
 vi.mock('../sync/connectivity', () => ({ subscribeToReconnect: vi.fn() }));
 vi.mock('../native/notifications', () => ({ registerNotificationBackgroundTaskAsync: boot.notifications, runNotificationChecks: boot.notifications, syncClosingTimeScheduleAsync: boot.notifications }));
+vi.mock('../services/catalogStart', () => ({ startCatalogLoad: boot.catalog }));
 vi.mock('../state/switchShop', () => ({ revalidateOfflineSelectedShop: vi.fn() }));
 vi.mock('../state/signOutDevice', () => ({ CredentialCleanupError: class extends Error {}, enforceSessionAuthority: boot.cleanup, readSessionAuthorityDeadlineMs: vi.fn(), retryCloudCredentialCleanup: boot.cleanup }));
 vi.mock('../state/switchUser', () => ({ switchUser: boot.cleanup }));
@@ -42,7 +43,7 @@ describe('localized environment refusal before normal/recovery startup', () => {
     render(createElement(RootLayout));
     expect(screen.getByText(catalog[locale].environmentDataBlockedTitle, { exact: false })).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull(); expect(screen.queryByText('navigator')).toBeNull();
-    for (const call of [boot.auth, boot.sync, boot.billing, boot.notifications, boot.cleanup, boot.recovery]) expect(call).not.toHaveBeenCalled();
+    for (const call of [boot.auth, boot.sync, boot.billing, boot.notifications, boot.cleanup, boot.recovery, boot.catalog]) expect(call).not.toHaveBeenCalled();
   });
   test.each(['configuration-invalid', 'native-identity-invalid'] as const)('%s renders safe configuration copy', code => {
     boot.locale = 'en'; boot.error = new EnvironmentRefusalError(code);
@@ -65,7 +66,7 @@ describe('localized environment refusal before normal/recovery startup', () => {
     expect(buttons.map(button => button.textContent)).toEqual([catalog[locale].retry]);
     fireEvent.click(buttons[0]!);
     expect(boot.retry).toHaveBeenCalledOnce();
-    for (const call of [boot.auth, boot.sync, boot.billing, boot.notifications, boot.cleanup, boot.recovery]) expect(call).not.toHaveBeenCalled();
+    for (const call of [boot.auth, boot.sync, boot.billing, boot.notifications, boot.cleanup, boot.recovery, boot.catalog]) expect(call).not.toHaveBeenCalled();
     expect(screen.queryByText('navigator')).toBeNull();
   });
 });

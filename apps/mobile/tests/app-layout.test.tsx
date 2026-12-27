@@ -63,6 +63,7 @@ const native = vi.hoisted(() => ({
   enforceSessionAuthority: vi.fn(async () => ({ status: 'confirmed', reason: 'claims_match' })),
   readSessionAuthorityDeadlineMs: vi.fn(() => Date.now() + 604_800_000),
   retryCloudCredentialCleanup: vi.fn(async () => true),
+  startCatalogLoad: vi.fn(async () => undefined),
 }));
 
 vi.mock('react-native', () => ({
@@ -164,6 +165,9 @@ vi.mock('../native/notifications', () => ({
   runOversellAlertCheck: vi.fn(async () => undefined),
   syncClosingTimeScheduleAsync: native.syncClosingTimeScheduleAsync,
 }));
+// The load of the medicine catalogue has its own tests
+// (services/catalogStart.test.ts). Here only WHEN the layout asks for it.
+vi.mock('../services/catalogStart', () => ({ startCatalogLoad: native.startCatalogLoad }));
 vi.mock('../sync/supabaseClient', () => ({
   handleAppStateChangeForAuthRefresh: native.handleAppStateChangeForAuthRefresh,
   get isSupabaseConfigured() {
@@ -257,6 +261,68 @@ describe('database boot recovery gate', () => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+// The catalogue that the app carries is loaded into SQLite in the background.
+// The load needs the database and nothing else: no sign-in, no shop, no
+// network. So it starts with the database, and with the database again when a
+// restore has put another file in its place.
+describe('the medicine catalogue load starts with the database', () => {
+  it('starts once when the database is ready, with nobody signed in', () => {
+    render(createElement(RootLayout));
+
+    expect(native.startCatalogLoad).toHaveBeenCalledTimes(1);
+    expect(native.startCatalogLoad).toHaveBeenCalledWith();
+  });
+
+  it('does not start while the database cannot be opened', () => {
+    databaseGate.isReady = false;
+    databaseGate.error = new DatabaseKeyUnrecoverableError('missing-key');
+
+    render(createElement(RootLayout));
+
+    expect(native.startCatalogLoad).not.toHaveBeenCalled();
+  });
+
+  it('does not start while the database is still being opened', () => {
+    databaseGate.isReady = false;
+
+    render(createElement(RootLayout));
+
+    expect(native.startCatalogLoad).not.toHaveBeenCalled();
+  });
+
+  it('starts when a restore has made the database ready', () => {
+    databaseGate.isReady = false;
+    databaseGate.error = new DatabaseKeyUnrecoverableError('missing-key');
+    const view = render(createElement(RootLayout));
+
+    databaseGate.isReady = true;
+    databaseGate.error = undefined;
+    view.rerender(createElement(RootLayout));
+
+    expect(native.startCatalogLoad).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts again when the database is ready again after it was not', () => {
+    const view = render(createElement(RootLayout));
+
+    databaseGate.isReady = false;
+    view.rerender(createElement(RootLayout));
+    databaseGate.isReady = true;
+    view.rerender(createElement(RootLayout));
+
+    expect(native.startCatalogLoad).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not start again when the layout is only drawn again', async () => {
+    const view = render(createElement(RootLayout));
+
+    await act(async () => { useSessionStore.getState().login(OWNER); await promiseTick(); });
+    view.rerender(createElement(RootLayout));
+
+    expect(native.startCatalogLoad).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('a build with no Supabase configuration fails visibly', () => {
