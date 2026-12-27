@@ -787,11 +787,10 @@ export async function getCustomerCreditDetail(
 
 // B3 Group 4 (CP-5) — used only by native/notifications.ts's background
 // checker, which has already confirmed the persisted session's own shop
-// before calling this. Not permission-gated for the same reason
-// runLowStockCheck's listMedicines/listBatchesForMedicine calls aren't: it
-// never renders to a screen, it only decides whether to write a notification
-// row, and that row's own visibility is gated on READ by
-// db/notifications.ts's REQUIRED_PERMISSION map. Reuses the exact expression
+// before calling this. Not permission-gated: it never renders to a screen, it
+// only decides whether to write a notification row, and that row's own
+// visibility is gated on READ by db/notifications.ts's REQUIRED_PERMISSION
+// map. Reuses the exact expression
 // getCustomerListTotals/getCustomerCreditDetail/ownerDashboard.getCreditSummary
 // all share (contract §5.3) — a second definition here would be exactly the
 // class of bug (W-1/W-2) this plan already caught once.

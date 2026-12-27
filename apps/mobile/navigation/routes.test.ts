@@ -45,6 +45,14 @@ describe('B1 routes', () => {
     expect(MORE_ROUTES.find((route) => route.key === 'multi-shop')?.href).toBe(MULTI_SHOP_HREF);
   });
   it('guards scan and deep links by exact permission', () => { expect(canAccessPath(cashier, '/scan')).toBe(true); expect(canAccessPath({ ...cashier, permissions: { sale_entry: false } }, '/scan')).toBe(false); expect(canAccessPath(cashier, '/reports/report')).toBe(false); expect(canAccessPath(manager, '/reports/report')).toBe(true); });
+  it('keeps the stock page closed to a seller whose "View Stock" is off, and selling open', () => {
+    // Founder 2026-12-27 (migration 53): such a seller's phone now holds the
+    // medicines and batches, because a sale cannot be stored without them. The
+    // stock page stays the owner's to give.
+    const seller: Session = { ...cashier, permissions: { ...PERMISSION_PRESETS.cashier, inventory_view: false } };
+    expect(['/sale', '/scan', '/inventory'].map((path) => canAccessPath(seller, path))).toEqual([true, true, false]);
+    expect(canAccessPath(cashier, '/inventory')).toBe(true);
+  });
   it('uses exact More visibility/order', () => {
     // H-6: 'sync-conflicts' is visible to EVERY role, including a cashier who
     // otherwise sees no More entries at all. Deliberate — a conflict notice is

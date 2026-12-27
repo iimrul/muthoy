@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   } | null,
   authority: vi.fn(async () => ({ status: "confirmed", reason: "claims_match" })),
   activeRole: "owner" as "owner" | "staff" | null,
-  activePermissions: {} as Partial<Record<"credit_view" | "inventory_view", boolean>>,
+  activePermissions: {} as Partial<Record<"credit_view" | "inventory_view" | "expiry_manage", boolean>>,
   medicines: [] as {
     medicineId: string;
     name: string;
@@ -475,6 +475,84 @@ describe("runNotificationChecks", () => {
     expect(expiryRows).toHaveLength(1);
     expect(expiryRows[0]!.severity).toBe("critical");
     expect(expiryRows[0]!.body).toContain("expires in 7 days");
+  });
+
+  // Since migration 53 (founder, 2026-12-27) whoever sells has the medicines and
+  // batches on their phone, whatever "View Stock" says. That the data is there is
+  // no longer a reason to show it.
+  describe("low-stock and expiry banners for a staff member", () => {
+    const alerts = (): string[] => mocks.rows.map((row) => row.type).sort();
+    const signIn = (role: "owner" | "staff"): void => {
+      mocks.session = { shopId: "shop-1", userId: `${role}-1`, role };
+      mocks.activeRole = role;
+    };
+
+    beforeEach(() => {
+      signIn("staff");
+      mocks.closingHour = 23; // no cash summary among them
+      mocks.medicines = [
+        { medicineId: "med-1", name: "Napa", totalStock: 4, threshold: 5 },
+      ];
+      mocks.batches.set("med-1", [
+        {
+          id: "batch-1",
+          medicineId: "med-1",
+          batchNo: "B1",
+          expiryDate: "2026-08-19",
+          quantityAvailable: 4,
+          salePrice: 1000,
+        },
+      ]);
+    });
+
+    it.each([
+      { may: "view stock", permissions: {}, expected: ["expiry", "low_stock"] },
+      { may: "only sell", permissions: { inventory_view: false }, expected: [] },
+      { may: "sell and manage expiry", permissions: { inventory_view: false, expiry_manage: true }, expected: ["expiry"] },
+    ])("are $expected when they may $may", async ({ permissions, expected }) => {
+      mocks.activePermissions = permissions;
+      await runNotificationChecks("shop-1");
+      expect(alerts()).toEqual(expected);
+      expect(mocks.scheduled).toHaveBeenCalledTimes(expected.length);
+    });
+
+    it("are kept for the next person on the same phone who may see them", async () => {
+      mocks.activePermissions = { inventory_view: false };
+      await runNotificationChecks("shop-1");
+      expect(alerts()).toEqual([]);
+
+      signIn("owner");
+      await runNotificationChecks("shop-1");
+      expect(alerts()).toEqual(["expiry", "low_stock"]);
+      expect(mocks.scheduled).toHaveBeenCalledTimes(2);
+    });
+
+    it("are not shown to an account that is locked or switched off", async () => {
+      mocks.activeRole = null;
+      await runNotificationChecks("shop-1");
+      expect(alerts()).toEqual([]);
+      expect(mocks.scheduled).not.toHaveBeenCalled();
+    });
+
+    it("tell the owner of a second drop, also when only a seller was signed in while the stock was back up", async () => {
+      mocks.batches.clear();
+      signIn("owner");
+      await runNotificationChecks("shop-1");
+      expect(alerts()).toEqual(["low_stock"]);
+
+      signIn("staff");
+      mocks.activePermissions = { inventory_view: false };
+      for (const totalStock of [5, 4]) {
+        mocks.medicines[0]!.totalStock = totalStock;
+        await runNotificationChecks("shop-1");
+      }
+      expect(alerts()).toEqual(["low_stock"]);
+
+      signIn("owner");
+      await runNotificationChecks("shop-1");
+      expect(alerts()).toEqual(["low_stock", "low_stock"]);
+      expect(mocks.scheduled).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("never creates a cash summary for staff, but creates one owner row per day", async () => {

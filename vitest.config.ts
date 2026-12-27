@@ -549,6 +549,10 @@ export default defineConfig({
       "backend/supabase/pgtest/sync-pull-sends-parents.pgtest.ts",
       // The same from the phone's side: the app's own pull code and SQLite.
       "backend/supabase/pgtest/sync-pull-real-phone.pgtest.ts",
+      // Migration 53: whoever sells gets the medicines and the batches, also with
+      // "View Stock" switched off (founder 2026-12-27). All 256 ways an owner can
+      // set the eight switches that decide what a phone is sent.
+      "backend/supabase/pgtest/sellers-get-medicines.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

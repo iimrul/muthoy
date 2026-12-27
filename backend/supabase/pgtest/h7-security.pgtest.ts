@@ -360,20 +360,24 @@ describe('H-1: the Edge pull sends exactly what RLS would show', () => {
     }
   });
 
-  it('matches for a Staff member holding an unusual permission mix', async () => {
+  it.each([
+    ['collects dues but neither sells nor sees the stock', { sales: false, credit_management: true, inventory_view: false }, []],
+    // Migration 53: whoever sells is sent what there is to sell.
+    ['sells but may not see the stock', { inventory_view: false }, ['batches', 'medicines']],
+  ])('matches for a Staff member who %s', async (_label, mix, stock) => {
     // The parity rule has to hold for grants nobody anticipated, not just the
     // two presets. credit_management without sales is exactly the sort of
     // combination an owner produces with the permission checkboxes.
-    await h.exec(`
-      insert into user_permissions (id, shop_id, user_id, key, allowed, created_at, updated_at) values
-        ('cc000000-0000-4000-8000-000000000010', '${SHOP_A}', '${STAFF_A}', 'sales', false, '${T0}', '${T0}'),
-        ('cc000000-0000-4000-8000-000000000011', '${SHOP_A}', '${STAFF_A}', 'credit_management', true, '${T0}', '${T0}'),
-        ('cc000000-0000-4000-8000-000000000012', '${SHOP_A}', '${STAFF_A}', 'inventory_view', false, '${T0}', '${T0}');
-    `);
+    await h.exec(Object.entries(mix).map(([key, allowed]) => `
+      insert into user_permissions (id, shop_id, user_id, key, allowed, created_at, updated_at)
+        values (gen_random_uuid(), '${SHOP_A}', '${STAFF_A}', '${key}', ${allowed}, '${T0}', '${T0}');`).join(''));
+    const sent: string[] = [];
     for (const table of PARITY_TABLES) {
-      expect(await pullVisibleIds(STAFF_A, table), table)
-        .toEqual(await rlsVisibleIds(STAFF_A, table));
+      const ids = await pullVisibleIds(STAFF_A, table);
+      expect(ids, table).toEqual(await rlsVisibleIds(STAFF_A, table));
+      if (ids.length > 0) sent.push(table);
     }
+    expect(['batches', 'medicines'].filter((table) => sent.includes(table))).toEqual(stock);
   });
 
   it("shows a Staff member their OWN sale but not a colleague's", async () => {

@@ -116,6 +116,8 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261226000000_admin_medicine_upload.sql',
   // Migration 52: a page of the pull brings along the rows it points at.
   '20261227000000_sync_pull_sends_parents.sql',
+  // Migration 53: whoever sells gets the medicines and the batches.
+  '20261227010000_sellers_get_medicines.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //
