@@ -19,32 +19,18 @@
 // shop's medicines, batches and stock cannot be touched even by mistake.
 
 import { sql } from "drizzle-orm";
-import { medicineSearchKeys } from "@muthoy/utils";
 import { db } from "./client";
 import { requireOwner } from "./auth";
 import { medicineCatalog, medicineCatalogImports } from "./schema";
-import { catalogRowId } from "./medicineCatalog";
-import { uuidV5 } from "../domain/deterministicId";
+import { prepareCatalogRow } from "../domain/catalogRow";
+import type { CatalogRow, CatalogRowFields } from "../domain/catalogRow";
 import { generateId } from "../native/id";
 
 /** Rows per transaction. Bounds both retained objects and transaction size. */
 const CHUNK_SIZE = 500;
 
-/** Namespace for row checksums — reuses uuidV5 rather than adding a hash. */
-const CHECKSUM_NAMESPACE = "3d8f1b6c-2e47-5a90-b1c3-0f9e8d7a6b54";
-
 /** One record as it appears in the JSONL file. Every field but the brand is optional. */
-export interface MedicineCatalogRecord {
-  brandName: string;
-  brandNameBn?: string | null;
-  genericName?: string | null;
-  genericNameBn?: string | null;
-  manufacturer?: string | null;
-  manufacturerBn?: string | null;
-  strength?: string | null;
-  dosageForm?: string | null;
-  packSize?: string | null;
-}
+export type MedicineCatalogRecord = CatalogRowFields;
 
 export interface MedicineCatalogImportResult {
   importId: string;
@@ -82,100 +68,72 @@ function toRecord(value: unknown): MedicineCatalogRecord | null {
   };
 }
 
-interface PreparedRow {
-  id: string;
-  brandName: string;
-  brandNameBn: string | null;
-  genericName: string | null;
-  genericNameBn: string | null;
-  manufacturer: string | null;
-  manufacturerBn: string | null;
-  strength: string | null;
-  dosageForm: string | null;
-  packSize: string | null;
-  searchKey: string;
+/** A catalogue row plus where it came from and when it was written. */
+export interface StoredCatalogRow extends CatalogRow {
   source: string;
   sourceVersion: string;
-  rowChecksum: string;
   createdAt: string;
   updatedAt: string;
 }
 
+/** What rows are written through: a transaction, or the database inside one the caller opened. */
+export type CatalogWriter = Pick<typeof db, "insert">;
+
+/**
+ * The id, search key and checksum come from domain/catalogRow.ts, the same
+ * code the PC script runs when it prepares a catalogue file. null means the
+ * record's names fold to nothing, so no search could find it.
+ */
 function prepare(
   record: MedicineCatalogRecord,
   source: string,
   sourceVersion: string,
   now: string,
-): PreparedRow | null {
-  // Every name field feeds the one folded key, so an English, Bangla or
-  // Banglish query all reach this row. A record whose names fold to nothing is
-  // unreachable by search and is rejected rather than stored unfindable.
-  const searchKey = medicineSearchKeys([
-    record.brandName,
-    record.brandNameBn,
-    record.genericName,
-    record.genericNameBn,
-    record.manufacturer,
-    record.manufacturerBn,
-    record.strength,
-  ]);
-  if (!searchKey) return null;
-
-  const checksumInput = [
-    record.brandName, record.brandNameBn, record.genericName, record.genericNameBn,
-    record.manufacturer, record.manufacturerBn, record.strength, record.dosageForm,
-    record.packSize,
-  ].map((part) => part ?? "").join("\u0000");
-
-  return {
-    id: catalogRowId(record),
-    brandName: record.brandName,
-    brandNameBn: record.brandNameBn ?? null,
-    genericName: record.genericName ?? null,
-    genericNameBn: record.genericNameBn ?? null,
-    manufacturer: record.manufacturer ?? null,
-    manufacturerBn: record.manufacturerBn ?? null,
-    strength: record.strength ?? null,
-    dosageForm: record.dosageForm ?? null,
-    packSize: record.packSize ?? null,
-    searchKey,
-    source,
-    sourceVersion,
-    rowChecksum: uuidV5(CHECKSUM_NAMESPACE, checksumInput),
-    createdAt: now,
-    updatedAt: now,
-  };
+): StoredCatalogRow | null {
+  const row = prepareCatalogRow(record);
+  if (!row) return null;
+  return { ...row, source, sourceVersion, createdAt: now, updatedAt: now };
 }
 
-/** One chunk, one transaction. Idempotent by deterministic id. */
-function writeChunk(rows: readonly PreparedRow[]): void {
+/**
+ * Writes rows inside the caller's transaction. Idempotent by deterministic id:
+ * a row that is there already is updated in place and keeps its `created_at`.
+ * The loader of the file built into the app (db/medicineCatalogLoad.ts) writes
+ * through this too, so both paths store a row the same way. That loader tells
+ * the rows of one load from older rows by `updated_at`, so a row that is
+ * written again must get the new `updated_at`.
+ */
+export function upsertCatalogRows(tx: CatalogWriter, rows: readonly StoredCatalogRow[]): void {
+  for (const row of rows) {
+    tx.insert(medicineCatalog)
+      .values(row)
+      .onConflictDoUpdate({
+        target: medicineCatalog.id,
+        set: {
+          brandName: row.brandName,
+          brandNameBn: row.brandNameBn,
+          genericName: row.genericName,
+          genericNameBn: row.genericNameBn,
+          manufacturer: row.manufacturer,
+          manufacturerBn: row.manufacturerBn,
+          strength: row.strength,
+          dosageForm: row.dosageForm,
+          packSize: row.packSize,
+          searchKey: row.searchKey,
+          source: row.source,
+          sourceVersion: row.sourceVersion,
+          rowChecksum: row.rowChecksum,
+          updatedAt: row.updatedAt,
+        },
+      })
+      .run();
+  }
+}
+
+/** One chunk, one transaction. */
+function writeChunk(rows: readonly StoredCatalogRow[]): void {
   if (rows.length === 0) return;
-  db.transaction((tx) => {
-    for (const row of rows) {
-      tx.insert(medicineCatalog)
-        .values(row)
-        .onConflictDoUpdate({
-          target: medicineCatalog.id,
-          set: {
-            brandName: row.brandName,
-            brandNameBn: row.brandNameBn,
-            genericName: row.genericName,
-            genericNameBn: row.genericNameBn,
-            manufacturer: row.manufacturer,
-            manufacturerBn: row.manufacturerBn,
-            strength: row.strength,
-            dosageForm: row.dosageForm,
-            packSize: row.packSize,
-            searchKey: row.searchKey,
-            source: row.source,
-            sourceVersion: row.sourceVersion,
-            rowChecksum: row.rowChecksum,
-            updatedAt: row.updatedAt,
-          },
-        })
-        .run();
-    }
-  });
+  db.transaction((tx) => upsertCatalogRows(tx, rows));
 }
 
 interface PreviousProgress {
@@ -276,7 +234,7 @@ export async function importMedicineCatalog(input: {
   // in the 600-row crash test, which is how this was found.
   let flushedLines = resumed.lineCursor;
   let rejected = 0;
-  let chunk: PreparedRow[] = [];
+  let chunk: StoredCatalogRow[] = [];
 
   const flush = (): void => {
     writeChunk(chunk);

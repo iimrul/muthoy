@@ -132,6 +132,26 @@ describe('W2-02 import', () => {
     expect(shopTableSnapshot()).toBe(before);
   });
 
+  it('stores the id, search key and row checksum that the written recipe gives', () => {
+    // The expected values come from outside this code. The names were folded
+    // by hand ("Example Pharma" -> "example farma"; the Bangla brand folds to
+    // the same "napa", so it is not repeated; "tablet" is the dosage form; the
+    // joined-up strength and brand add nothing, they are joined up already),
+    // and the two UUIDs were made with Python's uuid.uuid5 from the namespaces
+    // in the code. A change to the fold, the field order, a joiner or a
+    // namespace must fail here: the PC that prepares the catalogue file and
+    // every phone have to agree on them.
+    const row = sqlite
+      .prepare(`SELECT id, search_key, row_checksum FROM medicine_catalog WHERE brand_name = 'Napa'`)
+      .get();
+
+    expect(row).toEqual({
+      id: 'ae915937-fe2e-5387-9da1-915352fa8bc5',
+      search_key: 'napa paracetamol example farma 500mg tablet',
+      row_checksum: '76808e08-1c0d-5428-9420-dc46e5722274',
+    });
+  });
+
   it('is idempotent: re-importing the same products does not duplicate rows', async () => {
     const id = catalogRowId({ brandName: 'Napa', strength: '500mg', dosageForm: 'Tablet', manufacturer: 'Example Pharma' });
     expect(await getCatalogEntry(id)).not.toBeNull();
@@ -238,6 +258,349 @@ describe('W2-03 search across English, Bangla and Banglish', () => {
   it('treats FTS operators a user might type as literal text, not syntax', async () => {
     await expect(searchCatalog('Napa" OR 1=1 --')).resolves.toBeInstanceOf(Array);
     await expect(searchCatalog('NEAR(')).resolves.toBeInstanceOf(Array);
+  });
+});
+
+describe('Catalogue search finds what people type', () => {
+  // Made-up products, shaped like real catalogue rows. No other row of this
+  // file's database holds a word that begins with "zef" or "zclox".
+  const EXAMPLE = 'Example Pharma Ltd.';
+  const ZEF_FAMILY = [
+    { brandName: 'Zef', genericName: 'Zefadroxil', manufacturer: EXAMPLE, strength: '250 mg', dosageForm: 'Capsule' },
+    { brandName: 'Zef', genericName: 'Zefadroxil', manufacturer: EXAMPLE, strength: '500 mg', dosageForm: 'Tablet' },
+    { brandName: 'Zef', genericName: 'Zefadroxil', manufacturer: EXAMPLE, strength: '125 mg/5 ml', dosageForm: 'Syrup' },
+    { brandName: 'Zef Extra', genericName: 'Zefadroxil + Caffeine', manufacturer: EXAMPLE, strength: '500 mg + 65 mg', dosageForm: 'Tablet' },
+    { brandName: 'Zefa', genericName: 'Zefadroxil', manufacturer: 'Other Labs', strength: '500 mg', dosageForm: 'Capsule' },
+    { brandName: 'Zefadol', genericName: 'Zefadroxil', manufacturer: 'Other Labs', strength: '500 mg', dosageForm: 'Tablet' },
+    { brandName: 'Zefix', genericName: 'Zefixime', manufacturer: 'Other Labs', strength: '200 mg', dosageForm: 'Capsule' },
+    { brandName: 'Z-Clox', genericName: 'Cloxacillin', manufacturer: EXAMPLE, strength: '500 mg', dosageForm: 'Capsule' },
+  ];
+  // 60 products of other brands whose generic and maker both begin with "zef":
+  // more matches than one screen of results holds.
+  const OTHER_BRANDS = Array.from({ length: 60 }, (_, index) => ({
+    brandName: `Filler ${index}`,
+    genericName: 'Zefadroxil + Zefixime',
+    manufacturer: 'Zefron Laboratories Ltd.',
+    strength: `${index + 1} mg`,
+    dosageForm: 'Tablet',
+  }));
+
+  // More made-up products, for the order of the results. None holds a word
+  // that begins with "zef" or with "e".
+  const OTHER = 'Other Labs';
+  const ORDER_CASES = [
+    // The generic of the plain brand begins with the letter typed next.
+    { brandName: 'Rumo', genericName: 'Pontamol Sulfate', manufacturer: OTHER, strength: '500 mg', dosageForm: 'Tablet' },
+    { brandName: 'Rumo Plus', genericName: 'Pontamol Sulfate + Caffeine', manufacturer: OTHER, strength: '500 mg + 65 mg', dosageForm: 'Tablet' },
+    // A brand that carries the name of its generic.
+    { brandName: 'Rumo Pontamol', genericName: 'Pontamol Sulfate', manufacturer: OTHER, strength: '250 mg', dosageForm: 'Tablet' },
+    // A brand with a hyphen among brands that begin with the same letters.
+    { brandName: 'Vet-A', genericName: 'Vetinol', manufacturer: OTHER, strength: '10 mg', dosageForm: 'Capsule' },
+    { brandName: 'Veta', genericName: 'Vetinol', manufacturer: OTHER, strength: '10 mg', dosageForm: 'Capsule' },
+    { brandName: 'Vetal', genericName: 'Vetinol', manufacturer: OTHER, strength: '10 mg', dosageForm: 'Capsule' },
+    { brandName: 'Vetamol', genericName: 'Vetinol', manufacturer: OTHER, strength: '10 mg', dosageForm: 'Capsule' },
+    // The key of the plain brand ends in its dosage form, "pastil".
+    { brandName: 'Nilo', genericName: 'Nilocin', manufacturer: OTHER, dosageForm: 'Pastil' },
+    { brandName: 'Dol3', genericName: 'Nilocin', manufacturer: OTHER, dosageForm: 'Pastil' },
+    // A brand with a hyphen that, typed as one word, reads as its generic does.
+    { brandName: 'Dal-In', genericName: 'Dalin', manufacturer: OTHER, dosageForm: 'Pastil' },
+    { brandName: 'Pastil Forte', genericName: 'Nilocin', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Capsule' },
+    // Rows that hold nothing but a brand.
+    { brandName: 'Sumo' },
+    { brandName: 'Sumo Plus' },
+    // A brand that reads shorter than it is written ("thesh" reads "tes"), a
+    // brand of two words, and a brand that runs those two words together.
+    { brandName: 'Thesh', genericName: 'Parmol', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Tablet' },
+    { brandName: 'Tes Plus', genericName: 'Dalin', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Tablet' },
+    { brandName: 'Tesplusin', genericName: 'Dalin', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Tablet' },
+    // A brand with two marks, a shorter brand that begins with its letters,
+    // and a brand that begins with its last letter.
+    { brandName: 'Lo-Ren X', genericName: 'Dalin', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Tablet' },
+    { brandName: 'Lorenxa', genericName: 'Dalin', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Tablet' },
+    { brandName: 'Xelo', genericName: 'Dalin', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Tablet' },
+    // Two brands that begin with "kali", the shorter one a poor match for
+    // "kali drop" and the longer one a good match, and a brand that does not
+    // begin with it and holds both words more often than either.
+    { brandName: 'Kalimax', genericName: 'Nilocin Hydrochloride Monohydrate', manufacturer: OTHER, strength: '5 mg', dosageForm: 'Drop' },
+    { brandName: 'Kalimaxin', genericName: 'Kalium', manufacturer: 'Kali Drop Labs', dosageForm: 'Drop' },
+    { brandName: 'Dropkali', genericName: 'Kalium', manufacturer: 'Kali Drop Labs', dosageForm: 'Drop' },
+    // A brand in Bangla letters, whose key ends in its dosage form, "bolun",
+    // and a brand that begins with that word.
+    { brandName: 'কমলা', genericName: 'Dalin', manufacturer: OTHER, dosageForm: 'Bolun' },
+    { brandName: 'Bolun Max', genericName: 'Dalin', manufacturer: OTHER },
+    // A brand with a hyphen, and a brand of two words whose first word is the
+    // first brand typed as one word.
+    { brandName: 'Gan-Ol', genericName: 'Tonalin', manufacturer: OTHER },
+    { brandName: 'Ganol Tonic', genericName: 'Dalin', manufacturer: OTHER },
+  ];
+
+  beforeAll(async () => {
+    await importMedicineCatalog({
+      shopId: 'shop', actorUserId: 'owner', source: 'find', sourceVersion: '1',
+      fileChecksum: 'file-find',
+      readLines: lines(
+        [...OTHER_BRANDS, ...ZEF_FAMILY, ...ORDER_CASES].map((fields) => JSON.stringify(fields)),
+      ),
+    });
+  });
+
+  it('shows the typed brand first, then longer brands, then every other match', async () => {
+    const names = (await searchCatalog('Zef')).map((row) => row.name);
+
+    // "Zef" itself, then the brand whose first word is "Zef", then brands that
+    // only begin with those letters, shortest first (not in a-b-c order, which
+    // would put Zefadol before Zefix).
+    expect(names.slice(0, 7)).toEqual(['Zef', 'Zef', 'Zef', 'Zef Extra', 'Zefa', 'Zefix', 'Zefadol']);
+    // The rest of the screen is other brands that match through the generic.
+    expect(names).toHaveLength(50);
+    expect(names.slice(7).every((name) => name.startsWith('Filler '))).toBe(true);
+  });
+
+  it('keeps a brand that begins with the first word above the other matches: "zef tablet"', async () => {
+    // 60 other brands are tablets with "zef" in the generic; Zefadol must not
+    // sink below them, where the 50-row screen would cut it off.
+    const names = (await searchCatalog('zef tablet')).map((row) => row.name);
+
+    expect(names.slice(0, 3)).toEqual(['Zef', 'Zef Extra', 'Zefadol']);
+    expect(names.slice(3).every((name) => name.startsWith('Filler '))).toBe(true);
+  });
+
+  it('orders the same way for capitals and for the Banglish spelling', async () => {
+    const typedInCapitals = (await searchCatalog('ZEF')).map((row) => row.id);
+    const typedWithJ = (await searchCatalog('jef')).map((row) => row.id);
+
+    expect(typedInCapitals).toEqual((await searchCatalog('Zef')).map((row) => row.id));
+    expect(typedWithJ).toEqual(typedInCapitals);
+  });
+
+  it('finds a product by its brand and its dosage form', async () => {
+    const results = await searchCatalog('zef syrup');
+
+    expect(results.map((row) => [row.name, row.dosageForm])).toEqual([['Zef', 'Syrup']]);
+  });
+
+  it('finds a strength that is typed without its space, the brand of the first word in front', async () => {
+    const results = await searchCatalog('zef 500mg');
+
+    // No brand begins with "zef 500mg", so the first typed word decides: the
+    // brands whose first word is "Zef", shortest first, then the brands that
+    // only begin with those letters.
+    expect(results.map((row) => row.name)).toEqual(['Zef', 'Zef Extra', 'Zefa', 'Zefadol']);
+    expect(results[0]?.strength).toBe('500 mg');
+  });
+
+  it('follows the typing: "zef ex" puts Zef Extra before the plain Zef rows', async () => {
+    // The plain Zef rows match too, through their maker "Example ...".
+    const names = (await searchCatalog('zef ex')).map((row) => row.name);
+
+    expect(names).toEqual(['Zef Extra', 'Zef', 'Zef', 'Zef']);
+  });
+
+  it('finds a brand with a hyphen when it is typed as one word', async () => {
+    expect((await searchCatalog('zclox')).map((row) => row.name)).toEqual(['Z-Clox']);
+  });
+
+  it('puts a brand of two words first when both words are typed', async () => {
+    expect((await searchCatalog('zef extra'))[0]?.name).toBe('Zef Extra');
+  });
+
+  it('ranks by relevance alone when the fold cannot read what was typed', async () => {
+    // "é" folds to nothing, so the raw text is searched, and the index reads it
+    // as a word that begins with "e". "Zef Extra" is the one brand with such a
+    // word; many shorter brands match only through the maker "Example ...".
+    // With nothing readable typed, "begins with what was typed" means nothing,
+    // so the shorter brands must not be pulled in front.
+    expect((await searchCatalog('é'))[0]?.name).toBe('Zef Extra');
+  });
+
+  it('puts the brands that go on as typed before a shorter brand whose generic begins with the next letter', async () => {
+    // The key of the plain Rumo reads "rumo pontamol ...", so it too begins
+    // with "rumo p", but its brand ended before the "p".
+    const names = (await searchCatalog('rumo p')).map((row) => row.name);
+
+    expect(names).toEqual(['Rumo Plus', 'Rumo Pontamol', 'Rumo']);
+  });
+
+  it('puts the brand that holds every typed word before a shorter brand whose generic is the second word', async () => {
+    const names = (await searchCatalog('rumo pontamol')).map((row) => row.name);
+
+    expect(names).toEqual(['Rumo Pontamol', 'Rumo', 'Rumo Plus']);
+  });
+
+  it('puts a brand with a hyphen, typed as one word, above the longer brands that begin with those letters', async () => {
+    const names = (await searchCatalog('veta')).map((row) => row.name);
+
+    expect(names).toEqual(['Veta', 'Vet-A', 'Vetal', 'Vetamol']);
+  });
+
+  it('does not take the last word of a key for a brand typed as one word', async () => {
+    // The key of Nilo ends in "pastil", its dosage form, and so does the key
+    // of Dol3, a brand with a digit in it and no mark. The key of Dal-In, a
+    // brand with a mark, ends in "dalin", the brand typed as one word, though
+    // its generic reads the same. Only the brand that begins with the typed
+    // word goes to the top. Of the rest, Dol3 and Nilo are equal matches and
+    // come in a-b-c order; Dal-In holds more words, so it is the weakest.
+    const names = (await searchCatalog('pastil')).map((row) => row.name);
+
+    expect(names).toEqual(['Pastil Forte', 'Dol3', 'Nilo', 'Dal-In']);
+  });
+
+  it('puts a row that holds only the typed brand before a longer brand', async () => {
+    const names = (await searchCatalog('sumo')).map((row) => row.name);
+
+    expect(names).toEqual(['Sumo', 'Sumo Plus']);
+  });
+
+  it('reads the first eight words of what was typed and no more', async () => {
+    // Rumo Plus holds all eight. No row holds the ninth.
+    const eightAndOneMore = 'rumo plus pontamol sulfate caffeine other labs tablet nothing';
+
+    expect((await searchCatalog(eightAndOneMore)).map((row) => row.name)).toEqual(['Rumo Plus']);
+  });
+
+  it('still reads the eighth word', async () => {
+    const eighthIsNotThere = 'rumo plus pontamol sulfate caffeine other labs nothing';
+
+    expect(await searchCatalog(eighthIsNotThere)).toEqual([]);
+  });
+
+  it('does not fail on a paste far longer than any name', async () => {
+    const names = (await searchCatalog('rumo '.repeat(12000))).map((row) => row.name);
+
+    expect(names).toEqual(['Rumo', 'Rumo Plus', 'Rumo Pontamol']);
+  });
+
+  it('finds nothing, without failing, when only a NUL character was typed', async () => {
+    expect(await searchCatalog('\u0000')).toEqual([]);
+  });
+
+  it('puts the brand that goes on as typed before a brand as long as the typed text whose generic begins with the next letter', async () => {
+    // "Thesh" is read "tes", so its key "tes parmol ..." begins with "tes p"
+    // too, and the brand is five characters long, as "tes p" is. A brand that
+    // begins with the typed text and goes on is longer than that text.
+    const names = (await searchCatalog('tes p')).map((row) => row.name);
+
+    expect(names).toEqual(['Tes Plus', 'Thesh']);
+  });
+
+  it('puts a brand of two words, typed as one, before a brand that begins with those letters', async () => {
+    const names = (await searchCatalog('tesplus')).map((row) => row.name);
+
+    expect(names).toEqual(['Tes Plus', 'Tesplusin']);
+  });
+
+  it('puts a brand with two marks, typed as one word, before a shorter brand that begins with those letters', async () => {
+    const names = (await searchCatalog('lorenx')).map((row) => row.name);
+
+    expect(names).toEqual(['Lo-Ren X', 'Lorenxa']);
+  });
+
+  it('does not take the end of a brand typed as one word for the whole of it', async () => {
+    // "Lo-Ren X" without its marks is "lorenx", which ends in "x". Only the
+    // brand that begins with the typed letter goes to the top.
+    const names = (await searchCatalog('x')).map((row) => row.name);
+
+    expect(names).toEqual(['Xelo', 'Lo-Ren X']);
+  });
+
+  it('reads the hundredth character of what was typed', async () => {
+    const hundred = `rumo${' '.repeat(95)}p`;
+
+    expect(hundred).toHaveLength(100);
+    expect((await searchCatalog(hundred)).map((row) => row.name)).toEqual(['Rumo Plus', 'Rumo Pontamol', 'Rumo']);
+  });
+
+  it('does not read the character after the hundredth', async () => {
+    const hundredAndOne = `rumo${' '.repeat(96)}p`;
+
+    expect(hundredAndOne).toHaveLength(101);
+    expect((await searchCatalog(hundredAndOne)).map((row) => row.name)).toEqual(['Rumo', 'Rumo Plus', 'Rumo Pontamol']);
+  });
+
+  it('reads a NUL character between two words as a space', async () => {
+    // Two words the fold cannot read. Run together they would be one word
+    // that begins with "ee", which no row holds.
+    expect((await searchCatalog('é\u0000é'))[0]?.name).toBe('Zef Extra');
+  });
+
+  it('orders the matches that are not through the brand by relevance, not by the length of the brand', async () => {
+    // No brand begins with "pontamol". Rumo Pontamol holds the word in its
+    // brand and in its generic, the two shorter brands in the generic alone.
+    const names = (await searchCatalog('pontamol')).map((row) => row.name);
+
+    expect(names).toEqual(['Rumo Pontamol', 'Rumo', 'Rumo Plus']);
+  });
+
+  it('keeps the brands that begin with the first typed word above a better match elsewhere, shortest brand first', async () => {
+    // No brand begins with "kali drop", so the first typed word decides.
+    // Dropkali holds both words more often than the others and Kalimaxin
+    // more often than Kalimax, so relevance alone would turn this list round.
+    const names = (await searchCatalog('kali drop')).map((row) => row.name);
+
+    expect(names).toEqual(['Kalimax', 'Kalimaxin', 'Dropkali']);
+  });
+
+  it('reads no more than eight words of a text the fold cannot read', async () => {
+    // Nine words, one to a line as in a paste. The index reads "é" as a word
+    // that begins with "e"; no row holds a word that begins with "ω".
+    const nineLines = [...Array.from({ length: 8 }, () => 'é'), 'ω'].join('\n');
+
+    const names = (await searchCatalog(nineLines)).map((row) => row.name);
+
+    expect(names[0]).toBe('Zef Extra');
+    expect(names).toEqual((await searchCatalog('é')).map((row) => row.name));
+  });
+
+  it('counts the eight words from the first word, also when a space comes before it', async () => {
+    // Seven words the index reads as "e" and an eighth that no row holds.
+    // Counted from the space in front, the eighth would not be read.
+    const eighthIsNotThere = ` ${Array.from({ length: 7 }, () => 'é').join(' ')} ω`;
+
+    expect(await searchCatalog(eighthIsNotThere)).toEqual([]);
+  });
+
+  it('does not take the last word of a key for the brand when the brand has no Latin letter or digit', async () => {
+    // A brand in Bangla letters has no spelling as one Latin word, so its key
+    // ends in "bolun", its dosage form. Only the brand that begins with the
+    // typed word goes to the top.
+    const names = (await searchCatalog('bolun')).map((row) => row.name);
+
+    expect(names).toEqual(['Bolun Max', 'কমলা']);
+  });
+
+  it('keeps a brand typed as one word above a brand that begins with those letters when a strength follows', async () => {
+    // "lorenx 5" is Lo-Ren X typed as one word, then its strength. The first
+    // typed word is the brand, as "zef" is in "zef 500mg".
+    const names = (await searchCatalog('lorenx 5')).map((row) => row.name);
+
+    expect(names).toEqual(['Lo-Ren X', 'Lorenxa']);
+  });
+
+  it('puts the brand that goes on as typed before a brand that is only the first typed word run together', async () => {
+    // "ganol t": Ganol Tonic begins with all of it. Gan-Ol is the first typed
+    // word once its hyphen is left out, and its generic begins with "t".
+    const names = (await searchCatalog('ganol t')).map((row) => row.name);
+
+    expect(names).toEqual(['Ganol Tonic', 'Gan-Ol']);
+  });
+
+  it('does not take the end of a brand typed as one word for the first typed word', async () => {
+    // "Lo-Ren X" without its marks is "lorenx", which ends in "x". With a
+    // strength after it, the brand that begins with the typed letter still
+    // comes first.
+    const names = (await searchCatalog('x 5')).map((row) => row.name);
+
+    expect(names).toEqual(['Xelo', 'Lo-Ren X']);
+  });
+
+  it('does not take the last word of a key for the first typed word of a brand without a mark', async () => {
+    // The keys of Nilo and Dol3 end in "pastil", their dosage form, and their
+    // generic begins with "n". They are shorter than Pastil Forte, the only
+    // brand whose first word was typed.
+    const names = (await searchCatalog('pastil n')).map((row) => row.name);
+
+    expect(names[0]).toBe('Pastil Forte');
+    expect([...names].sort()).toEqual(['Dol3', 'Nilo', 'Pastil Forte']);
   });
 });
 
