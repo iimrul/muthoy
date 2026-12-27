@@ -556,6 +556,12 @@ export default defineConfig({
       // Migration 54: a sale brings the medicines, batch and customer it names, also
       // to a phone those lists are closed to (founder 2026-12-27). Again all 256 ways.
       "backend/supabase/pgtest/sales-bring-what-they-name.pgtest.ts",
+      // Migration 55: whoever may view the credit book gets the customers and the
+      // credits (founder 2026-12-27). Without them the page showed everybody at ৳0.
+      "backend/supabase/pgtest/credit-viewers-get-credits.pgtest.ts",
+      // Migration 56: a batch number that was corrected can be used for another batch
+      // without stopping the other phones (founder 2026-12-27).
+      "backend/supabase/pgtest/reused-batch-numbers.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

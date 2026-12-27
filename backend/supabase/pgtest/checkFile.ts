@@ -133,6 +133,15 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // names, also to a phone those lists are closed to (founder 2026-12-27). The
   // body of one function; class B.
   '20261227020000_sales_bring_what_they_name.sql',
+  // Migration 55: whoever may view the credit book gets the customers and the
+  // credits (founder 2026-12-27). Two arms of the read rule and the read policy
+  // of the two tables; class B.
+  '20261227030000_credit_viewers_get_credits.sql',
+  // Migration 56: a batch number that was corrected can be used for another
+  // batch without stopping another phone (founder 2026-12-27). One table with
+  // its trigger, one function added, one renamed; class C, for filling that
+  // table once.
+  '20261227040000_reused_batch_numbers.sql',
 ]);
 
 /**
