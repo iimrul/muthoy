@@ -27,7 +27,7 @@
     "20261227010000_sellers_get_medicines.sql": "0ad41edb4db29c5da97369bc24e2d71c1956a37ad69555ba6f5fde30517a11df",
     "20261227020000_sales_bring_what_they_name.sql": "3fa72717ffa846da82437ce1d4feeee63a5c11e447fd24f991f279828ce591d6",
     "20261227030000_credit_viewers_get_credits.sql": "6523b0e98c234dbc6f7668824e7276fa7929efd91145cb4373df191ca457aaeb",
-    "20261227040000_reused_batch_numbers.sql": "98f5df58e755bf432a55b36e398f4f256f396c77905c09e8ac24be1ec87a3a95"
+    "20261227040000_reused_batch_numbers.sql": "2ee219af43e6d1e6d1dcc34c7315986b69ba39ad727e60d61213d66e1c4465f9"
   },
   "supersedes": {
     "scripts/h9-prod-preflight.mjs": {

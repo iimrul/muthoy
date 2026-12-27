@@ -30,8 +30,8 @@
 --    have let go, as it is. A phone stores a page as a whole, so nobody sees the
 --    first. Only a phone that had made the same correction itself, and was refused,
 --    asks about it: "B1" here, "B1" there. If its owner takes the other one's, the
---    spaces stay on that phone, and the server takes them off when that batch comes
---    from there.
+--    spaces stay on that phone. The server takes them off when that batch comes from
+--    there, unless that number was changed elsewhere meanwhile.
 --
 -- 2. Newer means: than its last sale or change, by the clock of the phone that made
 --    it, and by two milliseconds for each number it gave up. Not more, and not the
@@ -45,7 +45,8 @@
 --
 -- 4. The other batch can come before the pull is at that moment, early with a sale
 --    (52). Then the first one is in front of that page. And the pull must have come
---    to the medicine: without it a new phone cannot store a batch.
+--    to the medicine: without it a new phone cannot store a batch. So a change of the
+--    medicine brings the first one once more.
 --
 -- 5. A phone asks for more only after a full page. So the rows in front take the
 --    place of as many others, and a page that was cut for them is filled up with
@@ -64,15 +65,24 @@
 -- NOT SOLVED HERE.
 --   - A number only one phone knows of. The server refused what that phone sent,
 --     because the right to it was gone, or another batch had the number first, as
---     when a new batch is added on two phones; or it had a later change from another
---     phone already. Such a phone can still stop. New is that it also can when
---     somebody signs in on it after that batch was sold elsewhere.
---   - A phone with a sale or a change of the first batch that the server does not know
---     of. One it has not got yet is there at the next sync. One it refused keeps that
---     phone waiting until that batch is sold or changed once more, and, when more than
---     a page of other rows came between the two, until somebody then signs in on it.
---     With two numbers the wrong way round such a phone could go on before, with both
---     batches under their old numbers.
+--     when a new batch is added on two phones, or on one where the spaces of 1 stayed;
+--     or it had a later change from another phone already. Such a phone can still stop.
+--     New is that it also can when the first batch was sold elsewhere and then comes in
+--     front: with that moment, after a change of the medicine, or at signing in.
+--   - A phone that sold or changed the first batch, and the server does not know of it.
+--       Not sent yet: a sync sends before it asks, so the next one is fine. But signing
+--       in and changing the shop ask first. They fail until that phone had a sync, or
+--       until that batch is sold or changed once more.
+--       Sold between the sending and the answer: when the other batch was not in that
+--       answer, the phone waits until somebody signs in on it.
+--       Refused: the phone waits until that batch is sold or changed once more, and,
+--       when more than a page of other rows came between the two, until somebody then
+--       signs in on it. With two numbers the wrong way round such a phone could go on
+--       before, with both batches under their old numbers.
+--   - A price changed on a phone before the first batch was sold elsewhere, when the
+--     server refused it, or somebody signs in before it was sent. With that batch in
+--     front the phone goes back to the price of the server, and stays there until the
+--     batch is changed once more, even when its own price has arrived.
 --   - A phone that has the whole list and is now used by somebody who may not open
 --     it, when their sales name only the second batch. The owner signs in on it once.
 --   - A correction that is in nobody's way still does not reach a phone that sold
