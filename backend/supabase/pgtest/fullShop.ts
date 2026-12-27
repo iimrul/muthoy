@@ -48,13 +48,24 @@ function onceSql(shop: 'a' | 'b', shopId: string, people: ShopPeople): string {
     insert into shop_b2_settings (id, shop_id) values (${id('shop_b2_settings')}, '${shopId}');`;
 }
 
+/** Sale `n`, on credit, by this person: of the medicine, the batch and the customer of set `of`. */
+function saleSql(shop: 'a' | 'b', shopId: string, seller: string, n: number, of: number): string {
+  const id = (table: FullShopTable, set: number) => `'${fullShopId(shop, table, set)}'`;
+  return `
+    insert into sales (id, shop_id, invoice_no, business_date, subtotal, total, paid, credit_amount, payment_type, customer_id, staff_id)
+      values (${id('sales', n)}, '${shopId}', 'S-${n}', current_date, 100, 100, 0, 100, 'credit', ${id('customers', of)}, '${seller}');
+    insert into sale_items (id, shop_id, sale_id, medicine_id, batch_id, qty, unit_price, line_total, cogs)
+      values (${id('sale_items', n)}, '${shopId}', ${id('sales', n)}, ${id('medicines', of)}, ${id('batches', of)}, 1, 100, 100, 50);`;
+}
+
 /** One of everything else: set `n`, its rows pointing at each other. */
 function setSql(shop: 'a' | 'b', shopId: string, people: ShopPeople, n: number): string {
   const id = (table: FullShopTable) => `'${fullShopId(shop, table, n)}'`;
   const at = `'${shopId}'`;
   const [owner, staff, manager] = [people.owner, people.staff, people.manager].map((person) => `'${person}'`);
   // Odd sales are the cashier's, even ones the owner's: sale history is row by row.
-  const seller = n % 2 === 1 ? staff : owner;
+  const sellerId = n % 2 === 1 ? people.staff : people.owner;
+  const seller = `'${sellerId}'`;
   return `
     insert into medicines (id, shop_id, name) values (${id('medicines')}, ${at}, 'Medicine ${n}');
     insert into suppliers (id, shop_id, name, archived_at, archived_by)
@@ -72,10 +83,7 @@ function setSql(shop: 'a' | 'b', shopId: string, people: ShopPeople, n: number):
       values (${id('purchase_items')}, ${at}, ${id('purchases')}, ${id('medicines')}, 'B${n}', 50, 100, 200);
     insert into purchase_returns (id, shop_id, purchase_id, purchase_item_id, qty, credit_amount, created_by)
       values (${id('purchase_returns')}, ${at}, ${id('purchases')}, ${id('purchase_items')}, 1, 100, ${owner});
-    insert into sales (id, shop_id, invoice_no, business_date, subtotal, total, paid, credit_amount, payment_type, customer_id, staff_id)
-      values (${id('sales')}, ${at}, 'S-${n}', current_date, 100, 100, 0, 100, 'credit', ${id('customers')}, ${seller});
-    insert into sale_items (id, shop_id, sale_id, medicine_id, batch_id, qty, unit_price, line_total, cogs)
-      values (${id('sale_items')}, ${at}, ${id('sales')}, ${id('medicines')}, ${id('batches')}, 1, 100, 100, 50);
+    ${saleSql(shop, shopId, sellerId, n, n)}
     insert into sale_attachments (id, shop_id, sale_id) values (${id('sale_attachments')}, ${at}, ${id('sales')});
     insert into refund_claims (id, shop_id, sale_id, operation_id, actor_id, device_id, claim_token, status)
       values (${id('refund_claims')}, ${at}, ${id('sales')}, gen_random_uuid(), ${owner}, 'device', gen_random_uuid(), 'committed');
@@ -130,6 +138,17 @@ export async function addSets(
   await h.exec(each.join('\n'));
 }
 
+/** Something of set `of` is sold once more, by this person: sale `n`. */
+export async function sellAgain(
+  h: Harness,
+  shop: 'a' | 'b',
+  shopId: string,
+  seller: string,
+  { n, of }: { n: number; of: number },
+): Promise<void> {
+  await h.exec(saleSql(shop, shopId, seller, n, of));
+}
+
 /** A row of `child` cannot be stored on the phone before the row of `parent` its `column` names. */
 export interface PhoneLink {
   child: string;
@@ -160,6 +179,52 @@ export function phoneLinks(): PhoneLink[] {
 export interface RowRef {
   table: string;
   id: string;
+}
+
+/** A row the way the pull sends it. */
+export interface PulledRow {
+  table_name: string;
+  row_id: string;
+  row_data: Record<string, unknown>;
+}
+
+/** Links of these rows whose other end is not among them: a new phone could not store them. */
+export function brokenLinks(rows: readonly PulledRow[], links: readonly PhoneLink[]): string[] {
+  const sent = new Set(rows.map((row) => `${row.table_name} ${row.row_id}`));
+  const names = (row: PulledRow, link: PhoneLink): unknown => (row.table_name === link.child ? row.row_data[link.column] : null);
+  return links
+    .filter((link) => rows.some((row) => typeof names(row, link) === 'string' && !sent.has(`${link.parent} ${names(row, link)}`)))
+    .map((link) => `${link.child}.${link.column}`);
+}
+
+/** What a sale names, and by which column of which row. */
+export const NAMED_BY = {
+  medicines: ['sale_items', 'medicine_id'], batches: ['sale_items', 'batch_id'], customers: ['sales', 'customer_id'],
+} as const;
+
+/** The tables the pull sends this person, as the server says it to their phone. */
+export async function readableBy(h: Harness, shopId: string, who: string): Promise<string[]> {
+  return (await h.one<{ tables: string[] }>('select sync_readable_tables($1, $2) as tables', [shopId, who])).tables;
+}
+
+/** The switches on a person's page that decide what their phone is sent, by the server's names. */
+export const SWITCHES = [
+  'sales', 'sale_return', 'sale_history', 'inventory_view', 'inventory_write',
+  'credit_view', 'credit_management', 'cash_management',
+] as const;
+export type Switch = (typeof SWITCHES)[number];
+/** An owner can set them any way they like. */
+export const EVERY_WAY: readonly (readonly Switch[])[] = Array.from({ length: 2 ** SWITCHES.length }, (_, way) =>
+  SWITCHES.filter((_key, bit) => (way >> bit) % 2 === 1));
+
+/** What the owner does on this person's page: these on, all the others off. */
+export async function switchOn(h: Harness, who: string, ...on: Switch[]): Promise<void> {
+  await h.db.query(
+    `insert into user_permissions (id, shop_id, user_id, key, allowed)
+       select gen_random_uuid(), u.shop_id, u.id, key, key = any($2::text[])
+         from users u, unnest($3::text[]) key where u.id = $1
+     on conflict (user_id, key) do update set allowed = excluded.allowed`, [who, on, [...SWITCHES]],
+  );
 }
 
 export function parentsFirst(rows: readonly RowRef[], links: readonly PhoneLink[]): RowRef[] {
@@ -209,7 +274,33 @@ export async function changedInOrder(
 /** A migration without its own begin and commit, for a test that applies it and takes it back. */
 export const migrationBody = (name: string): string => migrationSql(name).replace(/^(begin|commit);\r?$/gm, '');
 
-/** What a seller could read before migration 53: ROLLBACK.md's way back from it. */
+/** The functions, policies, triggers, tables and views, and who may use each table, column and function. */
+export async function catalog(h: Harness): Promise<Map<string, string>> {
+  const rows = await h.all<{ name: string; text: string }>(`
+    select 'function ' || p.oid::regprocedure::text as name, concat_ws(' ', pg_get_functiondef(p.oid), p.proacl::text, p.proowner) as text
+      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p')
+    union all
+    select 'policy ' || o.polrelid::regclass || '.' || o.polname, concat_ws(' ', o.polcmd, o.polpermissive, o.polroles::text,
+        pg_get_expr(o.polqual, o.polrelid), pg_get_expr(o.polwithcheck, o.polrelid)) from pg_policy o
+    union all
+    select 'table ' || c.oid::regclass, concat_ws(' ', c.relrowsecurity, c.relforcerowsecurity, c.relacl::text,
+        (select string_agg(a.attname || a.attacl::text, ' ' order by a.attnum) from pg_attribute a where a.attrelid = c.oid))
+      from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+    union all
+    select 'trigger ' || t.oid || ' ' || t.tgname, pg_get_triggerdef(t.oid) from pg_trigger t where not t.tgisinternal
+    order by 1`);
+  return new Map(rows.map((row) => [row.name, row.text]));
+}
+
+/** The page of the pull before migration 54: ROLLBACK.md's way back from it. */
+export async function takeBack54(h: Harness): Promise<void> {
+  const page = /create or replace function public\.sync_pull_changes_b2_pre_role_credit\([\s\S]*?\$fn\$;/
+    .exec(migrationSql('20261227000000_sync_pull_sends_parents.sql'))?.[0];
+  if (!page) throw new Error('the page of the pull is no longer in migration 52');
+  await h.exec(page);
+}
+
+/** What a seller could read before migration 53: ROLLBACK.md's way back from it. Take 54 back first. */
 export async function takeBack53(h: Harness): Promise<void> {
   const rule = /create or replace function sync_table_readable\([\s\S]*?\$fn\$;/
     .exec(migrationSql('20260907000000_h7_security_hardening.sql'))?.[0];

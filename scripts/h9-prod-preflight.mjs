@@ -118,6 +118,8 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261227000000_sync_pull_sends_parents.sql',
   // Migration 53: whoever sells gets the medicines and the batches.
   '20261227010000_sellers_get_medicines.sql',
+  // Migration 54: a sale brings the medicines, batch and customer it names.
+  '20261227020000_sales_bring_what_they_name.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //
