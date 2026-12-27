@@ -1462,6 +1462,53 @@ monthly number of builds and a queue of about an hour):
   a refusal reach monitoring as closed sub-events (deferred minor L4, now
   due).
 
+### Status of the lighter loader (2026-12-28, 02:50)
+
+Tasks 1 to 8 are done, except what Task 8 leaves to the phone and to the
+founder. The lighter loader is on PR #49 (`feat/medicine-catalog-wiring`, tip
+`5f8c618`: eleven commits on `8eb6d59`), not merged. Two fresh reviewers read
+the whole branch: nothing Critical or Important inside the diff. One finding
+was graded Important by its effect and fixed test-first in the one fix pass
+(`0adcc3d`: a load gives way before its first row), two comments were
+corrected (`5f8c618`). CI on the merge with main `9a5b503`: 445 test files,
+11,132 tests passed, 7 skipped. `DECISIONS.md`, entry of 2026-12-28, has the
+decisions taken while building, the reviews' findings, what was corrected and
+what was left as it is.
+
+Where the build departs from the words of this plan:
+
+- Task 6's writer has the entries `writeTurn` and `removeTurn`; the generic
+  `turn(step, seal, turns, maxRows)` of the plan is inside the writer, under
+  both.
+- The planned pin "no `.get(` in the loader" is dropped: a select's `.get()`
+  reads its statement to the end. The pin is "no `getFirstSync(` in the loader
+  and the writer".
+- Task 7 rewrote two tests of Task 6, whose assertions the rests of the
+  checkpoints and of the pass would have satisfied whatever the turns did.
+- Before its first row a load rests twice when the time of a turn is used
+  (after the ledger's begin, and once its statements are made). The plan did
+  not name these two rests.
+- The trials of the measurement also time the three queries with which a load
+  begins, and close their scratch databases by letting go of every statement
+  first.
+
+Open, in this order:
+
+1. The measurement on the founder's phone, in one sitting, as written above.
+   The dev app is stopped and started, never reloaded (see the close fault in
+   `DECISIONS.md`).
+2. The start values set from its numbers (a commit on the branch), the tests
+   that hold an old value brought in line, CI green.
+3. The merge of PR #49, if the measurement passes (his condition of
+   2026-12-27).
+4. Before the first release-type build: the reader's step and the loader's
+   reason for a refusal as closed monitoring sub-events, and the question
+   "a built app on DEV first?" put to him.
+5. His answers that are still open: a floor of free room in the loader; a
+   reproduction of the close fault on a DEV emulator and then its fix; slim
+   catalogue tables; the R8 test build.
+6. Step 10 (documents).
+
 ## Known limits that this plan does not remove
 
 - The data is from July 2022. It holds about 83% of the brands MedEx lists

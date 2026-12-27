@@ -8987,3 +8987,308 @@ nothing of a shop); that needs his yes.
   started "since he asked"; rule 16 and the stopwatch are put to him first.
   Rule 16: nothing ran against Production. Rules 7 and 8: no shop data,
   phone number or PIN is in this entry or in the plan.
+
+## 2026-12-28 — Medicine catalogue: the lighter loader is built and reviewed and is on PR #49 (tip 5f8c618, CI green); it is not yet measured on the phone and not merged; an older fault in how the app closes its database was found beside it
+
+- **What this entry is.** The founder's yes of 2026-12-27 (about 19:05) was
+  to a lighter loader and to a second measurement on his phone. The loader is
+  built by the plan (`docs/plans/medicine-catalog-load-plan-2026-12-26.md`,
+  section "2026-12-27, night", Tasks 1 to 8), reviewed twice, fixed once and
+  pushed. The second measurement has not run: it needs him at his phone.
+- **What is on the branch** (`feat/medicine-catalog-wiring`, eleven commits
+  on `8eb6d59`).
+  - `b49ba35` a strict UTF-8 decoder for a range of bytes (`domain/utf8.ts`).
+  - `3e6f3ba` work in turns bounded by a clock (`domain/turns.ts`).
+  - `e379c70` the look at the file, on its bytes, in turns
+    (`domain/catalogFileCheck.ts`).
+  - `273070a` the reader hands over the file's bytes and their SHA-256; the
+    loader checks them in turns and decodes a row line only when it writes
+    it.
+  - `22078e5` the check at every start reads no row of the catalogue: the
+    ledger, and one count that an index alone answers. A load's time in the
+    ledger is the later of now and one millisecond after the latest load of
+    its source, so the ledger's order is the order in which loads began.
+  - `8dd3bca` tests only: the two sweeps that hold the decoder to the
+    platform's ask without a refusal that throws (one had timed out once).
+  - `3149aac` rows go in in short turns (`db/medicineCatalogWrite.ts`):
+    statements prepared once a load, one transaction a turn, the search
+    index's merges asked for in small pieces, a passive checkpoint after
+    every 100 rows.
+  - `1fc2eb2` the last step looks first (one pass over the table, 200 rows a
+    window) and takes the rows of an earlier file out in turns.
+  - `e83a35e` comments say what the lighter loader does.
+  - `0adcc3d` the fix pass: a load gives way before its first row.
+  - `5f8c618` two comments corrected.
+- **Not changed.** Tables, indexes, triggers, journal mode, `synchronous`,
+  the key, sync, money, stock, the server. The structure of the database did
+  not have to change, so nothing had to be put to the founder separately.
+- **Tests.** Every task began with tests that were seen to fail against the
+  code as it was: the decoder 27, the turns 5, the file check 28 (27 failed
+  against an empty stand-in), the reader 18 of 34, the check at every start
+  3, the turns of writing 19 of the first 27, the last step 12 of 17, the fix
+  pass 3. Mistakes planted on purpose, each taken out again: 1 in the
+  decoder and 8 more with its test repair, 6 in the file check, 6 in the
+  reader and the loader's read, 6 in the check at every start, 34 in the
+  writer and the loop (all caught, after 7 gaps in my own first tests were
+  closed), 67 in the last step (63 caught; the other 4 got 5 more tests that
+  catch them), 4 for the fix pass (all caught). On the final tree: the
+  catalogue's tests 20 files, 630 passed; `tsc --noEmit` exit 0; ESLint on
+  the changed files no output. CI on the tip (run 52165839692, on the merge
+  with main `9a5b503`): success, 445 files, 11,132 tests passed, 7 skipped;
+  H-9 contracts 65 pass, 0 fail.
+- **Decided by me while building, with the cost if wrong.** The six of the
+  entry before this one stand; these came after them.
+  1. Android's `Crypto.digest` is one synchronous call on the app's thread,
+     so the SHA-256 of 5.5 MB cannot give way. Kept: it reads the bytes in
+     place and the estimate is 10 to 50 ms. Cost if wrong: one hold over
+     0.1 s at a first load; the remedy is a SHA-256 in the app's own code,
+     done in turns.
+  2. The two whole-file tests that held the committed file to what the text
+     reader needed (no character outside the Basic Multilingual Plane, same
+     hash as text) went with that reader; three for the bytes path replace
+     them. Cost if wrong: none for the phone.
+  3. A stopped load goes on only while no other load of its source began at
+     or after it; one that was overtaken begins again at its first row. Cost
+     if wrong: a load begins again where it could have gone on.
+  4. The Owner's importer keeps taking its ledger time from the plain clock
+     (changing it is outside the approved plan). Cost if wrong: on a phone
+     whose clock was set back, an Owner's import of the built-in file's own
+     source, version and row count is not noticed by the check at every
+     start, and the catalogue shows what the Owner imported. The importer
+     has no screen today.
+  5. The writer's entry is `writeTurn` (and `removeTurn` for the last step),
+     not the plan's `turn(step, seal, turns, maxRows)`: the choice "8 rows
+     or 1" and the merges belong in the writer. The plan's generic turn is
+     inside the writer, under both entries. Cost if wrong: none found.
+  6. The row limit ends a turn only when the clock does not, and a turn
+     always stores one statement (no turn can store nothing while rows are
+     left). Single-row statements only for the last rows of a file. The
+     turns go on after the last row while a merge is owed. Cost if wrong: a
+     few more rests at the end of a load.
+  7. The statement that moves the load's place is prepared once; begin,
+     commit and rollback stay the library's one-time statements (two
+     prepares a turn), because the ledger's reason texts are pinned by
+     tests. Cost if wrong: two prepares a turn on the phone; the trial
+     measures them, and they are changed there if they show.
+  8. A load that stops leaves the search index's own merging at 0 until a
+     load completes; the value given back is the constant 4 (SQLite's
+     default; nothing in the app sets another), not a value read before the
+     load. Cost if wrong: burstier merges for an Owner import made while a
+     built-in load is unfinished; an index that somebody set otherwise gets
+     4.
+  9. A checkpoint that cannot run is passed over without a word. Cost if
+     wrong: SQLite's log grows during a load; its size is read from outside
+     in the measurement.
+  10. The prepared statements of a load belong to the connection that was
+      open when the load began. Reworded after the security review: this is
+      true of the prepared ones only; the statements made at use (begin,
+      commit, the index commands, the write of "failed") go through the lazy
+      handles and would go to a new database after a swap. Cost if wrong:
+      none today; only recovery closes the connection, from the boot error
+      screen, when no load is at work.
+  11. The helpers that the two loader test files share are repeated in the
+      new file, and the new tests are in that file as the plan says (1,367
+      lines now). Cost if wrong: a long test file, two places to change.
+  12. The importer's list of the columns written again for a product that is
+      there already is one shared list (the same 14 columns, the same SQL).
+      Cost if wrong: caught by the importer's 56 tests.
+  13. The pass over the table rests by time only; a turn that writes or
+      takes rows out keeps its row limit because it is a transaction. Cost
+      if wrong: on a clock that stood still the pass would hold the thread
+      for its whole length (PC 17 ms for 21,639 rows; estimate for the phone
+      0.65 s).
+  14. The pass is one prepared statement by row number, from after row
+      number 0. Cost if wrong: a row with a row number of 0 or less, which
+      nothing in the app can make, is never counted.
+  15. The statement that takes rows out looks at source and time again and
+      carries a unary plus on the source, because SQLite otherwise runs it
+      by the index of the source (54 statements: 342 ms against 14 ms on the
+      PC). A test holds its plan. Cost if wrong: the phone's SQLite (3.49.1)
+      could plan differently; the trial times a removal statement before the
+      real run.
+  16. An incomplete load puts its place back to 0 and keeps the old message;
+      any other stop in the last step keeps the place at the end of the
+      file. Cost if wrong: an incomplete load found only by the last count
+      has already taken rows out and writes the whole file again at the next
+      start (right, but a whole load long).
+  17. Rows that went out count towards the clearing of the log like rows
+      that went in; one more rest stands between the pass and the last
+      transaction when the time of a turn is used. Cost if wrong: a pause
+      more, a checkpoint more or less.
+  18. Two tests of Task 6 were rewritten in Task 7, which the plan's "an
+      existing assertion changes only where this plan says so" does not
+      provide for: the rests of the checkpoints and of the pass would have
+      satisfied them whatever the turns did. Cost if wrong: none found;
+      three planted mistakes fail the rewritten tests.
+  19. The older file of the "several turns" tests leaves 80 rows behind, not
+      the plan's 40, so that "several" does not hang on the constants.
+  20. 12 ms a turn, 200 rows at most, 8 rows a statement, a merge of 4 pages
+      after every fourth statement, a checkpoint after 100 rows and a window
+      of 200 rows are start values. In the sitting a value is changed and
+      measured first, and the tests that hold the old value are brought in
+      line afterwards, before the merge. Cost if wrong: a red suite on the
+      branch between the measurement and the merge; nothing is merged red.
+- **Corrections of what I had written earlier**, each read again in the
+  installed sources.
+  - "The loader reads with `.all()`, never `.get()`" rested on a wrong
+    reading. In drizzle-orm 0.45.2 a select's `.get()` and `.all()` both
+    read the statement to its end. What leaves a statement at its first row,
+    and so keeps a read open and makes a checkpoint answer "locked", is a
+    result read with `getFirstSync()` or not read at all. The loader keeps
+    `.get()`; the pin is "no `getFirstSync(` in the loader and the writer".
+  - "A close finalizes what is left, cost if wrong: none found" (about the
+    raw statements a load does not finalize by hand) does not hold. On
+    Android expo-sqlite frees only its wrapper when JavaScript lets a
+    statement go; the statement itself stays until it is finalized or its
+    connection ends. And the close that would finalize it is the unsafe one
+    described below. The conclusion for this change stands: the loader
+    closes no connection, and nothing in production closes the live
+    connection while a load is at work. Cost: what a load leaves (about two
+    statements a turn, and up to seven prepared ones) stays allocated until
+    the app's process ends. Memory only, not measured.
+  - "A bound number reaches SQLite as a real": so in the tests' SQLite. On
+    an Android phone a whole number is bound as a whole number.
+  - "A turn costs a screen one picture at most": the clock is asked between
+    two statements, so a turn is its time and then the statement that was
+    running and the commit; and the founder's phone draws 90 pictures a
+    second, not 60.
+  - The library that the app's database code goes through prepares a
+    statement for every query and never lets it go. So every query of the
+    whole app leaves one until its connection ends. That was there before
+    this work; it is read in the sources and not measured.
+- **The two reviews of the whole branch** (two fresh reviewers, the nine
+  commits `8eb6d59..e83a35e` with the whole PR beside them).
+  - Security: no Critical, High or Medium finding. "Safe for the phone
+    measurement: yes; safe to merge after it passes: yes." Nine Low points,
+    each checked against the code. One is the monitoring item that was due
+    already (the reader's step and the loader's reason for a refusal as
+    closed sub-events, before the first release-type build). Two are limits
+    that the PR text now states: the phone compares the SHA-256 and not the
+    manifest's byte length (CI compares both), and the loader does not look
+    at free room. The rest is deferred (list below).
+  - Code: approve. Nothing Critical or Important inside the diff, and no way
+    found to lose, double or wrongly take out rows, or to call a load
+    complete wrongly (189 stops at every pause over five clocks, 160 seeded
+    double stops, 1,420 injected failures: no transaction left open, the
+    next start whole). Six smaller points and one finding outside the diff
+    (below).
+- **The one fix pass.** I graded one of the six Important by its effect: the
+  write that begins a load, the making of its statements and the first turn
+  of rows were one stretch with no rest in it (24 ms on a quiet PC against a
+  median of 13 ms), on a slow phone the piece most likely to pass the 0.1 s
+  line. Fixed test-first in `0adcc3d`: three new tests failed, then two
+  lines went in; four planted mistakes are each caught. Decided with it: the
+  two rests are taken when the time of a turn is used, as everywhere else in
+  the loader, and not always. Rests that are always taken would have made
+  every load on a standing clock rest before its first write, and nine older
+  tests stop a load at its first rest to mean "after its first write". Cost
+  if wrong: before the first row a stretch can be up to 12 ms longer; and if
+  the ledger's begin alone is long on the phone no rest helps, which the
+  trial on the phone times. The second point fixed is words only
+  (`5f8c618`). There is no second fix pass.
+- **Deferred, not changed** (also in the PR text).
+  - From the security review: a header nested thousands deep ends a load as
+    "failed" in place of "refused" (reachable only after the hash fits); the
+    statements made at use would follow a swapped connection (not reachable
+    today); a later file under a new source name leaves the old source's
+    rows for good; the test "never writes a shop table" watches three
+    tables; the decoder does not refuse a range that is not whole numbers; a
+    test over the parsed values of a future file.
+  - From the code review: four planted mistakes that no test catches (the
+    phone's clock answering with `Date.now()`; `earlier.rowCount > 0 &&`
+    gone from `beginOrGoOn`; `CHECKPOINT_AFTER_ROWS > 0 &&` gone from
+    `restsOf`; `>=` made `>` in `wasOvertaken`); the guard against
+    `getFirstSync` is a search of the text of two files; the tests of the
+    two loader test files depend on their order and some hold the start
+    values; the sizes of two test files and of `openCatalogWrites`; three
+    test cases named as missing (a stop at every pause as a committed test,
+    the index's integrity check after the load of the real file, the
+    phone's own clock).
+  - Still open from the wiring's reviews: the throwaway copy recognised by
+    its name (before the first iOS build); one report per file per install
+    for a load that keeps failing; no exhaustiveness guard in `report()`;
+    two older comments that read wrongly once the table is filled; one
+    assertion of the whole-file test that two others imply; what the
+    stand-in for the asset library does not model.
+- **Found beside this work. Not approved, nothing changed.**
+  - *A close of the database after the search index was used.* expo-sqlite's
+    default close first finalizes every statement of the connection and then
+    closes it. On a connection that has used a search index (FTS5) the first
+    step also finalizes the statements the index keeps for itself, and the
+    close then lets them go a second time. On plain SQLite 3.50.4 on the PC
+    the process died inside the close in 7 of 7 runs that had touched the
+    index. In the app this close is `closeDatabaseForRecovery()`
+    (`db/client.ts`). It is reached at the last step of "Restore from
+    server": the restore fills a new database file through a connection that
+    has made the catalogue's search index (migration 0032 runs on it), and
+    then closes that connection this way before the file takes the old
+    one's place. So the app may close or hang at that step. A note of H-3 in
+    `db/encryptionEnvironment.ts` records the same call never returning on a
+    device, and switches that step off for the short-lived connections only.
+    Not verified on a phone or an emulator. The catalogue adds no path to it
+    in production: no other code closes the live connection. What it costs
+    while it stays: an Owner whose phone shows "Local database is locked"
+    and who restores from the server may see the app close or hang at the
+    last step. The server's data is not touched, and what that phone held
+    was unreadable already. Next, when the founder says so: a reproduction
+    on a DEV emulator (never on his phone), then a plan for the fix and his
+    yes (rule 10). Switching the first step off alone does not do: the close
+    is then refused while the library leaves statements.
+  - In a development build a JavaScript reload closes every database the
+    same way. During the measurement the dev app is therefore stopped and
+    started, never reloaded.
+- **The measurement: what is ready.** Two files that are never committed
+  stand in for `services/catalogStart.ts`, one for the trials on scratch
+  databases and one for the real load; both are rehearsed on the PC (exit 0,
+  type-check clean, no printed line over 1,130 characters; a phone's log
+  cuts a line at about 4,000). Decided for them, with the cost if wrong:
+  - The trials open scratch databases of their own through the ordinary
+    expo-sqlite calls, with a throwaway key and the tables of migration
+    0032. Nothing of the app's database is read or written. A scratch file
+    is not the live connection, so its numbers set the start values and the
+    real load gives the verdict.
+  - The once-only removal is one transaction: the catalogue's rows of the
+    source and the one ledger row of this file. A count other than what was
+    looked at puts everything back. A lock keeps it from running twice: the
+    ledger must hold exactly one completed row of this file from before
+    2026-12-27 14:00 UTC, and the switch for it is on for the first start
+    only. Cost if wrong: a phone with a wrong clock refuses, and nothing is
+    measured from empty.
+  - The real loader is called exactly as the product calls it, with a clock
+    and a pause that write down every stretch and every pause, and a 16 ms
+    heartbeat beside it. After a start that had nothing to load, 30 s more
+    of heartbeat give the app's own holds at a start, to set beside the
+    holds during a load.
+  - Both read the engine's own counters (collections and their time) around
+    every turn. Nothing of expo-sqlite or of the engine is wrapped or
+    changed inside the running app.
+  - After the code review the trials also time the three queries with which
+    a load begins, each alone, and close their scratch databases by letting
+    go of every statement first, with the unsafe first step of the close
+    switched off.
+  - Found on the PC: single stretches of 50 to 86 ms against the 12 ms of a
+    turn in the rehearsals are the busy PC, not the loader. The engine's
+    recorded collections overlap none of the ten longest, the same load in a
+    quiet moment had 18 ms at most, and the spikes do not come back at the
+    same rows. The phone decides.
+- **State.** PR #49 is open at `5f8c618`, not merged; its text is up to date
+  and still begins "Do not merge yet". main is `9a5b503`. The founder's
+  phone was not touched since 2026-12-27 18:50; its dev app still holds the
+  catalogue from the first loader. No Metro, adb or other program of this
+  session is running, and no temporary file of it is in the repository
+  folder.
+- **Still needs a yes.** The second measurement needs him at his phone (the
+  removal of the catalogue's rows from his dev app is approved once). The
+  merge of #49 only after a measurement that passes. Every EAS build; before
+  the first one he is asked whether a built app on DEV comes first. A floor
+  of free room in the loader. A reproduction of the close fault on a DEV
+  emulator, and later its fix. Every Production step. Any change of
+  `PRAGMA synchronous`. Slim catalogue tables and the R8 test build are
+  still unanswered.
+- **CLAUDE.md check.** Rule 10: the loader's plan was approved before its
+  code; the close fault is database code and is not touched without a plan
+  and a yes. Rule 11: this entry says where I was wrong before and what was
+  decided beyond the plan's words. Rule 13: the free-room floor and the
+  close fault are named and left; nothing was built "since it was there".
+  Rule 16: nothing ran against Production; no build was made. Rules 7 and
+  8: no shop data, phone number or PIN is in this entry.
