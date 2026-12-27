@@ -7840,3 +7840,89 @@ The founder (2026-12-27): "#47 মার্জ করো, বসাও, ঠি�
   - Still open from the entries above: the panel's PROD settings and where it runs, the
     founder's new admin password, an undo for a whole upload, and the three questions of
     2026-12-15.
+
+## 2026-12-27 — #48 merged, PROD at 53; whoever sees a sale can sign in on a new phone (migration 54, on DEV)
+
+The founder (2026-12-27): "#48 মার্জ করো, ৫৩ PROD-এ বসাও, বাকিটা DEV-এ ঠিক করো"
+
+- **#48 is merged.** main = f212c11, CI on main passed.
+- **PROD went from 52 to 53** at 17:04, in one transaction, right after a backup
+  (`muthoy-prod-20261227T110136Z`).
+  - No row of a shop changed. The three people there are sent the same tables as
+    before: nobody on PROD sells without a stock right today.
+  - "View Stock" no longer has to stay on for everyone who sells.
+  - PROD and DEV were the same after it: 1,707 objects of the database on both, and
+    the known one only on DEV, `rls_auto_enable()`.
+  - The other half of #48, the banners "কম স্টক" and "শিগগির মেয়াদ শেষ" that now ask for
+    the switch, reaches phones with the next app build.
+- **Rule 10 (approval).** "বাকিটা DEV-এ ঠিক করো" covers the people who do not sell, on
+  DEV, in the way the question described it: "তাদের ফোনে শুধু সেই ওষুধ আর কাস্টমারের তথ্য
+  যাবে, যেগুলো তাদের দেখা বিক্রিতে আছে". Merging this fix and putting it on PROD are two
+  more questions.
+- **The fault.** Everybody is sent the sales they may see. A phone cannot store a sale
+  without the medicine, the batch and the customer it names, and those three lists are
+  open only to who sells, sees the stock or keeps the credit book. Somebody who only
+  looks back at the sales, or who sold before and does not any more, could not sign in
+  on a new phone: 80 of the 256 ways to set the eight switches.
+- **The fix.** One database function. A sale now brings along the medicine, the batch
+  and the customer it names. Nothing else of those lists is sent, and none is opened.
+  No app build, no deploy of `sync`. A phone that had already stopped goes on by itself.
+- **What this puts on such a phone.** The rows come whole: the purchase price of those
+  batches, and the phone number, the address and the notes of those customers. What the
+  goods cost was in the sale line already. No page opens because of it. A field left out
+  would stay out, also after the person may see everything again.
+- **Limits, on purpose.**
+  - A later change to such a medicine, batch or customer reaches the phone with the next
+    sale that names it, not by itself.
+  - The phone holds no stock movements, so such a batch reads 0 pieces there. When "Sell"
+    or "View Stock" is switched on, everything comes, with the right stock.
+  - The same medicine comes again with every page that names it. Measured in a shop with
+    1,000 medicines and 4,000 sales: 43 pages for somebody who only looks back, 47 for
+    the owner. So it is no slower than the owner's sign-in.
+- **Seen on DEV.** Migration 54 went on at 18:33 (53 to 54). No row and no switch
+  changed, and each of the 50 people there is sent the same rows as before: nobody on DEV
+  is in that position today. In a trial that was taken back, three people were put in it:
+  before, none of them could store what they were sent; after, all three could.
+  - Only "sale history" switched on. Before: "FOREIGN KEY constraint failed", an empty
+    phone. After: 34 sales, with exactly the 7 medicines, 13 batches and 1 customer they
+    name.
+  - Sold before, everything off. Before: the same refusal. After: their own 10 sales, 5
+    medicines, 6 batches and 1 customer.
+  - Both sync again, and when they sell again they get all 14 medicines, 25 batches and
+    369 pieces, the same as DEV.
+  - The phone was the app's own sync code on a real SQLite on this computer, with DEV's
+    own functions. **Not seen yet on a real phone.**
+- **Checks.** The tests failed first, then the change was written. All 256 ways were tried
+  on the app's own code: 80 stopped before, none does now. 28 wrong versions of the
+  migration were each caught. Three independent reviews found nothing critical or high.
+  One test fails on Windows only, as before: `h9-prod-preflight.test.ts`, "refuses a
+  policy whose line endings alone differ".
+- **Changed on purpose.** Two older tests said that somebody whose lists are closed is sent
+  no medicine, batch or customer at all. They now say: just those their sales name.
+- **Found on the way, older than this, not touched. Each needs its own yes.**
+  - **"View Credit" without "Sell" and "Manage Credit" shows everybody at ৳0.** The app
+    opens the credit book for that switch, but the server never sends such a person the
+    credits. The page lists customers who owe money, each with ৳0. Phones in use show
+    this today once "Sell" is switched off. With 54 a new phone shows it too; until now it
+    could not sign in at all. Proposed: the server sends the credits to who has "View
+    Credit". No app build. Best before 54 goes to PROD, or together with it.
+  - **A corrected batch number that is used again can stop the other phones.** A batch
+    number is corrected, the old number is given to another batch of the same medicine,
+    and the corrected batch is sold or changed once more before another phone of the shop
+    has synced. That phone then refuses every sync ("UNIQUE constraint failed"), also when
+    somebody signs in on it again. It goes on by itself once the new batch is the one sold
+    or changed last. It hits the owner's second phone as well. For somebody who only sees
+    sales it is enough that the new batch is sold first. Rare, and tried on the app's own
+    code. Proposed: the server sends the corrected batch first. No app build.
+  - "Manage expiry" alone is enough for an alert about an expiry date, and the medicine
+    search of the restock page asks for no switch of its own. Both can show such a person a
+    medicine that a sale names, without a price.
+- **Waiting for the founder.**
+  - Merging the pull request of this fix (`fix/sales-bring-what-they-name`).
+  - PROD: migration 54. Until it is there, somebody who does not sell but sees sales
+    cannot sign in on a new phone.
+  - The two faults above, on DEV.
+  - The archived batch that comes back on a new phone (needs an app build).
+  - Still open from the entries above: the panel's PROD settings and where it runs, the
+    founder's new admin password, an undo for a whole upload, and the three questions of
+    2026-12-15.
