@@ -14,10 +14,12 @@
 //    written, and the rows that are there stay. The file comes as bytes and
 //    is looked at in turns (domain/catalogFileCheck.ts): finding its lines and
 //    making 25 of its rows again is longer than a phone may be held;
-//  - rows go in at most LOAD_CHUNK_ROWS at a time, one transaction for each,
-//    and whatever waits (a tap, a redraw) gets a turn after every write, the
-//    last one too: the last step is one more write;
-//  - a load that was stopped goes on from its last write the next time: its
+//  - rows go in in turns. A turn is one transaction: it ends when its time is
+//    used, or when it holds LOAD_TURN_MAX_ROWS rows on a phone whose clock
+//    does not move. Whatever waits (a tap, a redraw) gets its turn after
+//    every one of them, the last one too: the last step is one more write.
+//    How a turn writes is in db/medicineCatalogWrite.ts;
+//  - a load that was stopped goes on from its last turn the next time: its
 //    place is kept in the ledger, in the same transaction as the rows;
 //  - a load is called complete only when the catalogue holds, for this
 //    source, the rows of the file and no other row: what an earlier file of
@@ -40,8 +42,9 @@
 
 import { eq, sql } from "drizzle-orm";
 import { db } from "./client";
-import { upsertCatalogRows } from "./medicineCatalogImport";
 import type { StoredCatalogRow } from "./medicineCatalogImport";
+import { inOneTransaction, openCatalogWrites } from "./medicineCatalogWrite";
+import type { CatalogWrites } from "./medicineCatalogWrite";
 import { medicineCatalog, medicineCatalogImports } from "./schema";
 import { readCatalogFileRow } from "../domain/catalogFile";
 import { checkCatalogFile } from "../domain/catalogFileCheck";
@@ -49,8 +52,11 @@ import type { CatalogFileBytes, CatalogFileRefusal } from "../domain/catalogFile
 import { uuidV5 } from "../domain/deterministicId";
 import { turnsOf } from "../domain/turns";
 
-/** Rows per transaction: few enough that one write is a short pause on a phone. */
-const LOAD_CHUNK_ROWS = 200;
+/**
+ * The most rows of one turn, which is one transaction. It is the time that
+ * ends a turn; this ends one on a phone whose clock does not move.
+ */
+const LOAD_TURN_MAX_ROWS = 200;
 
 /**
  * How long one turn of work may go on before whatever waits gets its turn. A
@@ -58,6 +64,13 @@ const LOAD_CHUNK_ROWS = 200;
  * picture at most.
  */
 const TURN_BUDGET_MS = 12;
+
+/**
+ * After this many rows SQLite is asked to clear its log, in a turn of its own.
+ * 0 is "never ask": SQLite then clears the log by itself, inside the commit
+ * of some turn, and that turn is a long one.
+ */
+const CHECKPOINT_AFTER_ROWS: number = 100;
 
 /** Fixed namespace: a file's row in the ledger gets its id from the file's SHA-256. */
 const LOAD_LEDGER_NAMESPACE = "b7a4c2e9-3f61-5d08-9a47-6e1c0d2f8b35";
@@ -81,11 +94,11 @@ export interface CatalogLoadInput {
   manifest: CatalogManifest;
   /** Called only when the catalogue is not loaded yet. */
   readFile: () => Promise<CatalogFileContent>;
-  /** Called after every write with the rows that are in, and the rows of the file. */
+  /** Called after every turn that stored rows, with the rows that are in and the rows of the file. */
   onProgress?: (rowsIn: number, rowsInAll: number) => void;
   /**
-   * Awaited after every write, and whenever a turn of other work is over.
-   * Left out, it waits for the next turn of the event loop.
+   * Awaited whenever a turn is over: one of writing, or one of looking at the
+   * file. Left out, it waits for the next turn of the event loop.
    */
   pause?: () => Promise<void>;
   /**
@@ -254,49 +267,34 @@ function beginOrGoOn(manifest: CatalogManifest): Place {
 }
 
 /**
- * One transaction. Not `db.transaction`: when SQLite has taken a transaction
- * back by itself (no room left on the phone, an I/O error, no memory), the
- * library's own "rollback" finds nothing to roll back, fails, and throws
- * that in place of the first failure (drizzle-orm 0.45.2). The first failure
- * is the one worth knowing, so here a rollback that fails is passed over.
+ * Moves the place of a load in the ledger. A turn calls it inside its own
+ * transaction, so the rows and the place they bring the load to are there
+ * together or not at all. Prepared once for a load: it runs in every turn
+ * that stores rows.
  */
-function inOneTransaction(work: () => void): void {
-  db.run(sql`begin`);
-  try {
-    work();
-    db.run(sql`commit`);
-  } catch (error: unknown) {
-    try {
-      db.run(sql`rollback`);
-    } catch {
-      // Nothing is open any more: SQLite rolled back when the write failed.
-    }
-    throw error;
-  }
-}
-
-/** The rows and the place they bring the load to, together or not at all. */
-function writeRows(ledgerId: string, rows: readonly StoredCatalogRow[], cursor: number): void {
-  inOneTransaction(() => {
-    upsertCatalogRows(db, rows);
-    db.update(medicineCatalogImports)
-      .set({ rowCount: cursor, importedRows: cursor })
-      .where(eq(medicineCatalogImports.id, ledgerId))
-      .run();
-  });
+function placeKeeperOf(ledgerId: string): (reached: number) => void {
+  const statement = db
+    .update(medicineCatalogImports)
+    .set({ rowCount: sql`${sql.placeholder("place")}`, importedRows: sql`${sql.placeholder("place")}` })
+    .where(eq(medicineCatalogImports.id, ledgerId))
+    .prepare();
+  return (reached) => {
+    statement.run({ place: reached });
+  };
 }
 
 /**
  * The last step, one transaction: rows of this source that this load did not
  * write go out (an older version of the file, or another file under the same
  * version: neither carries this load's time), the count is checked against
- * the manifest, and only then is the file marked complete. A wrong count
- * throws, which puts the removed rows back.
+ * the manifest, the search index gets its own merging back, and only then is
+ * the file marked complete. A wrong count throws, which puts the removed rows
+ * back.
  *
  * Today nothing is there to remove. When a second version of the file ships,
  * measure this step on a phone: removing thousands of rows is one long write.
  */
-function complete(manifest: CatalogManifest, ledgerId: string, stamp: string): void {
+function complete(manifest: CatalogManifest, ledgerId: string, stamp: string, writes: CatalogWrites): void {
   inOneTransaction(() => {
     db.delete(medicineCatalog)
       .where(sql`${medicineCatalog.source} = ${manifest.source}
@@ -313,6 +311,7 @@ function complete(manifest: CatalogManifest, ledgerId: string, stamp: string): v
           `the file has ${manifest.rows}`,
       );
     }
+    writes.giveMergingBack();
     db.update(medicineCatalogImports)
       .set({ status: "completed", finishedAt: new Date().toISOString() })
       .where(eq(medicineCatalogImports.id, ledgerId))
@@ -364,34 +363,29 @@ function markFailed(ledgerId: string, cursor: number, why: string): void {
 }
 
 /**
- * Rows `from` up to `to` of the file, ready to store. Throws at a line that
- * is not a row: one that cannot be decoded is as little a row as one that is
- * not nine values.
+ * Row `rowIndex` of the file, ready to store. Throws at a line that is not a
+ * row: one that cannot be decoded is as little a row as one that is not nine
+ * values.
  */
-function rowsToStore(
+function rowToStore(
   rowLine: (rowIndex: number) => string | null,
-  from: number,
-  to: number,
+  rowIndex: number,
   manifest: CatalogManifest,
   stamp: string,
-): StoredCatalogRow[] {
-  const rows: StoredCatalogRow[] = [];
-  for (let rowIndex = from; rowIndex < to; rowIndex += 1) {
-    const line = rowLine(rowIndex);
-    const row = line === null ? null : readCatalogFileRow(line);
-    if (!row) throw new NotARow(`Row ${rowIndex + 1} of the file is not a catalogue row`);
-    rows.push({
-      ...row,
-      source: manifest.source,
-      sourceVersion: manifest.sourceVersion,
-      createdAt: stamp,
-      updatedAt: stamp,
-    });
-  }
-  return rows;
+): StoredCatalogRow {
+  const line = rowLine(rowIndex);
+  const row = line === null ? null : readCatalogFileRow(line);
+  if (!row) throw new NotARow(`Row ${rowIndex + 1} of the file is not a catalogue row`);
+  return {
+    ...row,
+    source: manifest.source,
+    sourceVersion: manifest.sourceVersion,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
 }
 
-/** Lets whatever is waiting run before the next write: taps and timers, not only promises. */
+/** Lets whatever is waiting run before the next turn: taps and timers, not only promises. */
 function nextTurn(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -405,8 +399,11 @@ async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
   const { manifest } = input;
   if (isLoaded(manifest)) return { status: "already-loaded" };
 
-  const pause = input.pause ?? nextTurn;
-  const turns = turnsOf({ now: input.now ?? clockOfThePhone, pause, budgetMs: TURN_BUDGET_MS });
+  const turns = turnsOf({
+    now: input.now ?? clockOfThePhone,
+    pause: input.pause ?? nextTurn,
+    budgetMs: TURN_BUDGET_MS,
+  });
   const file = await input.readFile();
   // The read ends in work that cannot give way (the copy of the bytes, their
   // hash), so whatever waited through it goes before the file is looked at.
@@ -418,14 +415,33 @@ async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
   const place = beginOrGoOn(manifest);
   let cursor = place.cursor;
   try {
-    while (cursor < manifest.rows) {
-      const end = Math.min(cursor + LOAD_CHUNK_ROWS, manifest.rows);
-      writeRows(ledgerId, rowsToStore(checked.rowLine, cursor, end, manifest, place.stamp), end);
-      cursor = end;
-      input.onProgress?.(cursor, manifest.rows);
-      await pause();
+    const writes = openCatalogWrites();
+    const keepPlace = placeKeeperOf(ledgerId);
+    let rowsSinceTheLogWasCleared = 0;
+    // The turns go on after the last row while the index is owed a merge.
+    while (cursor < manifest.rows || writes.owesMerges()) {
+      // `cursor` moves only when a turn is over: a turn that throws wrote nothing.
+      const reached = writes.writeTurn({
+        from: cursor,
+        end: manifest.rows,
+        maxRows: LOAD_TURN_MAX_ROWS,
+        rowAt: (rowIndex) => rowToStore(checked.rowLine, rowIndex, manifest, place.stamp),
+        keepPlace,
+        turns,
+      });
+      if (reached > cursor) {
+        rowsSinceTheLogWasCleared += reached - cursor;
+        cursor = reached;
+        input.onProgress?.(cursor, manifest.rows);
+      }
+      await turns.rest();
+      if (CHECKPOINT_AFTER_ROWS > 0 && rowsSinceTheLogWasCleared >= CHECKPOINT_AFTER_ROWS) {
+        writes.clearTheLog();
+        rowsSinceTheLogWasCleared = 0;
+        await turns.rest();
+      }
     }
-    complete(manifest, ledgerId, place.stamp);
+    complete(manifest, ledgerId, place.stamp, writes);
     return { status: "loaded", rows: manifest.rows, resumedFrom: place.cursor };
   } catch (error: unknown) {
     // An incomplete load is begun again from the first row the next time: a

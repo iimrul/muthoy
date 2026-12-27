@@ -235,8 +235,10 @@ describe('Catalogue load from the file built into the app', () => {
       expect(progress).toEqual([[200, 450], [400, 450], [450, 450]]);
     });
 
-    it('gives the screen a turn after every write', () => {
-      expect(pauses).toBe(3);
+    it('gives the screen a turn after every write, and one more after each of the two times it has SQLite clear its log', () => {
+      // Three writes (200, 200 and 50 rows). The log is cleared in a turn of
+      // its own after each of the first two: medicine-catalog-load-turns.sqlite.test.ts.
+      expect(pauses).toBe(5);
     });
 
     it('takes its last step only after the turn that follows the last write', () => {

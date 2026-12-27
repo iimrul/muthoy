@@ -186,6 +186,7 @@ export default defineConfig({
       // (db/medicineCatalogLoad.ts), on real SQLite (founder 2026-12-26).
       "apps/mobile/db/medicine-catalog-load.sqlite.test.ts",
       "apps/mobile/db/medicine-catalog-bundled.sqlite.test.ts",
+      "apps/mobile/db/medicine-catalog-load-turns.sqlite.test.ts",
       // W2-03: the folded-key migration, its backfill and the union query,
       // on real SQLite against a POPULATED pre-0033 fixture.
       "apps/mobile/db/w203-shop-medicine-search.sqlite.test.ts",
