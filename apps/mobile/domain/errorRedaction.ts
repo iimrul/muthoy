@@ -57,6 +57,19 @@ export const MONITORING_EVENTS = [
   "db.medicine_catalog.loaded",
   "db.medicine_catalog.refused",
   "db.medicine_catalog.failed",
+  // A report carries no text, so why the loader turned the file down and the
+  // step at which the reader of the file failed are events of their own: one
+  // for each reason of db/medicineCatalogLoad.ts, one for each step of
+  // native/catalogFileReader.ts. The two plain events above stay for a refusal
+  // or a failure that names neither (the database threw, say).
+  "db.medicine_catalog.refused.hash",
+  "db.medicine_catalog.refused.header",
+  "db.medicine_catalog.refused.row_count",
+  "db.medicine_catalog.refused.sample",
+  "db.medicine_catalog.refused.row",
+  "db.medicine_catalog.failed.asset",
+  "db.medicine_catalog.failed.read",
+  "db.medicine_catalog.failed.digest",
 ] as const;
 
 export type MonitoringEvent = (typeof MONITORING_EVENTS)[number];
