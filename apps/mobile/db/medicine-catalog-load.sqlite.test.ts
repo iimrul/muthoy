@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { sqlite } from './test/expo-sqlite';
+import { adapter, sqlite } from './test/expo-sqlite';
 
 const { db } = await import('./client');
 const schema = await import('./schema');
@@ -1004,6 +1004,70 @@ describe('Catalogue load from the file built into the app', () => {
       expect(result).toEqual({ status: 'loaded', rows: 450, resumedFrom: 0 });
       expect(brandsOf('load-heal')).toEqual(madeUp('Noxiva', 1, 450).map((record) => record.brandName).sort());
     });
+  });
+
+  describe('a start of the app on a phone that holds the catalogue', () => {
+    const file = prepared('load-start', '1', madeUp('Dorvex', 1, 450));
+
+    it('asks the catalogue table only through its index, and reads no row of it', async () => {
+      await load(file);
+      const prepare = vi.spyOn(adapter, 'prepareSync');
+      let asked: string[] = [];
+      try {
+        expect(await load(file)).toEqual({ status: 'already-loaded' });
+        asked = prepare.mock.calls.map(([statement]) => statement);
+      } finally {
+        prepare.mockRestore();
+      }
+
+      // What SQLite would do for each thing that was asked. The ledger is
+      // another table (medicine_catalog_imports) and holds a handful of rows.
+      const steps = asked.flatMap((statement) =>
+        (sqlite.prepare(`EXPLAIN QUERY PLAN ${statement}`).all() as { detail: string }[]).map((step) => step.detail),
+      );
+      const ofTheCatalogue = steps.filter((detail) => /\bmedicine_catalog\b/.test(detail));
+
+      expect(ofTheCatalogue.length).toBeGreaterThan(0);
+      for (const detail of ofTheCatalogue) {
+        expect(detail).toMatch(/USING COVERING INDEX medicine_catalog_source_idx/);
+      }
+    });
+  });
+
+  it('gives a load a later time than every earlier load of its source, also when the clock of the phone was set back', async () => {
+    const first = prepared('load-clock', '1', madeUp('Zentar', 1, 4));
+    const second = prepared('load-clock', '2', madeUp('Zentar', 3, 6));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-03-01T10:00:00.000Z'));
+      await load(first);
+      vi.setSystemTime(new Date('2027-03-01T09:00:00.000Z'));
+      await load(second);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(ledgerOf(first)[0]?.started_at).toBe('2027-03-01T10:00:00.000Z');
+    expect(ledgerOf(second)[0]?.started_at).toBe('2027-03-01T10:00:00.001Z');
+    expect(storedRows('load-clock').map((row) => row.updated_at)).toEqual(new Array(4).fill('2027-03-01T10:00:00.001Z'));
+    expect(brandsOf('load-clock')).toEqual(['Zentar 3', 'Zentar 4', 'Zentar 5', 'Zentar 6']);
+    // The file that was loaded last is the one the phone holds, at every start after it.
+    expect(await load(second)).toEqual({ status: 'already-loaded' });
+  });
+
+  it('begins a stopped load again from its first row once another file of its source was loaded after it', async () => {
+    const overtaken = prepared('load-overtaken', '1', madeUp('Mivran', 1, 450));
+    const other = prepared('load-overtaken', '2', madeUp('Mivran', 501, 503));
+    await expect(load(overtaken, { pause: stopped })).rejects.toThrow('stopped');
+    await load(other);
+    // The other file took the 200 rows of the stopped load away in its last step.
+    expect(brandsOf('load-overtaken')).toHaveLength(3);
+
+    const result = await load(overtaken);
+
+    expect(result).toEqual({ status: 'loaded', rows: 450, resumedFrom: 0 });
+    expect(brandsOf('load-overtaken')).toEqual(madeUp('Mivran', 1, 450).map((record) => record.brandName).sort());
+    expect(ledgerOf(overtaken)).toMatchObject([{ status: 'completed', row_count: 450, imported_rows: 450, error: null }]);
   });
 
   it('runs one load at a time: a call made while a load is at work gets the answer of that load', async () => {

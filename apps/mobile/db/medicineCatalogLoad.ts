@@ -117,43 +117,79 @@ function ledgerIdOf(manifest: CatalogManifest): string {
   return uuidV5(LOAD_LEDGER_NAMESPACE, manifest.sha256);
 }
 
-function countRows(where: ReturnType<typeof sql>): number {
-  const row = db.select({ value: sql<number>`count(*)` }).from(medicineCatalog).where(where).get();
-  return row?.value ?? 0;
+/**
+ * Did another load of this source begin when the load `id` began, or later?
+ * The load of a source that began last is the one that owns its rows: in its
+ * last step it removes what an earlier load left, and on its way there it
+ * writes over the products both files hold.
+ */
+function wasOvertaken(source: string, id: string, startedAt: string): boolean {
+  const later = db
+    .select({ id: medicineCatalogImports.id })
+    .from(medicineCatalogImports)
+    .where(sql`${medicineCatalogImports.source} = ${source}
+               and ${medicineCatalogImports.id} <> ${id}
+               and ${medicineCatalogImports.startedAt} >= ${startedAt}`)
+    .limit(1)
+    .get();
+  return later !== undefined;
 }
 
 /**
- * Three small queries, asked at every start of the app: did a load of this
- * file finish, are the rows that load wrote all still there as it wrote
- * them, and does the source hold no other row?
+ * Three small questions, asked at every start of the app, and none of them
+ * reads a row of the catalogue: did a load of this file finish, did no other
+ * load of its source begin after it, and does the source hold as many rows as
+ * the file has, all of them under the file's version?
  *
- * The rows of a load are known by the time it began. A count by source and
- * version alone would also be met by another file that carries the same
- * source, version and number of rows and was loaded after this one.
+ * The ledger says whose rows they are. The count is the look at the rows
+ * themselves, and an index alone answers it. Counting the rows of one load by
+ * the time they carry would visit every row: that took half a second on a
+ * phone, at every start. What the count does not see is a row that was
+ * changed where it stands. Nothing but this loader and the Owner's importer
+ * writes the catalogue, and each leaves its own row in the ledger.
  */
 function isLoaded(manifest: CatalogManifest): boolean {
+  const id = ledgerIdOf(manifest);
   const finished = db
     .select({ startedAt: medicineCatalogImports.startedAt })
     .from(medicineCatalogImports)
-    .where(sql`${medicineCatalogImports.id} = ${ledgerIdOf(manifest)}
+    .where(sql`${medicineCatalogImports.id} = ${id}
                and ${medicineCatalogImports.status} = 'completed'`)
     .get();
-  if (!finished) return false;
-  const ofThatLoad = countRows(sql`${medicineCatalog.source} = ${manifest.source}
-                                   and ${medicineCatalog.sourceVersion} = ${manifest.sourceVersion}
-                                   and ${medicineCatalog.updatedAt} = ${finished.startedAt}`);
-  const ofThisSource = countRows(sql`${medicineCatalog.source} = ${manifest.source}`);
-  return ofThatLoad === manifest.rows && ofThisSource === manifest.rows;
+  if (!finished || wasOvertaken(manifest.source, id, finished.startedAt)) return false;
+  const held = db
+    .select({
+      rows: sql<number>`count(*)`,
+      ofThisVersion: sql<number>`coalesce(sum(${medicineCatalog.sourceVersion} = ${manifest.sourceVersion}), 0)`,
+    })
+    .from(medicineCatalog)
+    .where(eq(medicineCatalog.source, manifest.source))
+    .get();
+  return held?.rows === manifest.rows && held.ofThisVersion === manifest.rows;
 }
 
-/** A time that no row of this source carries yet. */
-function unusedStamp(source: string): string {
-  let time = Date.now();
-  const carried = (): number =>
-    countRows(sql`${medicineCatalog.source} = ${source}
-                  and ${medicineCatalog.updatedAt} = ${new Date(time).toISOString()}`);
-  while (carried() > 0) time += 1;
-  return new Date(time).toISOString();
+/**
+ * The time a new load carries: now, or one millisecond after the latest load
+ * of the source began, whichever is later. The loads of a source are then in
+ * the ledger in the order they began, also when two begin in the same
+ * millisecond or the phone's clock was set back between them, and no row
+ * that an earlier load wrote carries the new time.
+ *
+ * (A row the Owner's importer wrote carries the time it was written, which is
+ * later than that import's row in the ledger. Should a clock that was set
+ * back ever bring a load onto exactly such a time, its last step finds a row
+ * too many, the load is given up as incomplete, and the next one begins with
+ * a later time.)
+ */
+function timeOfANewLoad(source: string): string {
+  const latest = db
+    .select({ startedAt: sql<string | null>`max(${medicineCatalogImports.startedAt})` })
+    .from(medicineCatalogImports)
+    .where(eq(medicineCatalogImports.source, source))
+    .get()?.startedAt;
+  const now = Date.now();
+  const afterTheLatest = latest ? Date.parse(latest) + 1 : Number.NaN;
+  return new Date(Number.isNaN(afterTheLatest) ? now : Math.max(now, afterTheLatest)).toISOString();
 }
 
 interface Place {
@@ -166,9 +202,12 @@ interface Place {
 /**
  * Where to go on. A load that was stopped, by a failure or by the death of
  * the process (its row then still says "running"), goes on from its last
- * write with the time it began. Anything else begins at the first row with a
- * new time: no earlier load, a finished load whose rows are no longer all
- * there, or a load that was given up as incomplete.
+ * write with the time it began, as long as no other load of its source began
+ * after it: that one took the rows of this load away in its last step, or
+ * wrote over some of them on its way there. Anything else begins at the first
+ * row with a new time: no earlier load, a finished load whose rows are no
+ * longer all there, a load that was given up as incomplete, or a stopped
+ * load that another one overtook.
  */
 function beginOrGoOn(manifest: CatalogManifest): Place {
   const id = ledgerIdOf(manifest);
@@ -182,7 +221,12 @@ function beginOrGoOn(manifest: CatalogManifest): Place {
     .where(eq(medicineCatalogImports.id, id))
     .get();
 
-  if (earlier && earlier.status !== "completed" && earlier.rowCount > 0) {
+  const canGoOn =
+    earlier !== undefined &&
+    earlier.status !== "completed" &&
+    earlier.rowCount > 0 &&
+    !wasOvertaken(manifest.source, id, earlier.startedAt);
+  if (canGoOn) {
     db.update(medicineCatalogImports)
       .set({ status: "running", error: null, finishedAt: null })
       .where(eq(medicineCatalogImports.id, id))
@@ -190,7 +234,7 @@ function beginOrGoOn(manifest: CatalogManifest): Place {
     return { cursor: earlier.rowCount, stamp: earlier.startedAt };
   }
 
-  const stamp = unusedStamp(manifest.source);
+  const stamp = timeOfANewLoad(manifest.source);
   const fresh = {
     source: manifest.source,
     sourceVersion: manifest.sourceVersion,
