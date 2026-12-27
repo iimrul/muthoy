@@ -8891,3 +8891,99 @@ nothing of a shop); that needs his yes.
   PIN was read or written down. Rule 11: a first start that holds the app for
   minutes contradicts the project's performance line, and this entry says so
   plainly.
+
+## 2026-12-27 — Medicine catalogue: the founder said yes to a lighter loader and asked for a production build to test on; the causes are measured on the PC and the build plan is written; no code is changed yet
+
+- **The founder's words (about 19:05).** Asked whether the loader's code may
+  be made lighter by the plan put to him, and whether the catalogue's rows may
+  be taken out of the dev app on his phone once for the new measurement:
+  "হ্যা, হালকা করো এবং আবার মাপো। একটা প্রোডাকশন এপ বিল্ড করো এবং ওটা-তে টেস্ট করো".
+  That is the yes of rule 10 for the remedy, the yes to removing the file's
+  reference rows and its ledger row from his dev app once (no shop data), and
+  a new ask: a production build to test on.
+- **What he said yes to.** Rows in small pieces with a turn for taps between
+  them; one prepared statement for all rows; the file read and checked in
+  small pieces; a light check at every start; tests first, review, then his
+  phone again. Pass line, said beforehand: no hold caused by the catalogue
+  longer than 0.1 second; a check that passes is followed by the merge of
+  PR #49. Promised with it: no sync, money, stock, server or Production
+  change; no EAS build as part of the remedy; a change to the structure of
+  the database would be told to him first (the plan has none).
+- **What the PC shows** (Node 22 `node:sqlite`, the committed file, migration
+  0032; the scripts are not in the repository).
+  - The old write path: 20.1 s for 21,639 rows, 0.93 ms a row, of which 437
+    microseconds build the statement in the library, 80 prepare it in SQLite,
+    65 run it and 4 to 7 read the line. A new statement was built and
+    prepared for every row and never freed. One statement prepared once: 2.0
+    to 2.6 s. Eight rows per statement halve the time inside SQLite again.
+  - The search index (FTS5) writes one piece per statement and merges pieces
+    in bursts inside one native call: 26 to 46 ms in a single call on the PC.
+    With its automatic merge off for the load and merges of 4 pages asked for
+    after every fourth statement, the longest call is 1.6 ms, the load takes
+    1.0 to 1.4 s in memory, and the index ends the same on every run (13
+    pieces, integrity check passes, the same search results).
+  - The file crossed between native code and JavaScript as one text of 5.57
+    million characters, three times. Bytes need one crossing and native code
+    can hash them where they are.
+  - The check at every start, the search for an unused time and the last
+    step each walk over every table row.
+  - The dev app on his phone is a debug build: its JavaScript is several
+    times slower than a built app's.
+- **What the PC cannot tell.** The cost of one COMMIT on the phone's storage
+  (one per piece) and of SQLite's checkpoint when it falls inside a COMMIT
+  (PC disk: about 4 ms, and 50 to 68 ms with the checkpoint in it). The
+  phone decides the length of a piece and whether the loader asks for
+  checkpoints itself.
+- **The plan.** `docs/plans/medicine-catalog-load-plan-2026-12-26.md`, section
+  "2026-12-27, night": eight design points, eight tasks with their tests
+  first, the measurement, and what is put to him about the build.
+- **Decided by me, with the cost if wrong.**
+  1. The reader hands over bytes and the loader decodes line by line with a
+     strict decoder of its own. This takes back point 1 of the wiring's
+     "Design as approved" (hash of the text) and returns to conditions 1 and
+     2 of the first security review. Cost if wrong: one more review round;
+     the security reviewer is asked again.
+  2. The check at every start trusts the ledger (this file's load finished,
+     and no other load of the source began at or after it) plus one count
+     read from an index. It no longer notices a row whose `updated_at` was
+     changed behind the loader's back while the counts stayed the same.
+     Nothing in the app writes the catalogue outside the loader and the
+     importer, and the importer leaves a ledger row. Cost if wrong: name
+     suggestions from a stale row until the next catalogue version; never
+     money or stock.
+  3. `PRAGMA synchronous` is not changed, also not for the loader's own
+     transactions: it is the safety setting of the database that holds the
+     money and needs his own yes. Cost if wrong: if a single COMMIT on his
+     phone is slower than the line, the measurement fails and he is asked.
+  4. The search index's `automerge` (0 during a load, back to SQLite's 4
+     afterwards) is a setting of that index, changed through the index's own
+     command; it is not a change of structure, so it is not put to him
+     separately. Cost if wrong: a stopped load leaves the catalogue's index
+     without automatic merges until the load completes; searches still work.
+  5. Checkpoints asked for by the loader are built switchable and their value
+     comes from the phone. A passive checkpoint moves committed pages from
+     the log into the database file; it changes neither what is stored nor
+     how safely.
+  6. The measurement first runs trials on a scratch database of its own, so
+     that the founder's rows are taken out once and not for every trial.
+- **The build he asked for.** Nothing is built. Before any build he is asked
+  one thing, with what EAS does for us and its limits in plain words: first a
+  built app on DEV (the existing `internal` profile, with the tap stopwatch
+  that is already in the code), then the production app from main after the
+  merge. Rule 16 says tests go to DEV first, and a production app cannot
+  carry a stopwatch. The reader's step and the loader's refusal reason go to
+  monitoring as closed sub-events before the first of the two builds.
+- **State.** No file of the app is changed. PR #49 is open at `8eb6d59`, main
+  is `f212c11`. The founder's phone was not touched after 18:50; its dev app
+  still holds the catalogue. No Metro, adb or other program of this session
+  is running.
+- **Still needs a yes.** Every EAS build (the question above comes first).
+  The merge of #49 only after a check that passes. Every Production step.
+  Any change of `PRAGMA synchronous`. Slim catalogue tables and the R8 test
+  build are still unanswered.
+- **CLAUDE.md check.** Rule 10: the plan is written and approved before any
+  loader code. Rule 11: the plan says where it takes back an earlier design
+  point and what the lighter check gives up. Rule 13: the build is not
+  started "since he asked"; rule 16 and the stopwatch are put to him first.
+  Rule 16: nothing ran against Production. Rules 7 and 8: no shop data,
+  phone number or PIN is in this entry or in the plan.

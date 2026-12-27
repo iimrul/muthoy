@@ -8,10 +8,13 @@ file inside the app and committed to the public repository ("গ করো এ�
 record.**
 
 Built and tested on the PC, and in main since 2026-12-27 (PR #45 = main
-`8118fcf`): steps 1, 2, 3, 5 and 6. Not built yet: the wiring that calls the
-loader (its build plan is under "2026-12-27, evening" below) and steps 8 to 10.
-The data file is not in git yet. Where the code departs from this plan is
-listed in `DECISIONS.md`, entries of 2026-12-27.
+`8118fcf`): steps 1, 2, 3, 5 and 6. The wiring that calls the loader is built
+too, with the data file (PR #49; its build plan is under "2026-12-27,
+evening"), but it is not merged: on the founder's phone the load was too
+heavy (step 8, 2026-12-27, 19:00). That evening he said yes to a lighter
+loader; its plan is the section "2026-12-27, night", and step 8 is done
+again after it. Steps 9 and 10 are open. Where the code departs from this
+plan is listed in `DECISIONS.md`, entries of 2026-12-27.
 
 ## The ask
 
@@ -1048,6 +1051,416 @@ Open, in this order:
    as closed monitoring sub-events, and the same phone check on that build.
    Before the first iOS build: the copy is recognised by its name as well.
 6. Step 10 (documents).
+
+## 2026-12-27, night: the founder said yes to a lighter loader; its build plan
+
+Asked on 2026-12-27 at about 19:00 whether the loader's code may be made
+lighter by the plan put to him, and whether the catalogue's rows may be taken
+out of the dev app on his phone once for the new measurement, the founder
+answered: "হ্যা, হালকা করো এবং আবার মাপো। একটা প্রোডাকশন এপ বিল্ড করো এবং ওটা-তে টেস্ট
+করো". That is the yes of rule 10 for the remedy as it was put to him, the yes
+to taking the catalogue's rows and the file's row in the ledger out of his dev
+app once (reference rows of the file only, no shop data), and a new ask: a
+production build to test on. Nothing is built for that ask before he has
+answered one question about it ("The build he asked for", at the end).
+
+What was put to him, and so what this plan has to deliver:
+
+1. the rows go in in small pieces, each a few milliseconds long, and whatever
+   waits (a tap, a redraw) gets a turn between two pieces;
+2. storing one medicine is made light: one prepared statement, used again;
+3. reading the file and checking it happen in small pieces too;
+4. the check at every start of the app is made light: the phone looks at its
+   own record that the load finished and no longer walks over the rows;
+5. tests first, then review, then the measurement on his phone again. The
+   pass line, said beforehand: **no hold caused by the catalogue longer than
+   0.1 second**. A check that passes is followed by the merge of PR #49.
+
+Promised with it: sync, money, stock, the server and Production are not
+touched; no EAS build is part of the remedy; a change to the structure of the
+database would be told to him first (this plan has none); how long the whole
+load takes after the fix is not known until it is measured.
+
+### Why it was heavy: what the PC shows
+
+Measured with Node 22 (`node:sqlite`), the committed file and migration 0032
+as it is, by scripts that are kept outside the repository.
+
+- **A new statement for every medicine.** The old write path takes 20.1 s for
+  the 21,639 rows, 0.93 ms a row: 437 microseconds for the library to build
+  the statement, 80 for SQLite to prepare it, 65 to run it, 4 to 7 to read
+  the line. Each row got a statement of its own, built, prepared and never
+  freed. With one statement prepared once the same rows take 2.0 to 2.6 s,
+  and eight rows in one statement halve the time inside SQLite again.
+- **The search index tidies up in bursts.** The index (FTS5, kept by triggers)
+  writes one piece per statement and from time to time merges pieces inside
+  one native call: 26 to 46 ms in a single call near row 11,072 on the PC,
+  and such a call cannot be cut in two. With the index's own automatic merge
+  switched off for the load, and small merges (4 pages) asked for after every
+  fourth statement, the longest single call is 1.6 ms, the whole load takes
+  1.0 to 1.4 s in memory, and the index ends the same on every run (13
+  pieces, its integrity check passes, a search for "napa" finds its 20 rows).
+- **The file crossed between native code and JavaScript as one text.** 5.57
+  million characters, three times in single steps (read, scan, hash): the
+  holds of 0.25 to 0.96 s on the phone.
+- **Three steps walk over every row of the table:** the check at every start
+  (0.5 to 0.7 s on the phone), the search for a time no row carries yet, and
+  the last step of a load.
+- **The dev app on the founder's phone is a debug build,** which runs
+  JavaScript several times slower than a built app. The pass line is measured
+  on it all the same.
+- **What a PC cannot tell:** what one COMMIT costs on the phone's storage
+  (there is one per piece), and what SQLite's own checkpoint costs when it
+  falls inside a COMMIT. On the PC's disk a commit is about 4 ms, and 50 to
+  68 ms when the checkpoint of 1,000 frames lands in it; a checkpoint asked
+  for after every 100 rows is about 20 ms, in a turn of its own. The phone
+  decides how long a piece may be and whether the loader asks for
+  checkpoints itself.
+
+### Lighter loader: implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans.
+> Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** loading the catalogue never holds the phone's JS thread longer than
+0.1 s, at the first start and at every later one.
+
+**Architecture:** the reader hands the loader the file's bytes and their
+SHA-256, and the loader decodes one line at a time. Every stretch of work
+(checking the file, writing rows, the last step) runs in turns bounded by a
+clock: a turn that writes is one whole transaction, opened and committed
+without a pause in it, and after every turn whatever waits runs. Rows go in
+through statements prepared once per load; the search index merges in small
+steps inside those transactions. What the app asks at every start is answered
+from the ledger and one count read from an index.
+
+**Tech stack:** as before (expo-sqlite 57.0.1 with SQLCipher, drizzle-orm
+0.45.2, `expo-file-system` 57.0.5, `expo-crypto` 57.0.1, vitest). No new
+dependency, no native code, no migration.
+
+**Spec:** the five points and the promises above; the loader's own invariants
+(head of `db/medicineCatalogLoad.ts`); CLAUDE.md rules 1, 7, 9, 10, 16.
+
+#### Design, and where it departs from what was built before
+
+1. **The reader hands over bytes, not text.** This takes back point 1 of
+   "Design as approved" above, which chose the text because a strict decode
+   of the whole file in JavaScript is slow. It is slow only when done in one
+   go. Now the file is read once as bytes (`File.bytes()`), native code
+   hashes exactly those bytes (`Crypto.digest`, no copy), and a line is
+   decoded only when it is needed, by a strict UTF-8 decoder of the app's own
+   (`domain/utf8.ts`): overlong forms, halves of a surrogate pair, anything
+   above U+10FFFF and cut-off sequences make a line "not a row". That is
+   conditions 1 and 2 of the first security review as they were written: one
+   buffer, hashed, then strictly decoded. The reader's step "text" goes away.
+   The security reviewer is asked again.
+2. **A turn is bounded by time and is one whole transaction.** A turn takes
+   statements of 8 rows (single rows for a remainder) until `TURN_BUDGET_MS`
+   is used or 200 rows are in, writes the place it reached into the ledger
+   and commits. Nothing stays open across a pause. That is safe because the
+   app uses SQLite only through its synchronous calls (no `…Async` call in
+   app code; a test pins that), so no other writer can run inside a turn. The
+   clock is a parameter (`now`), which is how the tests drive it.
+3. **Statements are prepared once per load,** through drizzle from the schema
+   (placeholders for the values, `excluded.<column>` for the update), so the
+   loader cannot drift from the table. The importer's `upsertCatalogRows`
+   stays as it is, and one list of the columns a re-write updates serves
+   both. The test "stores the same row as the importer does" guards it.
+4. **The search index merges in small steps.** For the load the index's own
+   `automerge` is set to 0 (a setting of that index, stored in its config
+   table; SQLite's default is 4), after every fourth statement the loader
+   asks for merges of `FTS_MERGE_PAGES` pages until one of them finds nothing
+   to do (`total_changes()` grows by less than 2), inside the turn's
+   transaction and its time, and the load's last transaction sets `automerge`
+   back to 4. `usermerge` and `crisismerge` are not touched. A load that
+   stops leaves `automerge` at 0 until it completes at a later start; nothing
+   else writes that index.
+5. **The check at every start reads the ledger and one index.** A file counts
+   as loaded when (a) its ledger row says "completed", (b) no other ledger
+   row of the same source began at or after it, and (c) the source holds
+   exactly the manifest's number of rows, all under the manifest's version:
+   one count over `medicine_catalog_source_idx`, no table row is read. A new
+   load's time (`started_at`, the mark on its rows) is the later of now and
+   one millisecond after the latest `started_at` the ledger holds for the
+   source, so it no longer needs a pass over the table. A load that stopped
+   goes on from its place only while no other load of the source began at or
+   after it; otherwise it begins again from the first row. With these three
+   rules the load that began last is always the one whose rows the source
+   holds, whatever order loads ran in.
+   *What this gives up:* the old check also noticed a row whose `updated_at`
+   had been changed behind the loader's back while the counts stayed the
+   same. Nothing in the app writes the catalogue outside the loader and the
+   importer (which keeps its own ledger rows, so rule (b) sees it). Recorded
+   as a ruling; cost if wrong: name suggestions from a stale row until the
+   next catalogue version, never money or stock.
+6. **The last step looks first and removes afterwards, in turns.** It reads
+   the table in windows of rows by rowid (one statement per window: rows of
+   this load, rows of the source that are not of this load), resting when the
+   turn's time is used. A count that is not the manifest's throws before
+   anything is removed, with the old message. Rows an earlier file left are
+   then removed in turns like the writes (transactions, time, merges), and a
+   last short transaction checks the source's count from the index once more,
+   sets `automerge` back and writes "completed". A load stopped in this step
+   goes on at the next start: its place is the end of the file.
+7. **Checkpoints, if the phone says so.** After a turn's pause, once
+   `CHECKPOINT_AFTER_ROWS` rows went in since the last one, the loader asks
+   for `PRAGMA wal_checkpoint(PASSIVE)` in a turn of its own, so that SQLite's
+   automatic checkpoint does not fall into a COMMIT. It moves pages that are
+   already committed from the log into the database file and changes neither
+   what is stored nor how safely. One that cannot run (a query still open
+   elsewhere makes SQLite answer "locked") is passed over. The measurement
+   decides its value; 0 switches it off.
+8. **Left out on purpose:** `PRAGMA synchronous` (the safety setting of the
+   database that holds the money: not without the founder's own yes, also
+   not for the loader's transactions alone), a second connection, SQLite's
+   background-thread calls, a ready-made database shipped inside the app (a
+   bigger app and a change of structure), any stopwatch or log line in
+   product code.
+
+#### Global constraints
+
+- No new dependency, no native code, no migration, no change of a table,
+  index or trigger. The one stored setting that changes is the catalogue
+  index's `automerge`, through the index's own command.
+- The load writes `medicine_catalog`, `medicine_catalog_imports` and, through
+  the first, the search index that belongs to it. Nothing of a shop.
+- Not changed: journal mode, `synchronous`, `foreign_keys`, the key, any
+  other setting of the connection; sync, Supabase, money, stock.
+- An existing assertion changes only where this plan says so: the reader's
+  step "text" is gone, a file is bytes, and a test that counts pauses counts
+  the checkpoint turns too.
+- No observer in product code. The measurement uses a file that is never
+  committed, opens a database of its own for the trials, and never wraps
+  expo-sqlite (the probe of 2026-11-20 that did locked the database).
+- Start values, set again from the phone: `TURN_BUDGET_MS` 12,
+  `ROWS_PER_STATEMENT` 8, `FTS_MERGE_AFTER_STATEMENTS` 4, `FTS_MERGE_PAGES`
+  4, `CHECKPOINT_AFTER_ROWS` 100, `LOAD_TURN_MAX_ROWS` 200.
+- Shared folder: commits through a temporary index on
+  `feat/medicine-catalog-wiring` (PR #49, parent `8eb6d59`); the other session
+  is told before a whole-suite run, a Metro start or a lockfile change.
+- Words: "loaded by the founder's decision; the licence condition is not
+  met". Never "licensed" or "verified".
+
+#### Review focus
+
+1. A slow moment of the phone's storage: one COMMIT or one checkpoint that
+   by itself takes longer than the line allows. No test can show it. The
+   measurement reads the length of every turn; if it happens, the only
+   remedies left are settings that need the founder's own yes (point 8).
+2. The app is closed or killed between two turns, also in the last step: the
+   ledger holds the place, the next start goes on. Pinned in Tasks 6 and 7
+   (a load stopped in each phase).
+3. Something else writes between two turns (a sale): it never lands inside a
+   turn. Pinned in Task 6 (no `…Async` SQLite call in app code; the ledger
+   and the rows agree at every pause).
+4. The phone's clock jumps: the marks on the rows come from the ledger's
+   order, the length of a turn from a clock that only runs forward. Pinned
+   in Task 5.
+5. A file with a line that is twice in it, or a row gone missing under the
+   load: the count is taken before anything is removed. Pinned in Task 7.
+6. A line that is not UTF-8, or far too long: refused as a row, never
+   guessed at. Pinned in Tasks 1 and 3.
+7. The search index after turns, merges and removals: its own integrity
+   check passes and a search finds what it should. Pinned in Tasks 6 and 7.
+
+#### Task 1: strict UTF-8 for a range of bytes
+
+**Files:** create `apps/mobile/domain/utf8.ts`, `apps/mobile/domain/utf8.test.ts`.
+
+**Produces:** `decodeUtf8(bytes: Uint8Array, start: number, end: number): string | null`
+(the text of `bytes[start, end)`, or null when it is not well-formed UTF-8).
+
+- [ ] Tests first: ASCII and 2-, 3- and 4-byte characters come back as
+  written; only the given range is read; null for a lone continuation byte,
+  a sequence cut off by `end` (also when the next bytes would finish it),
+  overlong forms (`C0 80`, `E0 80 80`, `F0 80 80 80`), surrogates
+  (`ED A0 80`, `ED BF BF`), above U+10FFFF (`F4 90 80 80`), `F5`..`FF`, a
+  wrong continuation; equal to `new TextDecoder("utf-8", { fatal: true,
+  ignoreBOM: true })` on 2,000 seeded random byte strings (text or refusal);
+  a line of 5,000 characters; a NUL and a byte-order mark stay characters.
+- [ ] Run them: they fail (no module). Implement. Run: they pass. Commit.
+
+#### Task 2: turns
+
+**Files:** create `apps/mobile/domain/turns.ts`, `apps/mobile/domain/turns.test.ts`.
+
+**Produces:**
+`interface Turns { due(): boolean; rest(): Promise<void> }` and
+`turnsOf(input: { now: () => number; pause: () => Promise<void>; budgetMs: number }): Turns`.
+`due()` is true once `budgetMs` have passed since the last `rest()` (or since
+`turnsOf`); `rest()` awaits `pause()` and starts the clock again.
+
+- [ ] Tests first: not due before the budget, due at it; `rest` awaits the
+  pause and starts again; a pause that rejects rejects `rest`.
+- [ ] Fail, implement, pass, commit.
+
+#### Task 3: the file check over bytes, in turns
+
+**Files:** create `apps/mobile/domain/catalogFileCheck.ts` and its test.
+
+**Consumes:** Task 1, Task 2, `readCatalogFileHeader`, `readCatalogFileRow`,
+`isOwnCatalogRow` (`domain/catalogFile.ts`).
+
+**Produces:**
+`checkCatalogFile(file: { sha256: string; bytes: Uint8Array }, wanted: { source: string; sourceVersion: string; rows: number; sha256: string }, turns: Turns): Promise<CheckedCatalogFile>`,
+`type CheckedCatalogFile = { ok: true; rowLine: (rowIndex: number) => string | null } | { ok: false; reason: "hash" | "header" | "row-count" | "sample" }`,
+`CATALOG_LINE_MAX_BYTES = 65_536`. `rowLine` is null for a line that is not
+UTF-8 or longer than the limit. Order and meaning of the refusals as today:
+hash, header (first line), row count (the file ends in a line feed, the
+header's count is the manifest's, the lines are that many), 25 sample rows
+made again with the app's own code. It rests when a turn's time is used
+while it looks for the line ends and between sample rows.
+
+- [ ] Tests first: each refusal with the file that causes it (also: a header
+  that is not UTF-8 is "header", a sample row that is not UTF-8 is
+  "sample"); a good file gives every row line back as it was written,
+  Bangla and a 4-byte character included; a line over the limit is null;
+  with a clock that moves, it rests more than once and reads the clock
+  between two rests.
+- [ ] Fail, implement, pass, commit.
+
+#### Task 4: the reader hands over bytes and the loader takes them
+
+**Files:** modify `apps/mobile/native/catalogFileReader.ts` and its test,
+`apps/mobile/db/medicineCatalogLoad.ts`,
+`apps/mobile/db/medicine-catalog-load.sqlite.test.ts` (its helpers),
+`apps/mobile/db/medicine-catalog-bundled.sqlite.test.ts`,
+`apps/mobile/domain/bundledCatalogFile.test.ts`.
+
+**Produces:** `CatalogFileContent = { sha256: string; bytes: Uint8Array }`;
+`CatalogLoadInput.now?: () => number` (left out: `performance.now()`);
+`CatalogFileReadStep = "asset" | "read" | "digest"`.
+
+- [ ] Reader tests first: hands over the bytes that were read and their
+  SHA-256 in lower-case hex; the digest is asked for exactly those bytes;
+  a read that fails, or gives something that is not bytes, is step "read"; a
+  digest that rejects, or is not 32 bytes, is step "digest"; the copy is
+  removed as before; each step says its own fixed words; no step "text".
+- [ ] Loader: the file check is Task 3's, run in turns of `TURN_BUDGET_MS`;
+  a row line that is null is "not a row". The test helpers build bytes and
+  pass a clock that stands still, so every existing test keeps its writes of
+  200 rows. The whole-file tests hand over bytes; the test over the
+  committed file also pins that no line is longer than
+  `CATALOG_LINE_MAX_BYTES`.
+- [ ] Run the catalogue tests: all pass. Commit.
+
+#### Task 5: the check at every start, the load's time and going on, from the ledger
+
+**Files:** modify `apps/mobile/db/medicineCatalogLoad.ts` and its test.
+
+- [ ] Tests first: at a start with the catalogue in, no statement reads the
+  table's rows (every statement the second load prepares is explained:
+  `medicine_catalog` appears only with `USING COVERING INDEX
+  medicine_catalog_source_idx`); a load's time is later than every earlier
+  load's of the source also when the clock stands still or goes back; a load
+  that stopped begins again from the first row once another file of the
+  source has begun after it.
+- [ ] They fail. Implement point 5 of the design. The existing tests of this
+  kind stay as they are and pass: the four changes made behind the loader's
+  back, "same millisecond", "took its place", "wrote some of its products
+  over and then stopped". Commit.
+
+#### Task 6: writing in turns
+
+**Files:** create `apps/mobile/db/medicineCatalogWrite.ts` and
+`apps/mobile/db/medicine-catalog-load-turns.sqlite.test.ts` (added to the list
+in `vitest.config.ts`); modify the loader and
+`apps/mobile/db/medicineCatalogImport.ts` (the shared list of updated
+columns, and its comment).
+
+**Produces** (used by Task 7): a writer opened once per load that holds the
+prepared statements and the index's merge state, with one entry for a turn:
+`turn(step: () => number, seal: () => void, turns: Turns, maxRows: number): number`
+(one transaction; `step` runs one statement and says how many rows it
+handled, 0 when nothing is left; after every fourth statement merges run
+until one finds nothing; `seal` runs last, inside the transaction; the
+number of rows handled comes back).
+
+- [ ] Tests first, with a clock that moves: a turn ends when its time is
+  used, well before 200 rows, and at every pause the ledger's place is the
+  number of rows stored; the statements of a load are prepared once (the
+  count does not grow with the rows); 17 rows (two statements of eight and
+  one alone) are stored as the importer stores them, and a second load with
+  one changed row keeps `created_at`; the index's integrity check passes
+  after a load of 2,000 rows, it holds few pieces, `automerge` is back at
+  4, and a search finds a row from a statement of eight and one that went in
+  alone; a damaged line takes back only the turn it is in (refused "row",
+  the ledger's place is what is stored); a checkpoint is asked for after
+  every 100 rows in a turn of its own (places seen at the pauses of the
+  450-row load: 200, 200, 400, 400, 450), and one that throws does not stop
+  the load; no file of the app outside tests calls an `…Async` method of
+  SQLite.
+- [ ] They fail. Implement points 2, 3, 4 and 7. Run every catalogue test:
+  the one that counts pauses now counts 5. Commit.
+
+#### Task 7: the last step in turns
+
+**Files:** modify the loader (or a module beside it) and the turns test.
+
+- [ ] Tests first, with a clock that moves: what an earlier file left (40
+  rows of an older version) goes out over several turns, the bystander
+  source keeps its rows, a search no longer finds the removed products and
+  the index's integrity check passes; the pass over the table uses the rowid
+  (`USING INTEGER PRIMARY KEY`) and rests more than once for 2,000 rows; a
+  load stopped while it removed goes on at the next start and ends
+  "loaded"; the two existing tests of an incomplete load keep their message
+  and leave the older rows in.
+- [ ] They fail. Implement point 6. Run every catalogue test. Commit.
+
+#### Task 8: words, review, CI
+
+- [ ] "Three small queries" is reworded in `app/_layout.tsx`,
+  `services/catalogStart.ts` and the loader; the loader's head says what it
+  holds to now.
+- [ ] `tsc`, the catalogue tests, then the whole branch to fresh reviewers
+  (code and security; the security reviewer gets point 1 and point 5 by
+  name). Critical and important findings are fixed test-first in one pass;
+  the rest is ledgered. CI green on the PR. PR text brought up to date.
+
+### The measurement on the phone, in one sitting
+
+Dev app from Metro on DEV, as on 2026-12-27; the other session is told first.
+
+1. **Trials on a database of its own.** A file that is never committed stands
+   in for `services/catalogStart.ts`. It opens a scratch database through the
+   ordinary expo-sqlite calls (its own file, a throwaway key, WAL, the DDL of
+   migration 0032), runs the write loop in a few shapes (rows per statement
+   1, 8, 16; turn 8, 12, 16 ms; checkpoint off, every 100, every 200 rows)
+   and logs, per kind of call, how long statements, merges, commits and
+   checkpoints take, and the reader's steps (copy, read, hash). The scratch
+   file is deleted. The founder's database is not touched by this.
+2. The constants are set from those numbers (a commit of the branch, tests
+   green), Metro is started again.
+3. **The real loader.** The catalogue's rows and the file's ledger row are
+   taken out of the dev app once (his yes of 19:05). The stand-in now calls
+   the real loader with a `now` and a `pause` that record every turn's length
+   and every gap, plus a 16 ms heartbeat. Two more starts for the check at
+   every start. The size of the log file beside the database is read from
+   outside during the load. The Search screen is looked at with the catalogue
+   in.
+4. **Pass line, as said to him:** no turn, and no gap of the heartbeat that
+   falls into the load, longer than 100 ms. Pass: the PR is merged (CI green,
+   the other session told the new main). Fail: the numbers, and the choice
+   that is then his.
+5. Everything put back: the stand-in removed after Metro has stopped (hash
+   checked), port and adb closed.
+
+### The build he asked for
+
+Put to him before anything is built, with one plain line on what EAS does
+for us (it builds the installable app on Expo's machines; free plan: a
+monthly number of builds and a queue of about an hour):
+
+- **First a built app that talks to DEV** (the profile `internal` that exists:
+  a built app like the real one, its own install beside the others, with the
+  tap stopwatch that is already in the code). It is the first run of the
+  catalogue as a file packed inside the app. Rule 16: tests go to DEV first.
+- **Then the production app, from main after the merge.** It is the real app
+  on the real server, carries everything merged since the build on his phone,
+  and cannot carry a stopwatch. What is tested on it is looked at by hand.
+- Before the first of the two: the reader's step and the loader's reason for
+  a refusal reach monitoring as closed sub-events (deferred minor L4, now
+  due).
 
 ## Known limits that this plan does not remove
 
