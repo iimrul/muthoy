@@ -1,16 +1,17 @@
 # Loading the medicine catalogue so Add Medicine fills in generic and company: plan (2026-12-26)
 
 Status: **approved by the founder on 2026-12-26 with option A, step 6 in and the 8
-rows out. On 2026-12-27 he changed step 4 to option B, and later that day asked
-for the simplest way with no limit and no cost, which option B is not. Step 4 is
-open again: options C and D (see "2026-12-27, later" below) wait for his pick.
-The option B design below is kept for the record and is not approved.**
+rows out. On 2026-12-27 he changed step 4 to option B, then asked for the
+simplest way with no limit and no cost, and that evening picked option C: the
+file inside the app and committed to the public repository ("গ করো এবং মার্জ করো
+মেইনে"). Options A, B and D are closed; their sections below are kept for the
+record.**
 
-Built and tested on the PC by 2026-12-27: steps 1, 2, 3, 5 and 6 (PR #45, branch
-`feat/medicine-catalog-load`, not merged). Not built: the wiring that calls the
-loader, anything of options B, C or D, and steps 8 to 10. The data file is not
-in git. Where the code departs from this plan is listed in `DECISIONS.md`,
-entries of 2026-12-27.
+Built and tested on the PC, and in main since 2026-12-27 (PR #45 = main
+`8118fcf`): steps 1, 2, 3, 5 and 6. Not built yet: the wiring that calls the
+loader (its build plan is under "2026-12-27, evening" below) and steps 8 to 10.
+The data file is not in git yet. Where the code departs from this plan is
+listed in `DECISIONS.md`, entries of 2026-12-27.
 
 ## The ask
 
@@ -692,10 +693,8 @@ Founder, after the option B design was put to him: "তোমার কাছে
 চাচ্ছি". Three conditions, for now: the least complexity, no usage limit, free
 plans only.
 
-Status: **step 4 is open again. Options C and D below were put to him on
-2026-12-27 and wait for his pick. Nothing is built.** The load writes to the
-phone's database (rule 10) and D changes a reviewed security guard, so no code
-before his yes.
+Status: **decided. Options C and D below were put to him on 2026-12-27, and
+he picked C that evening (see "2026-12-27, evening" below). D is dropped.**
 
 ### The options against the three conditions
 
@@ -817,6 +816,184 @@ public for good; it is the simplest of all.
 5. Reviews: code, and security (for D the guard's diff).
 6. Phone check on the DEV app from Metro (step 8).
 7. Builds and Production: each asked for separately (step 9).
+
+## 2026-12-27, evening: the founder picked C; PR #45 is merged; the build plan for the wiring
+
+Founder, asked what "cannot be taken back" means and told again that a public
+push stays public: "গ করো এবং মার্জ করো মেইনে". That is option C (the file inside
+the app and committed to the public repository) and the merge of PR #45.
+Options B and D are dropped. The old rule "never commit the catalogue data
+file" is lifted by this decision, for this file.
+
+Done on 2026-12-27: main had moved (PR #47), so the branch was merged with main
+in memory (no conflict, tree = main plus the 21 files), CI ran on it (run
+52080846057: 435 test files, 10,835 tests passed, 7 skipped), and PR #45 was
+merged = main `8118fcf`. Nothing calls the loader yet.
+
+Still asked for separately, each time: the merge of the wiring PR, every EAS
+build, every Production step. The phone check (step 8) runs on the DEV app
+from Metro.
+
+### Wiring of option C: implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans.
+> Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** the app loads the catalogue file it was built with into SQLite once,
+in the background, after the database is ready.
+
+**Architecture:** the file and its manifest are committed under
+`apps/mobile/assets/catalog/`. A reader in `native/` hands the loader of PR #45
+the file's text and hash; a service in `services/` puts manifest, reader and
+loader together, reports how the load ended and never throws; the root layout
+calls that service when the database is ready. No screen imports any of it.
+
+**Tech stack:** Expo SDK 57 (`expo-asset` 57.0.13, `expo-file-system` 57.0.5,
+`expo-crypto` 57.0.1, all already inside every build), Metro, vitest.
+
+**Spec:** "What C and D share: the wiring" and "C: the file is committed"
+above; the seven conditions in `DECISIONS.md` (2026-12-27, "seven conditions
+for the wiring step"); and "Design as approved" below, which says where the
+build departs from them.
+
+#### Design as approved, and three places where it departs from the sketch
+
+1. **The reader hashes the text, not the bytes** (conditions 1 and 2 as
+   written asked for one buffer, hashed and then strictly decoded). On the
+   phone a strict decode of 5.3 MiB would run in JavaScript and is slow, so
+   the reader takes the file as text from native code (one read) and asks for
+   the SHA-256 of that text's own UTF-8 bytes. It is the same guarantee: a
+   hash equal to the manifest's proves that the text, encoded, is the
+   committed bytes, and a test over the committed file proves those bytes are
+   valid UTF-8 with no byte-order mark, no carriage return and no character
+   outside the Basic Multilingual Plane. That last point is what makes the
+   encoding exact, so the reader refuses a text that holds a surrogate. The
+   security reviewer is asked to sign this off.
+2. **No retry from the Search tab.** A load that fails is tried again at the
+   next start of the app. The Search tab already says what state it is in.
+3. **The root `.gitattributes` is not touched.** Its SHA-256 is recorded as
+   evidence (`post-e4-source-hashes.json`). The pin for the data file is a
+   two-line `.gitattributes` inside the catalogue folder: `-text` for the
+   `.jsonl` (git on Windows would otherwise check it out with CRLF, and every
+   phone would refuse the file), `text eol=lf` for the manifest.
+
+Also decided: no runtime check of the manifest's form (the test over the
+committed files pins it; the manifest is a build constant); `tsx` is not added
+as a dependency; the build guard and `.easignore` do not change.
+
+#### Global constraints
+
+- One new declared dependency: `"expo-asset": "~57.0.13"`. No new native code.
+- The reader reads only the asset named in `native/catalogAsset.ts`. No picked
+  file, link or update channel. (In a development build Metro serves the asset
+  over HTTP; the hash check covers that too.)
+- A failure is never shown on a screen. Monitoring gets an event and the error
+  kind. The reader's errors carry a fixed message and a step: no path, no cause.
+- The load writes `medicine_catalog` and `medicine_catalog_imports` only (the
+  loader's own invariant; nothing here writes the database).
+- Not changed: root `.gitattributes`, `scripts/validate-mobile-environment.mjs`,
+  `.easignore`, anything of sync or Supabase.
+- Shared folder: blobs of existing files are built from `origin/main`, commits
+  go through a temporary index, CRLF working copies stay CRLF.
+- Words: "loaded by the founder's decision; the licence condition is not met".
+  Never "licensed" or "verified".
+
+#### Review focus
+
+1. The data file checked out with CRLF (git on Windows, `core.autocrlf=true`):
+   every phone would refuse it. Pinned in Task 1 (bytes, hash, attribute line).
+2. No room or no Metro when the copy is made: the load fails quietly, is
+   reported, and the app works as before. Pinned in Tasks 4 and 6.
+3. A restore of the database in the same run: the load is asked for again.
+   Pinned in Task 7.
+4. Two starts that overlap: one load, one report. Pinned in Task 6.
+5. A digest in another form (upper case, base64) or a text with a character
+   outside the Basic Multilingual Plane: refused with its own step, not a
+   silent "hash" refusal on every phone. Pinned in Task 4.
+
+#### Tasks
+
+**Task 1: the file, its manifest and the test over both.**
+Create `apps/mobile/assets/catalog/medicine-catalog.jsonl` (5,574,107 bytes,
+SHA-256 `4bbe93ce…5674d`, 21,639 rows), `medicine-catalog.manifest.json`,
+`.gitattributes`. Test: `apps/mobile/domain/bundledCatalogFile.test.ts`.
+- [ ] Write the test: size and SHA-256 of the bytes equal the manifest's
+  `bytes` and `sha256` (64 lower-case hex); no byte-order mark, CR or NUL;
+  strict UTF-8; the text has no U+FFFD, no surrogate, no control character but
+  LF, and ends in one LF; SHA-256 of the text encoded again equals the
+  manifest's; the header is read by `readCatalogFileHeader` and equals the
+  manifest's source, version and rows; every row is read by
+  `readCatalogFileRow` and passes `isOwnCatalogRow`; ids are unique; no line
+  over 1,000 characters, no value over 255; the folder's `.gitattributes`
+  holds the `-text` line; `native/catalogAsset.ts` names this file.
+- [ ] Run: fails (no file). Put a CRLF copy in place: fails on the bytes. Put
+  the real files in place: passes.
+
+**Task 2: the real file through the real loader.**
+Create `apps/mobile/db/medicine-catalog-bundled.sqlite.test.ts`; add it to the
+include list of `vitest.config.ts`.
+- [ ] Test: with the committed manifest and a `readFile` that does what the
+  phone's reader does, `loadBundledCatalog` answers `loaded` with 21,639 rows,
+  the table holds 21,639 rows of source `medex`, a second call answers
+  `already-loaded` without reading the file, and `searchCatalog` finds a brand
+  of the file. Written before Task 1's files exist, so it is seen to fail.
+
+**Task 3: Metro and the dependency.**
+Modify `apps/mobile/metro.config.js`, `apps/mobile/tests/environment-policy.test.ts`,
+`apps/mobile/package.json`, `pnpm-lock.yaml`.
+- [ ] Test first: the Metro fixture gets `assetExts`; the config must add
+  `jsonl` to it and leave `sourceExts` without it. Fails, then
+  `config.resolver.assetExts.push('jsonl')`.
+- [ ] `"expo-asset": "~57.0.13"` and its importer entry; the admin session is
+  told first; `pnpm install --frozen-lockfile --offline` must exit 0.
+
+**Task 4: the asset reference and the reader.**
+Create `apps/mobile/native/catalogAsset.ts`
+(`export const CATALOG_ASSET_MODULE: number = require("../assets/catalog/medicine-catalog.jsonl")`),
+`apps/mobile/native/catalogFileReader.ts`, test `catalogFileReader.test.ts`.
+Produces: `readBundledCatalogFile(): Promise<CatalogFileContent>`;
+`class CatalogFileReadError extends Error { name = "CatalogFileReadError"; step: "asset" | "read" | "text" | "digest" }`.
+- [ ] Tests: returns the text and the SHA-256 of its UTF-8 bytes; reads once;
+  removes the cache copy afterwards, also after a failure, and a copy that
+  cannot be removed fails nothing; a later read copies again; each failing
+  step rejects with `CatalogFileReadError` of that step, a message without a
+  path and no cause (asset missing, copy fails, no `file://` address, read
+  fails, surrogate in the text, digest fails, digest not 64 lower-case hex).
+- [ ] Implement: `Asset.fromModule` → `downloadAsync` → `new File(uri).text()`
+  → `digestStringAsync(SHA256, text)`.
+
+**Task 5: three events.**
+Modify `apps/mobile/domain/errorRedaction.ts` (+ its test): events
+`db.medicine_catalog.loaded`, `db.medicine_catalog.refused`,
+`db.medicine_catalog.failed`; error kind `CatalogFileReadError`.
+
+**Task 6: the start.**
+Create `apps/mobile/services/catalogStart.ts` (+ test). Consumes Task 4 and
+`loadCatalogForSearch`, `loadBundledCatalog`, `catalogHasRows`.
+Produces: `startCatalogLoad(): Promise<void>`, which never rejects.
+- [ ] Tests: the loader gets the committed manifest's four fields and the
+  reader; `loaded` reports `db.medicine_catalog.loaded` once; `already-loaded`
+  reports nothing; `refused` reports `db.medicine_catalog.refused`; a failure
+  reports `db.medicine_catalog.failed` with the error and route `startup` and
+  the promise still resolves; a start during a load joins it (one load, one
+  report); a start after a load has ended asks the loader again.
+
+**Task 7: the layout.**
+Modify `apps/mobile/app/_layout.tsx`, `tests/app-layout.test.tsx`,
+`tests/environment-gate.render.test.tsx`.
+- [ ] Tests: the load starts once when the database is ready, with nobody
+  signed in; not while the database is not ready (recovery or refusal screen);
+  again when the database becomes ready again after a restore.
+- [ ] One effect on `isDatabaseReady` that calls `startCatalogLoad()`.
+
+**Task 8: checks and hand-over.**
+- [ ] `tsc --noEmit` and ESLint for `apps/mobile`; the whole suite (the admin
+  session is told first); commits through a temporary index on a new branch
+  from main; PR; CI green.
+- [ ] Reviews: code and security (the substitution in "Design as approved",
+  point 1, and the seven conditions). Findings are fixed test-first.
+- [ ] `DECISIONS.md`, memory. Then the founder is asked for the phone check
+  and, separately, the merge.
 
 ## Known limits that this plan does not remove
 

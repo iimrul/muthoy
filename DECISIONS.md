@@ -8451,3 +8451,83 @@ until now.
   morning, does not meet what he now asks. Rule 13: the deadline finding is
   recorded, not worked on. Rule 16: no hosted command was run. Rule 9: the
   catalogue is reference data, no shop data.
+
+## 2026-12-27 — Medicine catalogue: the founder picked option C (the file inside the app and in the public repository); PR #45 is merged into main (8118fcf); the build plan for the wiring is written; nothing of the wiring is built
+
+- **What the founder asked, and what he was told.** After C and D were put to
+  him he asked: "ফেরানো যাবে না বলতে?" (what does "cannot be taken back" mean).
+  Answer given: we can delete the file on our side at any time, but a copy
+  that somebody took while it was public, the history GitHub keeps, and a
+  later switch to a private repository do not bring it back; like a public
+  post that others have already saved. It matters only if he ever wants the
+  list not to be open, and the Kaggle original is public anyway. Nothing had
+  been uploaded at that point. The recommendation stayed D.
+- **His decision.** "গ করো এবং মার্জ করো মেইনে". That is option C: the prepared
+  file goes inside the app and is committed to the public repository; and
+  PR #45 is merged into main. Options B and D are dropped. The rule "never
+  commit the catalogue data file" (2026-12-24) is lifted by this decision,
+  for this file. He chose against the recommendation, for the simplest way,
+  after the limit of C was explained twice; it is not raised again.
+- **The merge.** Main had moved since the last green run of PR #45 (PR #47,
+  the fix for a phone that stops receiving, 16 files, among them
+  `vitest.config.ts`). The branch was therefore merged with main first, in
+  memory (`git merge-tree --write-tree`, no conflict; the tree is main plus
+  exactly the 21 files of PR #45; `vitest.config.ts` keeps the lines of both
+  sides), pushed as `dc95eeb`, and CI ran on it: run 52080846057, lint,
+  typecheck, tests and the H-9 contracts all passed, **435 test files, 10,835
+  tests passed, 7 skipped**. Then PR #45 was merged: main = `8118fcf`, and
+  its tree is the tree CI tested (`2551f64`).
+- **What main holds now, and what it does not.** The loader, the row module,
+  the build script, the search fix, the load state and the Search tab's
+  three messages. Nothing calls the loader: no phone loads a catalogue yet,
+  and the data file is still not in git.
+- **The design for the wiring**, as approved with C (it is the wiring the
+  plan listed for C and D), with three departures that the plan now records
+  under "Design as approved":
+  - The reader takes the file as text from native code and asks for the
+    SHA-256 of that text's own UTF-8 bytes, where conditions 1 and 2 of the
+    security review asked for one byte buffer, hashed and then strictly
+    decoded. A strict decode of 5.3 MiB in JavaScript is slow on a phone. The
+    guarantee is the same when the committed file is valid UTF-8 with no
+    byte-order mark, no carriage return and no character outside the Basic
+    Multilingual Plane; a test over the committed file is to pin exactly
+    that, and the reader refuses a text that holds a surrogate. The security
+    reviewer is asked to sign this off; until then it is a proposal.
+  - No retry from the Search tab: a load that fails is tried again at the
+    next start of the app.
+  - The root `.gitattributes` is not touched. Its SHA-256 is recorded as
+    evidence in `backend/supabase/migrations/post-e4-source-hashes.json`, so
+    one more line there would drag the evidence manifests into a catalogue
+    change. The data file gets a two-line `.gitattributes` in its own
+    folder. That pin is needed: with `core.autocrlf=true`, as on this PC, git
+    checks a text file out with CRLF, the bundled bytes would no longer have
+    the manifest's SHA-256, and every phone would refuse the file.
+- **Checked for C before anything is committed.** The build guard accepts
+  any tracked file under `apps/mobile/` that `.easignore` keeps, and compares
+  the archive with the working copy byte for byte; neither it nor
+  `.easignore` needs a change. The prepared file (5,574,107 bytes, SHA-256
+  `4bbe93ce…5674d`, 21,639 rows, as recorded on 2026-12-27) was read again:
+  no carriage return, byte-order mark or NUL, 114 characters outside ASCII of
+  three kinds, none outside the Basic Multilingual Plane, longest line 449
+  characters. A scan with the guard's two secret patterns, and for anything
+  shaped like a token, a link, an e-mail address or a Bangladeshi mobile
+  number, found nothing, in UTF-8 and in UTF-16LE.
+- **Told to the admin session** before the lockfile changes: `expo-asset`
+  becomes a declared dependency of the app (one line in
+  `apps/mobile/package.json`, the importer entry in `pnpm-lock.yaml`, one
+  `pnpm install --frozen-lockfile --offline` in the shared folder).
+- **Not done.** No file of the wiring is written. No data file in git. No
+  dependency, lockfile or Metro change. Nothing on DEV, on Production, on a
+  phone or in EAS.
+- **Still needs its own yes, each time:** the merge of the wiring PR, every
+  EAS build, every Production step. Open from before: slimmer catalogue
+  tables, and one R8 test build.
+- **Does this follow CLAUDE.md?** Rule 10: the wiring was described to the
+  founder before his "গ করো"; the steps are written down in
+  `docs/plans/medicine-catalog-load-plan-2026-12-26.md` before any code.
+  Rule 11: the three departures from the reviewed sketch are said here and
+  in the plan, and the first one waits for the security reviewer. Rule 13:
+  nothing beyond the wiring. Rule 16: no hosted command was run; the merge
+  changed GitHub only. Rule 9: the catalogue is reference data, no shop data.
+  Licence: the file is used by the founder's decision; the licence condition
+  of `docs/plans/medicine-catalog-provenance.md` is not met.
