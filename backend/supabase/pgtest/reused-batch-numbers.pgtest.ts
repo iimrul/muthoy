@@ -350,6 +350,10 @@ describe('a page of the pull', () => {
       await reused();
       await h.exec(`update batches set is_deleted = true, deleted_at = now() where id = '${batch(12)}'`);
     } },
+    { what: 'the corrected one is in the archive', now: ['1 B1-right', '12 B1'], happens: async () => {
+      await reused();
+      await h.exec(`update batches set is_deleted = true, deleted_at = now() where id = '${batch(1)}'`);
+    } },
     { what: 'two others share one that differs from it only by a space', now: ['1 B1-right', '12 B1', '13 B13', '14 B1 '], happens: async () => {
       await reused();
       await comesIn(13, 'B1 ');
