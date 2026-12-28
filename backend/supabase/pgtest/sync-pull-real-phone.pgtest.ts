@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import phoneMigrations from '../../../apps/mobile/db/test/migrations';
 import {
-  addSets, changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, secondsIn, seedFullShop, sellAgain, switchOn, takeBack53,
+  addSets, changedInOrder, fullShopId, migrationBody, parentsFirst, phoneLinks, seedFullShop, sellAgain, switchOn, takeBack53,
   takeBack54, takeBack55, takeBack56, undone, untriggered, type RowRef, type Switch,
 } from './fullShop';
 import {
@@ -78,6 +78,7 @@ async function newPhone(person: Person) {
   const { pullChanges } = await import('../../../apps/mobile/sync/pull');
   const { getLastPulledCursor, HYDRATION_TABLE_ORDER } = await import('../../../apps/mobile/sync/cursorStore');
   const { getCustomerListTotals, listCustomersWithBalance } = await import('../../../apps/mobile/db/customers');
+  const { resolveConflict } = await import('../../../apps/mobile/db/conflicts');
 
   wires.caller.mockResolvedValue({ appUserId: person.id, permissionVersion: 1 });
   const caller = { shopId: SHOP_A, appUserId: person.id, role: person.role, authSessionId: null };
@@ -102,13 +103,19 @@ async function newPhone(person: Person) {
     }),
     brokenLinks: () => sqlite.prepare('PRAGMA foreign_key_check').all(),
     /** The batches as this phone knows them. */
-    batches: (): Batch[] => sqlite.prepare('select id, batch_no, sale_price from batches order by id').all()
+    batches: (): Batch[] => sqlite.prepare('select id, batch_no, purchase_price, sale_price from batches order by id').all()
       .map((row) => ({ ...(row as unknown as Batch) })),
     /** Something happens on this phone itself. */
     does: (sql: string): void => { sqlite.exec(sql); },
     /** What the owner is asked about, "this was changed on two phones": the price and the number on each. */
     questions: () => sqlite.prepare(`select local_value ->> '$.sale_price' || ' ' || (local_value ->> '$.batch_no') as here,
       remote_value ->> '$.sale_price' || ' ' || (remote_value ->> '$.batch_no') as there from conflict_queue`).all().map((row) => ({ ...(row as object) })),
+    /** What the owner says to the one question there is, and the batch numbers that wait to be sent up after that. */
+    answers: async (answer: 'keep_local' | 'keep_remote'): Promise<string[]> => {
+      const [{ id }] = sqlite.prepare('select id from conflict_queue where resolved = 0').all() as [{ id: string }];
+      await resolveConflict(SHOP_A, id, person.id, answer, () => true);
+      return sqlite.prepare(`select payload ->> '$.batch_no' as n from sync_queue where status = 'pending'`).all().map((row) => (row as { n: string }).n);
+    },
     stock: () => sqlite.prepare('select id, stock from batches order by id').all().map((row) => ({ ...(row as object) })),
     /** Batches whose stock is not the sum of their movements. */
     wrongStock: () => count(`select count(*) n from batches b where b.stock <>
@@ -116,7 +123,7 @@ async function newPhone(person: Person) {
   };
 }
 type Phone = Awaited<ReturnType<typeof newPhone>>;
-interface Batch { id: string; batch_no: string; sale_price: number }
+interface Batch { id: string; batch_no: string; purchase_price: number; sale_price: number }
 
 async function expectEverything(phone: Phone, person: Person): Promise<void> {
   expect(names(phone.rows())).toEqual(names(await onServer(person)));
@@ -428,14 +435,14 @@ describe('somebody who only looks at the credit book', () => {
  * Two batches of one medicine cannot have the same number, on the server and on
  * the phone alike. A number is typed wrong, corrected, and then used for the
  * batch it really belongs to: until a phone has heard of the correction, it
- * cannot store the other batch (migration 56).
+ * cannot store the other batch. Once two batches of a medicine have had the same
+ * number, the server sends all of them with each of them (migration 56).
  */
 describe('a batch number that was corrected and then used for another batch', () => {
   const batch = (n: number): string => fullShopId('a', 'batches', n);
   const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
   const serverBatches = (): Promise<Batch[]> =>
-    h.all('select id, batch_no, sale_price::int from batches where shop_id = $1 order by id', [SHOP_A]);
-  const numberOf = (batches: readonly Batch[], n: number): string | undefined => batches.find(({ id }) => id === batch(n))?.batch_no;
+    h.all('select id, batch_no, purchase_price::int, sale_price::int from batches where shop_id = $1 order by id', [SHOP_A]);
 
   /** Another batch comes in. */
   const comesIn = (n: number, number: string, medicine = 1): Promise<void> => h.exec(`
@@ -446,16 +453,16 @@ describe('a batch number that was corrected and then used for another batch', ()
     h.exec(`update batches set batch_no = '${number}', updated_at = '${minutesAgo(at)}' where id = '${batch(n)}'`);
   let sales = 0;
   /** What selling one piece leaves in the stock ledger, of a phone and of the server alike. */
-  const oneSold = (n: number, at: number): string => {
+  const oneSold = (id: string, at: number): string => {
     sales += 1;
     const when = minutesAgo(at);
     return `insert into inventory_movements (id, shop_id, batch_id, change_qty, reason, created_by, created_at, updated_at)
-      values ('5a1e0000-0000-4000-8000-${String(sales).padStart(12, '0')}', '${SHOP_A}', '${batch(n)}', -1, 'sale', '${OWNER_A}', '${when}', '${when}')`;
+      values ('5a1e0000-0000-4000-8000-${String(sales).padStart(12, '0')}', '${SHOP_A}', '${id}', -1, 'sale', '${OWNER_A}', '${when}', '${when}')`;
   };
-  const soldElsewhere = (n: number): Promise<void> => h.exec(oneSold(n, 1));
+  const soldElsewhere = (n: number): Promise<void> => h.exec(oneSold(batch(n), 1));
   /** Without a connection; when it is back a phone sends its own sales up before it asks for anything. */
   const soldHere = async (phone: Phone, n: number, at = 5): Promise<void> => {
-    const sale = oneSold(n, at);
+    const sale = oneSold(batch(n), at);
     phone.does(sale);
     await h.exec(sale);
   };
@@ -470,19 +477,16 @@ describe('a batch number that was corrected and then used for another batch', ()
     expect(others.length).toBeGreaterThan(500);
     await changedInOrder(h, [...first, ...parentsFirst(others, links), ...last], { from: LATER });
   };
-  /** The number came to the other batch before all of that. */
-  const longBefore = (): Promise<void> => h.exec(`do $$ begin
-    if to_regclass('public.batch_former_numbers') is not null then
-      update batch_former_numbers set used_again_at = '${secondsIn(LATER)}'::timestamptz - interval '1 second' where used_again_at is not null;
-    end if; end $$`);
   const batchRows = (...numbers: number[]): RowRef[] => numbers.map((n) => ({ table: 'batches', id: batch(n) }));
 
   let changes = 0;
-  /** What a phone writes down for a change of a batch that it sent up, or that the server refused: this, and the row itself. */
-  const writesDown = (phone: Phone, status: 'sent' | 'failed', payload: object, n = 1): void => {
+  /** What a phone writes down for a change of a batch, beside the row itself: that it waits, was sent up, or was refused. */
+  const writesDown = (phone: Phone, status: 'pending' | 'sent' | 'failed', payload: object, n = 1): ((answer: 'sent' | 'failed') => void) => {
     changes += 1;
+    const id = `change-${changes}`;
     phone.does(`insert into sync_queue (id, seq, shop_id, table_name, row_id, op, status, payload)
-      values ('change-${changes}', ${changes}, '${SHOP_A}', 'batches', '${batch(n)}', 'update', '${status}', '${JSON.stringify(payload)}')`);
+      values ('${id}', ${changes}, '${SHOP_A}', 'batches', '${batch(n)}', 'update', '${status}', '${JSON.stringify(payload)}')`);
+    return (answer) => phone.does(`update sync_queue set status = '${answer}' where id = '${id}'`);
   };
   /** Changed on this phone. What this gives back sends it up: all of that batch, as this phone had it at that moment. */
   const changedHere = (phone: Phone, n: number, change: Partial<Batch>, at: number): (() => Promise<void>) => {
@@ -490,13 +494,14 @@ describe('a batch number that was corrected and then used for another batch', ()
     const values = Object.entries({ ...change, updated_at: when }).map(([name, value]) => `${name} = '${value}'`);
     phone.does(`update batches set ${values.join(', ')} where id = '${batch(n)}'`);
     const { batch_no, sale_price } = phone.batches().find(({ id }) => id === batch(n))!;
+    const mine = { batch_no, sale_price, updated_at: when };
+    const answered = writesDown(phone, 'pending', mine, n);
     return async () => {
       const { row } = await h.one<{ row: object }>('select to_jsonb(b.*) as row from batches b where id = $1', [batch(n)]);
-      const payload = { ...row, batch_no, sale_price, updated_at: when };
       await h.exec('savepoint sent');
-      const { ok } = await applyRow(h, { table: 'batches', op: 'update', row: payload, shopId: SHOP_A, callerUserId: OWNER_A });
+      const { ok } = await applyRow(h, { table: 'batches', op: 'update', row: { ...row, ...mine }, shopId: SHOP_A, callerUserId: OWNER_A });
       if (!ok) await h.exec('rollback to savepoint sent');
-      writesDown(phone, ok ? 'sent' : 'failed', payload, n);
+      answered(ok ? 'sent' : 'failed');
     };
   };
 
@@ -513,6 +518,23 @@ describe('a batch number that was corrected and then used for another batch', ()
     const phone = await newPhone(person);
     await phone.signIn();
     return phone;
+  };
+  /** Medicine 1 gets this many batches more. */
+  const manyComeIn = async (many: number): Promise<void> => {
+    for (let n = 0; n < many; n += 1) await comesIn(20 + n, `C${20 + n}`);
+  };
+
+  let sheets = 0;
+  /** A sheet from the panel (51) with one line: ten pieces of medicine 1, and no batch number. The panel puts this one. */
+  const sheetWithoutNumbers = async (): Promise<void> => {
+    sheets += 1;
+    const line = {
+      line: 2, medicine: null, medicine_id: fullShopId('a', 'medicines', 1), batch_no: 'NO-BATCH', expiry_date: null, stock: 10, purchase_price: 100, sale_price: 200,
+    };
+    const { added } = await h.one<{ added: number }>(
+      `select (admin_upload_medicines($1, 'team', $2, 1, 1, '[]', $3::jsonb)->>'batches_added')::int as added`,
+      [SHOP_A, String(sheets).padStart(64, '0'), JSON.stringify([line])]);
+    expect(added).toBe(1);
   };
 
   const HAPPENED: { what: string; happens: (phone: Phone) => Promise<void> }[] = [
@@ -531,6 +553,14 @@ describe('a batch number that was corrected and then used for another batch', ()
       await comesIn(4, 'B1');
       await changedHere(phone, 1, { sale_price: 300 }, 5)();
     } },
+    { what: 'a sheet from the panel had no number for it, and after that was put right the next sheet had none again', happens: async (phone) => {
+      await sheetWithoutNumbers();
+      await phone.sync();
+      const { id } = await h.one<{ id: string }>(`select id from batches where batch_no = 'NO-BATCH'`);
+      await h.exec(`update batches set batch_no = 'B5', updated_at = '${minutesAgo(0)}' where id = '${id}'`);
+      await sheetWithoutNumbers();
+      await h.exec(oneSold(id, 0));
+    } },
     { what: 'two numbers were the wrong way round', happens: async () => {
       await corrected(1, 'for a moment', 12);
       await corrected(2, 'B1', 11);
@@ -543,6 +573,19 @@ describe('a batch number that was corrected and then used for another batch', ()
       await soldElsewhere(2);
       await soldElsewhere(1);
     } },
+    { what: 'another number differed from it only by a space, and was used again as well', happens: async () => {
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      await corrected(2, 'B1 ');
+      await comesIn(5, 'B2');
+      await soldElsewhere(1);
+    } },
+    { what: 'that medicine got a hundred and twenty batches', happens: async () => {
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      await manyComeIn(116);
+      await soldElsewhere(1);
+    } },
     { what: 'the other batch was sold, and a page of other rows came after that', happens: async () => {
       const theSale = [{ table: 'sales', id: fullShopId('a', 'sales', 99) }, { table: 'sale_items', id: fullShopId('a', 'sale_items', 99) }];
       await aPageApart(async () => {
@@ -552,13 +595,10 @@ describe('a batch number that was corrected and then used for another batch', ()
         await h.exec(`update sale_items set batch_id = '${batch(4)}' where id = '${fullShopId('a', 'sale_items', 99)}'`);
       }, theSale, batchRows(4, 1));
     } },
-    { what: 'a page of other rows came after that, and then both were sold', happens: async () => {
-      await aPageApart(async () => {
-        await corrected(1, 'B1-right');
-        await comesIn(4, 'B1');
-      }, [], batchRows(4, 1));
-      await longBefore();
-    } },
+    { what: 'a page of other rows came after that, and then both were sold', happens: () => aPageApart(async () => {
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+    }, [], batchRows(4, 1)) },
     { what: 'a page of other rows came after that, and then all of the medicine was changed', happens: async (phone) => {
       // One that nothing else names: no other row brings it along.
       const another = { table: 'medicines', id: fullShopId('a', 'medicines', 7) };
@@ -571,7 +611,6 @@ describe('a batch number that was corrected and then used for another batch', ()
         await corrected(7, 'C1-right');
         await comesIn(8, 'C1', 7);
       }, [], [another, ...batchRows(8, 7)]);
-      await longBefore();
     } },
   ];
 
@@ -626,14 +665,33 @@ describe('a batch number that was corrected and then used for another batch', ()
     });
   }, 60_000);
 
-  it('is heard of as soon as the number is in use again by a phone that had sold the batch meanwhile', async () => {
+  it('lets a phone that had stopped go on once the second batch gets another number, when no receipt tells the old one', async () => {
+    await undone(h, async () => {
+      await takeBack56(h);
+      const phone = await inUse(OWNER);
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      await soldElsewhere(1);
+      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
+
+      await h.exec(migrationBody('20261227040000_reused_batch_numbers.sql'));
+      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
+      await corrected(1, 'B1-better', 1);
+      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
+      await corrected(4, 'B4', 0);
+      await phone.sync();
+      await expectEverything(phone, OWNER);
+      expect(phone.batches()).toEqual(await serverBatches());
+    });
+  }, 60_000);
+
+  it('leaves the old number on a phone that had sold the batch meanwhile, as before, until that number is used again', async () => {
     await undone(h, async () => {
       const phone = await inUse(OWNER);
       await corrected(1, 'B1-right');
       await soldHere(phone, 1);
       await phone.sync();
-      // Here the sale is the newer one. That is as it was, and in nobody's way yet.
-      expect(numberOf(phone.batches(), 1)).toBe('B1');
+      expect(phone.batches().map(({ batch_no }) => batch_no)).toEqual(['B1', 'B2', 'B3']);
       await comesIn(4, 'B1');
       await phone.sync();
       expect(phone.batches()).toEqual(await serverBatches());
@@ -657,52 +715,100 @@ describe('a batch number that was corrected and then used for another batch', ()
     });
   }, 60_000);
 
-  const dearerHere = (): string => `update batches set sale_price = 300, updated_at = '${minutesAgo(5)}' where id = '${batch(1)}'`;
+  const now = (): string => `updated_at = '${minutesAgo(0)}'`;
+  /** A moment ago on this phone, and nobody else knows: the server refused it, or has not got it yet. */
+  const ONLY_HERE: { what: string; heard: boolean; does: () => string }[] = [
+    { what: 'sold the corrected batch', heard: false, does: () => oneSold(batch(1), 0) },
+    { what: 'changed its price', heard: false, does: () => `update batches set sale_price = 300, ${now()} where id = '${batch(1)}'` },
+    { what: 'corrected it to another number', heard: false, does: () => `update batches set batch_no = 'B1-mine', ${now()} where id = '${batch(1)}'` },
+    { what: 'gave the two their old numbers back', heard: true, does: () => `
+      update batches set batch_no = 'for a moment', ${now()} where id = '${batch(1)}';
+      update batches set batch_no = 'B1-right', ${now()} where id = '${batch(4)}';
+      update batches set batch_no = 'B1', ${now()} where id = '${batch(1)}'` },
+  ];
+  it.each(ONLY_HERE.flatMap((one) => [
+    { ...one, how: 'asks for what is new', asks: (phone: Phone) => phone.sync() },
+    { ...one, how: 'somebody signs in', asks: (phone: Phone) => phone.signIn() },
+  ]))('reaches also a phone that $what, when nobody else knows of that and $how', async ({ heard, does, asks }) => {
+    await undone(h, async () => {
+      const phone = await inUse(OWNER);
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      if (heard) {
+        await phone.sync();
+        await soldElsewhere(4);
+      }
+      phone.does(does());
+      await asks(phone);
+      expect(phone.batches()).toEqual(await serverBatches());
+      expect(phone.brokenLinks()).toEqual([]);
+    });
+  }, 60_000);
+
+  // The one is the page as it was. In the other the phone would stop if it kept what it has, so there the owner sees the
+  // server's price until this one is sent up: that much is the price of going on.
   it.each([
-    { what: 'sale', here: () => oneSold(1, 5) },
-    { what: 'change', here: dearerHere },
-  ])('waits, on a phone with a later $what of the batch that the server refused, until it is sold once more', async ({ here }) => {
+    { where: 'a number was only corrected', meanwhile: 300, again: false },
+    { where: 'a number was used again', meanwhile: 200, again: true },
+  ])('does not lose a price that was not sent yet when somebody signs in, and shows $meanwhile until it is, where $where', async ({ meanwhile, again }) => {
     await undone(h, async () => {
       const phone = await inUse(OWNER);
       await corrected(1, 'B1-right');
-      await comesIn(4, 'B1');
-      phone.does(here());
-      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
-      await soldElsewhere(1);
+      if (again) await comesIn(4, 'B1');
       await phone.sync();
-      expect(phone.batches()).toEqual(await serverBatches());
-    });
-  }, 60_000);
-
-  it('waits, on a phone with a later sale of the batch that the server has not got yet, until it has', async () => {
-    await undone(h, async () => {
-      const phone = await inUse(OWNER);
-      await corrected(1, 'B1-right');
-      await comesIn(4, 'B1');
-      const sale = oneSold(1, 5);
-      phone.does(sale);
-      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
-      await h.exec(sale);
-      await phone.sync();
-      expect(phone.batches()).toEqual(await serverBatches());
-    });
-  }, 60_000);
-
-  it('waits, on a phone with such a change, until somebody signs in there after that sale, when a page of other rows came between the two', async () => {
-    await undone(h, async () => {
-      const phone = await inUse(OWNER);
-      await aPageApart(async () => {
-        await corrected(1, 'B1-right');
-        await comesIn(4, 'B1');
-      }, [], batchRows(4));
-      await longBefore();
-      phone.does(dearerHere());
-      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
-      await soldElsewhere(1);
-      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
+      const sends = changedHere(phone, 1, { sale_price: 300 }, 0);
       await phone.signIn();
-      await expectEverything(phone, OWNER);
+      expect(phone.batches()[0]).toMatchObject({ batch_no: 'B1-right', sale_price: meanwhile });
+      expect(phone.questions()).toEqual([{ here: '300 B1-right', there: '200 B1-right' }]);
+      await sends();
+      await phone.sync();
+      expect(phone.batches()[0]).toMatchObject({ batch_no: 'B1-right', sale_price: 300 });
       expect(phone.batches()).toEqual(await serverBatches());
+    });
+  }, 60_000);
+
+  /** On this phone the numbers of these two were the wrong way round. What sends the three changes up. */
+  const swappedHere = (phone: Phone, one = 1, other = 2): (() => Promise<void>)[] => [
+    changedHere(phone, one, { batch_no: 'for a moment' }, 9),
+    changedHere(phone, other, { batch_no: `B${one}` }, 8),
+    changedHere(phone, one, { batch_no: `B${other}` }, 7),
+  ];
+  const dearerElsewhere = (at: number, ...numbers: number[]): Promise<void> => h.exec(`
+    update batches set sale_price = 250, updated_at = '${minutesAgo(at)}' where id in (${numbers.map((n) => `'${batch(n)}'`).join(', ')})`);
+
+  it.each([
+    { what: 'came too late', before: [] },
+    { what: 'came too late, and one had been corrected before', before: ['B-1', 'B1'] },
+  ])('stands in the way of no phone that put two numbers the other way round, which $what', async ({ before }) => {
+    await undone(h, async () => {
+      for (const number of before) await corrected(1, number);
+      const phone = await inUse(OWNER);
+      const sends = swappedHere(phone);
+      await dearerElsewhere(5, 1, 2);
+      for (const send of sends) await send();
+      await phone.sync();
+      expect(phone.batches()).toEqual(await serverBatches());
+      expect(phone.batches().map(({ batch_no }) => batch_no)).toEqual(['B1', 'B2', 'B3']);
+      expect(phone.questions()).toEqual([]);
+    });
+  }, 60_000);
+
+  it.each([
+    { what: 'a price', does: (phone: Phone) => { changedHere(phone, 2, { sale_price: 300 }, 0); } },
+    { what: 'two numbers, put the other way round', does: (phone: Phone) => { swappedHere(phone, 2, 3); } },
+  ])('leaves alone what only this phone knows about the other batches of that medicine: $what', async ({ does }) => {
+    await undone(h, async () => {
+      const phone = await inUse(OWNER);
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      does(phone);
+      const mine = phone.batches();
+      const isMine = ({ id }: Batch): boolean => [batch(2), batch(3)].includes(id);
+      await soldElsewhere(1);
+      await phone.sync();
+      expect(phone.batches().filter(isMine)).toEqual(mine.filter(isMine));
+      expect(phone.batches().filter((one) => !isMine(one))).toEqual((await serverBatches()).filter((one) => !isMine(one)));
+      expect(phone.questions()).toEqual([]);
     });
   }, 60_000);
 
@@ -721,11 +827,61 @@ describe('a batch number that was corrected and then used for another batch', ()
         changedHere(phone, 1, { batch_no: 'B1' }, 6),
       ];
       // For the server the first of the three is older than this, so that B2 is not free.
-      await h.exec(`update batches set sale_price = 250, updated_at = '${minutesAgo(8)}' where id = '${batch(1)}'`);
+      await dearerElsewhere(8, 1);
       for (const send of sends) await send();
       await phone.sync();
       expect(phone.batches()).toEqual(await serverBatches());
       expect(phone.questions()).toEqual([]);
+    });
+  }, 60_000);
+
+  /** On this phone `mine` has the number that the server has for the first of `theirs`, and nobody else knows: it was refused, or not sent yet. */
+  const ONLY_THERE: { what: string; mine: number; theirs: number[]; does: (phone: Phone) => Promise<void> }[] = [
+    { what: 'put two numbers the other way round', mine: 2, theirs: [1, 2], does: async (phone) => {
+      swappedHere(phone);
+      await dearerElsewhere(5, 1, 2);
+    } },
+    { what: 'gave a batch the number of one that came in elsewhere', mine: 1, theirs: [4], does: async (phone) => {
+      changedHere(phone, 1, { batch_no: 'B4' }, 5);
+      await comesIn(4, 'B4');
+    } },
+    { what: 'gave the number that was used again to a third batch', mine: 2, theirs: [4], does: async (phone) => {
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      changedHere(phone, 1, { batch_no: 'B1-mine' }, 0);
+      changedHere(phone, 2, { batch_no: 'B1' }, 0);
+    } },
+    { what: 'has a new batch under the right number of the corrected one', mine: 9, theirs: [1], does: async (phone) => {
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      await phone.sync();
+      changedHere(phone, 1, { batch_no: 'B1-better' }, 0);
+      phone.does(`
+        insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price, created_at, updated_at)
+          values ('${batch(9)}', '${SHOP_A}', '${fullShopId('a', 'medicines', 1)}', 'B1-right', 100, 200, '${minutesAgo(0)}', '${minutesAgo(0)}')`);
+      // Not the one with that number, but one that comes with it.
+      await soldElsewhere(4);
+    } },
+  ];
+  it.each(ONLY_THERE.flatMap((one) => [
+    { ...one, until: 'that one gets another number there', helps: async (phone: Phone): Promise<unknown> => {
+      phone.does(`update batches set batch_no = 'B9' where id = '${batch(one.mine)}'`);
+      return phone.sync();
+    } },
+    { ...one, until: 'the one on the server does, when somebody has to sign in first', helps: async (phone: Phone): Promise<unknown> => {
+      for (const n of one.theirs) await corrected(n, `B9-${n}`, 0);
+      return phone.signIn();
+    } },
+  ]))('still stops a phone that $what, and is the only one that knows, until $until', async ({ theirs, does, helps }) => {
+    await undone(h, async () => {
+      const phone = await inUse(OWNER);
+      await does(phone);
+      await expect(phone.sync()).rejects.toThrow(/UNIQUE constraint failed: batches/);
+      await expect(phone.signIn()).rejects.toThrow(/UNIQUE constraint failed: batches/);
+      await helps(phone);
+      const isTheirs = ({ id }: Batch): boolean => theirs.some((n) => batch(n) === id);
+      expect(phone.batches().filter(isTheirs)).toEqual((await serverBatches()).filter(isTheirs));
+      expect(phone.brokenLinks()).toEqual([]);
     });
   }, 60_000);
 
@@ -743,91 +899,29 @@ describe('a batch number that was corrected and then used for another batch', ()
     });
   }, 60_000);
 
-  it('may ask who put two numbers right on two phones, but by the same number here and there', async () => {
+  it.each([
+    { answer: 'keep_remote' as const, waits: [] },
+    { answer: 'keep_local' as const, waits: ['B1-right'] },
+  ])('may ask who corrected a number that was corrected on another phone too, and leaves the right one after $answer', async ({ answer, waits }) => {
     await undone(h, async () => {
       const phone = await inUse(OWNER);
-      // Refused here, and then done on the other phone.
-      phone.does(`
-        update batches set batch_no = 'for a moment', updated_at = '${minutesAgo(30)}' where id = '${batch(1)}';
-        update batches set batch_no = 'B1', updated_at = '${minutesAgo(30)}' where id = '${batch(2)}';
-        update batches set batch_no = 'B2', updated_at = '${minutesAgo(30)}' where id = '${batch(1)}'`);
+      // Refused here, and done on the other phone.
+      phone.does(`update batches set batch_no = 'B1-right', updated_at = '${minutesAgo(30)}' where id = '${batch(1)}'`);
       const { row } = await h.one<{ row: object }>('select to_jsonb(b.*) as row from batches b where id = $1', [batch(1)]);
-      writesDown(phone, 'failed', { ...row, batch_no: 'B2', updated_at: minutesAgo(30) });
-      await corrected(1, 'for a moment', 12);
-      await corrected(2, 'B1', 11);
-      await corrected(1, 'B2', 10);
-      await phone.sync();
-      expect(phone.batches()).toEqual(await serverBatches());
-      const asked = phone.questions() as { here: string; there: string }[];
-      expect(asked.map(({ here, there }) => [here, there.trimEnd()])).toEqual([['200 B2', '200 B2']]);
-    });
-  }, 60_000);
-
-  it('asks nobody anything when the same was done on two phones', async () => {
-    await undone(h, async () => {
-      const phone = await inUse(OWNER);
+      writesDown(phone, 'failed', { ...row, batch_no: 'B1-right', updated_at: minutesAgo(30) });
       await corrected(1, 'B1-right');
       await comesIn(4, 'B1');
-      phone.does(`update batches set batch_no = 'B1-right', updated_at = '${minutesAgo(1)}' where id = '${batch(1)}'`);
-      const { row } = await h.one<{ row: object }>('select to_jsonb(b.*) as row from batches b where id = $1', [batch(1)]);
-      writesDown(phone, 'failed', { ...row, updated_at: minutesAgo(1) });
       await phone.sync();
       expect(phone.batches()).toEqual(await serverBatches());
-      expect(phone.questions()).toEqual([]);
-    });
-  }, 60_000);
-
-  it('does not stop a phone that corrected a number itself and used it again, when the server refused both', async () => {
-    await undone(h, async () => {
-      // It had been corrected once before, long ago.
-      await corrected(1, 'B-1');
-      await corrected(1, 'B1');
-      const phone = await inUse(OWNER);
-      phone.does(`
-        update batches set batch_no = 'B1-right', updated_at = '${minutesAgo(5)}' where id = '${batch(1)}';
-        insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price, created_at, updated_at)
-          values ('${batch(9)}', '${SHOP_A}', '${fullShopId('a', 'medicines', 1)}', 'B1', 100, 200, '${minutesAgo(4)}', '${minutesAgo(4)}')`);
-      // Its price was changed on another phone before that, which is why.
-      await h.exec(`update batches set sale_price = 250, updated_at = '${minutesAgo(30)}' where id = '${batch(1)}'`);
-      await comesIn(4, 'B4');
-      await phone.sync();
-      expect(phone.batches().map(({ batch_no }) => batch_no)).toEqual(['B1-right', 'B2', 'B3', 'B4', 'B1']);
-    });
-  }, 60_000);
-
-  /** Five minutes ago, and nobody else knows: the server refused it, or has not got it yet. */
-  const ONLY_HERE: { what: string; numbers: string[]; does: () => string }[] = [
-    { what: 'corrected it once more and used that number again', numbers: ['B1-better', 'B2', 'B3', 'B1', 'B1-right'], does: () => `
-      update batches set batch_no = 'B1-better', updated_at = '${minutesAgo(5)}' where id = '${batch(1)}';
-      insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price, created_at, updated_at)
-        values ('${batch(9)}', '${SHOP_A}', '${fullShopId('a', 'medicines', 1)}', 'B1-right', 100, 200, '${minutesAgo(5)}', '${minutesAgo(5)}')` },
-    { what: 'gave the two their old numbers back', numbers: ['B1', 'B2', 'B3', 'B1-right'], does: () => `
-      update batches set batch_no = 'for a moment', updated_at = '${minutesAgo(5)}' where id = '${batch(1)}';
-      update batches set batch_no = 'B1-right', updated_at = '${minutesAgo(5)}' where id = '${batch(4)}';
-      update batches set batch_no = 'B1', updated_at = '${minutesAgo(5)}' where id = '${batch(1)}'` },
-  ];
-  it.each(ONLY_HERE)('does not stop a phone that heard of it and then $what, whatever is sold after that', async ({ numbers, does }) => {
-    await undone(h, async () => {
-      const phone = await inUse(OWNER);
-      await corrected(1, 'B1-right');
-      await comesIn(4, 'B1');
-      await h.exec(`update batches set updated_at = '${minutesAgo(9)}' where id = '${batch(4)}'`);
-      await phone.sync();
+      expect(phone.questions()).toEqual([{ here: '200 B1-right', there: '200 B1-right' }]);
+      expect(await phone.answers(answer)).toEqual(waits);
       expect(phone.batches()).toEqual(await serverBatches());
-
-      phone.does(does());
-      const here = (): string[] => phone.batches().map(({ batch_no }) => batch_no);
-      await soldElsewhere(4);
-      await phone.sync();
-      expect(here()).toEqual(numbers);
-      // Somebody signs in on it.
-      await phone.signIn();
-      expect(here()).toEqual(numbers);
-      await soldElsewhere(1);
-      await phone.sync();
-      expect(here()).toEqual(numbers);
     });
   }, 60_000);
+
+  /** A minute goes by after this phone has synced: the server has heard of every sale a minute longer ago. */
+  const aMinuteLater = (): Promise<void> => untriggered(h, () => h.exec(`
+    update inventory_movements set server_changed_at = server_changed_at - interval '1 minute'`));
 
   it('reaches every phone each time a number of that batch is used again, also when it was sold on a phone whose clock is an hour ahead', async () => {
     await undone(h, async () => {
@@ -840,24 +934,62 @@ describe('a batch number that was corrected and then used for another batch', ()
         await phone.sync();
         await expectEverything(phone, OWNER);
         expect(phone.batches()).toEqual(await serverBatches());
+        await aMinuteLater();
       }
     });
   }, 60_000);
 
-  it('reaches a phone in use and a new one, also when hundreds of numbers are in use again', async () => {
+  it('shows every phone a new price, too, when it was sold on a phone whose clock is an hour ahead', async () => {
     await undone(h, async () => {
-      const MANY = 300;
-      const all = Array.from({ length: MANY }, (_, index) => index + 1);
-      const manyComeIn = (from: number): Promise<void> => h.exec(`
-        insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price)
-          select ('${batch(0).slice(0, -6)}' || lpad((${from} + n)::text, 6, '0'))::uuid, '${SHOP_A}', '${fullShopId('a', 'medicines', 1)}', 'C' || n, 100, 200
-            from generate_series(1, ${MANY}) n`);
-      await manyComeIn(1000);
       const phone = await inUse(OWNER);
-      await h.exec(`update batches set batch_no = batch_no || '-right', updated_at = '${minutesAgo(10)}' where batch_no like 'C%'`);
-      await manyComeIn(2000);
-      const placed = (from: number): RowRef[] => all.map((n) => ({ table: 'batches', id: batch(from + n) }));
-      await changedInOrder(h, [...placed(2000), ...placed(1000)], { from: LATER });
+      await soldHere(phone, 1, -60);
+      await corrected(1, 'B1-right');
+      await comesIn(4, 'B1');
+      await phone.sync();
+      for (const price of [250, 260]) {
+        await aMinuteLater();
+        await h.exec(`update batches set sale_price = ${price}, updated_at = '${minutesAgo(0)}' where id = '${batch(1)}'`);
+        await phone.sync();
+        expect(phone.batches()[0]).toMatchObject({ batch_no: 'B1-right', sale_price: price });
+        expect(phone.batches()).toEqual(await serverBatches());
+      }
+    });
+  }, 60_000);
+
+  it('reaches such a phone also when the batch gets a number a second time', async () => {
+    await undone(h, async () => {
+      const phone = await inUse(OWNER);
+      await soldHere(phone, 1, -60);
+      const steps: [number: string, happens: () => Promise<void>][] = [
+        ['B1-right', () => comesIn(4, 'B1')],
+        ['B1', async () => {}],
+        ['B1-right', () => comesIn(5, 'B1')],
+      ];
+      for (const [number, happens] of steps) {
+        if (number === 'B1') await corrected(4, 'B4');
+        await corrected(1, number);
+        await happens();
+        await phone.sync();
+        expect(phone.batches()).toEqual(await serverBatches());
+        await aMinuteLater();
+      }
+    });
+  }, 60_000);
+
+  it('reaches a phone in use and a new one, also when a hundred and fifty medicines have such a number', async () => {
+    await undone(h, async () => {
+      const MANY = 150;
+      const all = Array.from({ length: MANY }, (_, index) => index + 1);
+      const idOf = (table: 'medicines' | 'batches', from: number): string => `('${fullShopId('a', table, 0).slice(0, -6)}' || lpad((${from} + n)::text, 6, '0'))::uuid`;
+      const oneEach = (from: number): Promise<void> => h.exec(`
+        insert into batches (id, shop_id, medicine_id, batch_no, purchase_price, sale_price)
+          select ${idOf('batches', from)}, '${SHOP_A}', ${idOf('medicines', 1000)}, 'C1', 100, 200 from generate_series(1, ${MANY}) n`);
+      await h.exec(`insert into medicines (id, shop_id, name) select ${idOf('medicines', 1000)}, '${SHOP_A}', 'M' || n from generate_series(1, ${MANY}) n`);
+      await oneEach(1000);
+      const phone = await inUse(OWNER);
+      await h.exec(`update batches set batch_no = 'C1-right', updated_at = '${minutesAgo(10)}' where batch_no = 'C1'`);
+      await oneEach(2000);
+      await changedInOrder(h, batchRows(...all.map((n) => 2000 + n), ...all.map((n) => 1000 + n)), { from: LATER });
 
       await phone.sync();
       expect(phone.batches()).toEqual(await serverBatches());

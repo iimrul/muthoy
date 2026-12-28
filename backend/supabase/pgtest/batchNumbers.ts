@@ -17,9 +17,8 @@ export const PAGE = 'sync_pull_changes_b2_pre_role_credit';
 export const PAGE_54 = 'sync_pull_changes_b2_pre_reused_numbers';
 export const PARENTS = 'sync_pull_changes_b2_pre_parents';
 export const SIGNATURE = '(uuid,uuid,timestamptz,text,uuid,integer)';
-/** Its triggers: what a batch gave up is written down, and what it has now stays. */
-export const GIVEN_UP = 'batch_number_given_up';
-export const KEPT = 'batch_number_kept';
+/** Its trigger: which other numbers a batch had, or has on a phone, and that the one it has now stays. */
+export const CORRECTED = 'batch_number_corrected';
 
 export interface Row extends PulledRow { updated_at: string }
 export interface PullOptions { since?: Row; limit?: number | null; from?: string; shop?: string }
@@ -28,11 +27,14 @@ export const batch = (n: number): string => fullShopId('a', 'batches', n);
 export const medicine = (n: number): string => fullShopId('a', 'medicines', n);
 export const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
-export const SPACES = / +$/;
-export const numbered = new Map(Array.from({ length: 40 }, (_, n) => [batch(n), n]));
-/** Which batch, by which number: "1 B1-right", or "1 B1-right _" when there are spaces behind it. */
+/** What stands behind a number while a batch lets go of the one it has: a no-break space, one. */
+export const MARK = '\u00a0';
+export const numbered = new Map(Array.from({ length: 200 }, (_, n) => [batch(n), n]));
+/** Which batch, by which number: "1 B1-right", or "1 B1-right _" with the mark behind it. */
 export const told = (rows: readonly Row[]): string[] =>
-  rows.map((row) => `${numbered.get(row.row_id)} ${String(row.row_data.batch_no).replace(SPACES, ' _')}`);
+  rows.map((row) => `${numbered.get(row.row_id)} ${String(row.row_data.batch_no).replace(MARK, ' _')}`);
+/** These batches the way they stand in front of a page: all with the mark behind their numbers, and then all as they are. */
+export const twice = (...batches: string[]): string[] => [...batches.map((one) => `${one} _`), ...batches];
 
 /** Medicine 1 has the batches B1 and B11; there are two more medicines, and another pharmacy. */
 export async function openShop(through?: string): Promise<Harness> {
@@ -79,14 +81,9 @@ export function batchNumbers(database: () => Harness) {
     if (!ok) throw new Error(`refused: ${error}`);
   };
 
-  /** The numbers this batch gave up, and since when another one of its medicine has each. */
-  const givenUp = async (n: number): Promise<Record<string, string | null>> => {
-    const rows = await database().all<{ batch_no: string; at: string | null }>(
-      'select batch_no, used_again_at::text as at from batch_former_numbers where batch_id = $1', [batch(n)]);
-    return Object.fromEntries(rows.map((row) => [row.batch_no, row.at]));
-  };
-  const changedAt = async (n: number): Promise<string> =>
-    (await database().one<{ at: string }>('select server_changed_at::text as at from batches where id = $1', [batch(n)])).at;
+  /** The other numbers the server knows of this batch. */
+  const otherNumbers = async (n: number): Promise<string[]> => (await database().all<{ batch_no: string }>(
+    'select batch_no from batch_former_numbers where batch_id = $1', [batch(n)])).map(({ batch_no }) => batch_no).sort();
 
   /** Batch 1 was B1 until it was corrected, and batch 12 came in as B1. The last row a phone had seen before that. */
   const reused = async (at = minutesAgo(10)): Promise<Row> => {
@@ -96,5 +93,5 @@ export function batchNumbers(database: () => Harness) {
     return last;
   };
 
-  return { pull, lastRow, comesIn, corrected, dearer, sold, sends, sentUp, givenUp, changedAt, reused };
+  return { pull, lastRow, comesIn, corrected, dearer, sold, sends, sentUp, otherNumbers, reused };
 }

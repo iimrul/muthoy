@@ -1,15 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  batch, batchNumbers, GIVEN_UP, KEPT, MIGRATION_55, MIGRATION_56, minutesAgo, openShop, OUTER, PAGE, PAGE_54, PARENTS, SIGNATURE,
+  batch, batchNumbers, CORRECTED, MIGRATION_55, MIGRATION_56, openShop, OUTER, PAGE, PAGE_54, PARENTS, SIGNATURE,
 } from './batchNumbers';
 import { catalog, fullShopId, migrationBody, sellAgain, takeBack54, takeBack56, undone } from './fullShop';
-import { OWNER_A, SHOP_A, type Harness } from './harness';
+import { migrationSql, OWNER_A, SHOP_A, type Harness } from './harness';
 
 /** Migration 56 as such: what it makes, how it is taken back, and when it refuses. What it is for is in reused-batch-numbers. */
 
 let h: Harness;
-const { comesIn, corrected, sentUp, givenUp, changedAt } = batchNumbers(() => h);
-const signatureOf = (name: string): string => ([GIVEN_UP, KEPT].includes(name) ? '()' : SIGNATURE);
+const { corrected, otherNumbers } = batchNumbers(() => h);
+const signatureOf = (name: string): string => (name === CORRECTED ? '()' : SIGNATURE);
+const TRIGGER = 'batches_number_corrected';
 
 /** On the database as migration 55 left it, so that no later migration gets in the way. */
 describe('the migration itself', () => {
@@ -23,15 +24,14 @@ describe('the migration itself', () => {
     await h?.close();
   });
 
-  it('puts a page in front of the page there was, and writes the numbers down; a second time it changes nothing', async () => {
+  it('puts a page in front of the page there was, and writes other numbers down; a second time it changes nothing, and it does not keep the shops waiting', async () => {
     await undone(h, async () => {
       const before = await catalog(h);
       await apply();
       const after = await catalog(h);
       const signature = SIGNATURE.replace('timestamptz', 'timestamp with time zone');
       expect(kinds([...after.keys()].filter((name) => !before.has(name)))).toEqual([
-        'function batch_number_given_up()', 'function batch_number_kept()', `function ${PAGE_54}${signature}`,
-        'table batch_former_numbers', 'trigger batches_number_given_up', 'trigger batches_number_kept',
+        `function ${CORRECTED}()`, `function ${PAGE_54}${signature}`, 'table batch_former_numbers', `trigger ${TRIGGER}`,
       ]);
       expect([...before.keys()].filter((name) => !after.has(name))).toEqual([]);
       expect([...before].filter(([name, text]) => after.get(name) !== text).map(([name]) => name)).toEqual([`function ${PAGE}${signature}`]);
@@ -40,8 +40,11 @@ describe('the migration itself', () => {
       await corrected(1, 'B1-right');
       await apply();
       expect(await catalog(h)).toEqual(after);
-      expect(await givenUp(1)).toEqual({ B1: null });
+      expect(await otherNumbers(1)).toEqual(['B1']);
+      expect(await h.one(`select current_setting('lock_timeout') as patience`)).toEqual({ patience: '5s' });
     });
+    // "set local" outside the migration's own transaction would do nothing.
+    expect(migrationSql(MIGRATION_56)).toMatch(/^begin;\n((--.*)?\n)*set local lock_timeout = '5s';$/m);
   });
 
   it('is taken back by what ROLLBACK.md says, to the letter, and can be put on again', async () => {
@@ -57,36 +60,29 @@ describe('the migration itself', () => {
     });
   });
 
-  it('writes down what the receipts of a corrected batch remember, and which of those numbers are in use again', async () => {
+  it('writes down what the receipts of a corrected batch remember', async () => {
     await undone(h, async () => {
       await corrected(1, 'B1-right');
       await corrected(3, 'B3-right');
-      await comesIn(13, 'B3', 3);
-      // Of another medicine it is another number.
-      await comesIn(14, 'B1', 2);
-      // Sales 1, 3 and 4 were before a correction; sale 2 is of a batch that was never corrected; sale 5 does not say.
+      // Sale 2 is of a batch that was never corrected, and sale 5 does not say. The others were before a correction, two of them of the same number;
+      // with a space behind it, it is another one.
       const said = (sale: number, number: string): Promise<void> =>
         h.exec(`update sale_items set batch_no_snapshot = '${number}' where id = '${fullShopId('a', 'sale_items', sale)}'`);
       await sellAgain(h, 'a', SHOP_A, OWNER_A, { n: 4, of: 1 });
       await sellAgain(h, 'a', SHOP_A, OWNER_A, { n: 5, of: 3 });
+      await sellAgain(h, 'a', SHOP_A, OWNER_A, { n: 6, of: 1 });
       await said(1, 'B1');
       await said(2, 'B2');
       await said(3, 'B3');
-      await said(4, 'B1');
+      await said(4, 'B1 ');
+      await said(6, 'B1');
       await apply();
-      const written = [
-        { batch_id: batch(1), shop_id: SHOP_A, batch_no: 'B1', used_again_at: null },
-        { batch_id: batch(3), shop_id: SHOP_A, batch_no: 'B3', used_again_at: await changedAt(13) },
-      ];
-      const all = (): Promise<unknown[]> =>
-        h.all('select batch_id, shop_id, batch_no, used_again_at::text from batch_former_numbers order by batch_no');
-      expect(await all()).toEqual(written);
-      // A second time it does not move that moment, nor take a batch that has its own number back for another one.
-      await sentUp(13, { sale_price: 300 }, minutesAgo(-1));
-      expect(await changedAt(13)).not.toBe(written[1]!.used_again_at);
-      await corrected(1, 'B1');
+      const written = async (): Promise<unknown[]> => h.all('select * from batch_former_numbers order by batch_no');
+      const expected = [[1, 'B1'], [1, 'B1 '], [3, 'B3']].map(([n, batch_no]) => ({ batch_id: batch(Number(n)), shop_id: SHOP_A, batch_no }));
+      expect(await written()).toEqual(expected);
+      // A second time there is nothing to add.
       await apply();
-      expect(await all()).toEqual([written[0], { ...written[0], batch_no: 'B1-right' }, written[1]]);
+      expect(await written()).toEqual(expected);
     });
   });
 
@@ -94,14 +90,13 @@ describe('the migration itself', () => {
     await undone(h, async () => {
       await apply();
       await h.exec(`
-        grant execute on function public.${PAGE}${SIGNATURE}, public.${PAGE_54}${SIGNATURE}, public.${GIVEN_UP}(), public.${KEPT}()
-          to anon, authenticated, service_role;
+        grant execute on function public.${PAGE}${SIGNATURE}, public.${PAGE_54}${SIGNATURE}, public.${CORRECTED}() to anon, authenticated, service_role;
         grant all on public.batch_former_numbers to anon, authenticated, service_role;
         alter table public.batch_former_numbers disable row level security;`);
       await apply();
       const callers = await h.all<{ caller: string }>(`
         select role || ': ' || p.proname as caller from unnest(array['anon', 'authenticated', 'service_role']) role, pg_proc p
-          where (p.proname like 'sync_pull_changes_b2%' or p.proname in ('${GIVEN_UP}', '${KEPT}')) and has_function_privilege(role, p.oid, 'execute')`);
+          where (p.proname like 'sync_pull_changes_b2%' or p.proname = '${CORRECTED}') and has_function_privilege(role, p.oid, 'execute')`);
       expect(callers).toEqual([{ caller: `service_role: ${OUTER}` }]);
       expect(await h.one(`select relrowsecurity, relacl::text ~ '(anon|authenticated|service_role)=' as open
         from pg_class where oid = 'public.batch_former_numbers'::regclass`)).toEqual({ relrowsecurity: true, open: false });
@@ -121,7 +116,7 @@ describe('the migration itself', () => {
   ];
   it.each([
     ...[OUTER, PAGE, PARENTS].map((name) => ({ name, when: 'the first time' })),
-    ...[OUTER, PAGE, PAGE_54, PARENTS, GIVEN_UP, KEPT].map((name) => ({ name, when: 'a second time' })),
+    ...[OUTER, PAGE, PAGE_54, PARENTS, CORRECTED].map((name) => ({ name, when: 'a second time' })),
   ].flatMap((one) => REFUSALS.map((refusal) => ({ ...one, ...refusal }))))('refuses $when when $name $what', async ({ name, when, change, refusal }) => {
     await undone(h, async () => {
       if (when === 'a second time') await apply();
@@ -137,17 +132,15 @@ describe('the migration itself', () => {
     });
   });
 
-  const TRIGGERS = [[GIVEN_UP, 'batches_number_given_up'], [KEPT, 'batches_number_kept']] as const;
+  const anotherFunction = (name: string): string => `create function public.${name}() returns trigger language plpgsql as 'begin return null; end'`;
   it.each([
     ['the table is there without the page', 'create table public.batch_former_numbers (batch_id uuid)', false],
-    ...TRIGGERS.flatMap(([name, trigger]) => [
-      [`${name} is there without the page`, `create function public.${name}() returns trigger language plpgsql as 'begin return null; end'`, false],
-      [`${trigger} is there without the page`, `
-        create function public.half() returns trigger language plpgsql as 'begin return null; end';
-        create trigger ${trigger} after update on public.batches execute function public.half()`, false],
-      [`${trigger} is gone`, `drop trigger ${trigger} on public.batches`, true],
-      [`${trigger} is switched off`, `alter table public.batches disable trigger ${trigger}`, true],
-    ] as const),
+    [`${CORRECTED} is there without the page`, anotherFunction(CORRECTED), false],
+    [`${TRIGGER} is there without the page`, `
+      ${anotherFunction('half')};
+      create trigger ${TRIGGER} after update on public.batches execute function public.half()`, false],
+    [`${TRIGGER} is gone`, `drop trigger ${TRIGGER} on public.batches`, true],
+    [`${TRIGGER} is switched off`, `alter table public.batches disable trigger ${TRIGGER}`, true],
   ] as const)('refuses when %s', async (_what, change, applied) => {
     await undone(h, async () => {
       if (applied) await apply();
