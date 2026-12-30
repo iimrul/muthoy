@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrationBody, takeBack57 } from "./fullShop";
 import {
   applyRow,
   createHarness,
@@ -23,6 +24,22 @@ const OPERATION = "a1100000-0000-4000-8000-000000000005";
 const ALLOCATION = "a1100000-0000-4000-8000-000000000006";
 const LATER = "2026-08-23T05:00:00.000Z";
 let h: Harness;
+
+/**
+ * The contract refuses a sync_apply_row it does not know, and migration 57 has
+ * put one more function around it. So 57 comes off, the contract goes on, and
+ * 57 goes on again: every test below meets the chain as the server has it.
+ */
+async function putContractOn(): Promise<void> {
+  await takeBack57(h);
+  await h.exec(
+    readFileSync(
+      "backend/supabase/held-migrations/role-switch-credit-link-contract.sql",
+      "utf8",
+    ),
+  );
+  await h.exec(migrationBody("20261227050000_one_cash_drawer_per_day.sql"));
+}
 
 beforeEach(async () => {
   h = await createHarness();
@@ -64,12 +81,7 @@ beforeEach(async () => {
     STAFF_A,
   ]);
   await h.one("select sync_readable_tables($1,$2) tables", [SHOP_A, STAFF_A]);
-  await h.exec(
-    readFileSync(
-      "backend/supabase/held-migrations/role-switch-credit-link-contract.sql",
-      "utf8",
-    ),
-  );
+  await putContractOn();
 }, 60_000);
 afterEach(async () => {
   await h?.close();
@@ -565,12 +577,7 @@ describe("HELD credit contract independent boundaries", () => {
       });
     }
     const before = await snapshot();
-    await h.exec(
-      readFileSync(
-        "backend/supabase/held-migrations/role-switch-credit-link-contract.sql",
-        "utf8",
-      ),
-    );
+    await putContractOn();
     expect(await snapshot()).toEqual(before);
     expect((await collection(null)).result.status).toBe("applied");
     expect((await snapshot()).credits).toEqual([
@@ -1013,12 +1020,7 @@ describe("F3/F4 final SQL projection and permission boundaries", () => {
         h.one("select sync_table_readable($1,'credits') readable", [STAFF_A]),
       ),
     ).toEqual({ readable: true });
-    await h.exec(
-      readFileSync(
-        "backend/supabase/held-migrations/role-switch-credit-link-contract.sql",
-        "utf8",
-      ),
-    );
+    await putContractOn();
     for (const role of ["anon", "authenticated", "service_role"])
       expect(
         await h.one(

@@ -294,18 +294,23 @@ describe('W4-05 shop identity', () => {
     `);
     expect(onboard.definer).toBe(true);
 
-    // And the pin's own guard: with no stored row, nothing is overlaid.
-    const pinBody = await h.one<{ guarded: boolean }>(`
-      with outer_wrapper as (
-        select pg_get_functiondef(to_regprocedure('public.sync_apply_row(text,text,jsonb,uuid,uuid,text)')) as body
-      ) select case
-        when position('return public.sync_apply_row_pre_role_credit(' in body) > 0
-        then position('if found then' in pg_get_functiondef(
-          to_regprocedure('public.sync_apply_row_pre_role_credit(text,text,jsonb,uuid,uuid,text)'))) > 0
-        else position('if found then' in body) > 0
-      end as guarded from outer_wrapper
+    // And the pin's own guard: with no stored row, nothing is overlaid. The pin
+    // is in the innermost of the functions sync_apply_row hands the row on to.
+    const chain = await h.all<{ name: string; guarded: boolean }>(`
+      with recursive chain as (
+        select 1 as step, 'sync_apply_row' as name
+        union all
+        select step + 1, substring(pg_get_functiondef(to_regprocedure('public.' || name || '(text,text,jsonb,uuid,uuid,text)'))
+                                   from 'return (?:public\\.)?(sync_apply_row_pre_[a-z_]+)\\(')
+          from chain where name is not null
+      ) select name, position('if found then' in pg_get_functiondef(
+                 to_regprocedure('public.' || name || '(text,text,jsonb,uuid,uuid,text)'))) > 0 as guarded
+          from chain where name is not null order by step
     `);
-    expect(pinBody.guarded).toBe(true);
+    expect(chain.map(({ name }) => name)).toEqual([
+      'sync_apply_row', 'sync_apply_row_pre_one_drawer', 'sync_apply_row_pre_role_credit',
+    ]);
+    expect(chain.at(-1)?.guarded).toBe(true);
   });
 
   it('keeps Shop B unreachable from a Shop A caller throughout', async () => {
