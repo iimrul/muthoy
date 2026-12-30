@@ -376,9 +376,14 @@ describe('H-1: the Edge pull sends exactly what RLS would show, and what its sal
   });
 
   it.each([
-    ['collects dues but neither sells nor sees the stock', { sales: false, credit_management: true, inventory_view: false }, []],
+    ['collects dues but neither sells nor sees the stock', { sales: false, credit_management: true, inventory_view: false },
+      ['credits', 'customers']],
     // Migration 53: whoever sells is sent what there is to sell.
-    ['sells but may not see the stock', { inventory_view: false }, ['batches', 'medicines']],
+    ['sells but may not see the stock', { inventory_view: false }, ['batches', 'credits', 'customers', 'medicines']],
+    // Migration 55: whoever may view the credit book is sent it. Which payment cleared which debt
+    // comes only where payments do (20261111000000), so this one keeps the cash as well.
+    ['looks at the credit book and keeps the cash',
+      { sales: false, credit_view: true, cash_management: true, inventory_view: false }, ['credits', 'customers']],
   ])('matches for a Staff member who %s', async (_label, mix, open) => {
     // The parity rule has to hold for grants nobody anticipated, not just the
     // two presets. credit_management without sales is exactly the sort of
@@ -401,7 +406,7 @@ describe('H-1: the Edge pull sends exactly what RLS would show, and what its sal
         .toEqual([...new Set([...visible, ...named])].sort());
       if (visible.length > 0) shown.push(table);
     }
-    expect(['batches', 'medicines'].filter((table) => shown.includes(table))).toEqual(open);
+    expect(['batches', 'credits', 'customers', 'medicines'].filter((table) => shown.includes(table))).toEqual(open);
     expect(await namedBySales(STAFF_A, 'medicines')).toEqual(['bb000000-0000-4000-8000-000000000002']);
   });
 

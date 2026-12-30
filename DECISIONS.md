@@ -7926,3 +7926,348 @@ The founder (2026-12-27): "#48 মার্জ করো, ৫৩ PROD-এ বস
   - Still open from the entries above: the panel's PROD settings and where it runs, the
     founder's new admin password, an undo for a whole upload, and the three questions of
     2026-12-15.
+
+## 2026-12-28 — #50 merged, PROD at 54; the credit book for who only looks, and a batch number that was corrected (migrations 55 and 56, on DEV)
+
+The founder (2026-12-27): "#50 মার্জ করো, ৳0 আর ব্যাচ নম্বরের ভুল DEV-এ ঠিক করো এবং ৫৪ নম্বর বদল PROD এ বসাও"
+
+- **#50 is merged.** main = 9a5b503, CI on main passed.
+- **PROD went from 53 to 54** on 2026-12-28 at 00:33, in one transaction, right after a
+  backup (`muthoy-prod-20261227T183200Z`).
+  - No row of a shop changed, and the three people there are sent the same as before.
+  - Somebody who does not sell, but sees sales, can now sign in on a new phone there too.
+  - After it PROD and DEV differed only in what 55 changed, which is only on DEV, and in
+    the known one, `rls_auto_enable()`.
+- **Rule 10 (approval).** The founder approved the two fixes on DEV as they were described to
+  them: "দুটোই সার্ভারে ঠিক করা যাবে, নতুন অ্যাপ লাগবে না". Merging them and putting them on
+  PROD are two more questions.
+- **It took much longer than told.** The merge, 55 and PROD were done after four hours, 56 only
+  after a night more. On 2026-12-28 the founder had to ask what was taking 14 to 15 hours. It
+  had been described to them as small, and when the second repair failed too they should have
+  been told, and asked whether to go on. From now on that is how it is done.
+
+### 55: "View Credit" shows what is owed
+
+- **The fault.** The app opens the credit book for whoever has "View Credit" and adds it up
+  from the credits on the phone. The server sent customers and credits only to who sells or
+  collects dues. Somebody with "View Credit" alone saw every customer at ৳0.
+- **The fix.** That switch is now a reason to be sent both. Adding or changing a customer or
+  a credit still takes one of the other two switches.
+- **What this puts on such a phone.** The phone number, the address and the notes of every
+  customer, as on the phone of everybody who sells. Single payments stay closed: what the
+  shop pays its suppliers is in there.
+- **Seen on DEV**, where it is since 2026-12-27 23:12. None of the 50 people there has only
+  that switch, so all of them are sent exactly what they were sent before. In trials that were
+  rolled back, somebody who was given only that switch went from ৳0 to ৳8.5, the same as the
+  owner, and nobody else was sent anything new.
+- **Checks.** 33 tests, among them all 256 ways to set the eight switches, before and after.
+  19 wrong versions of the migration were each caught.
+
+### 56: a batch number that was corrected can be used again
+
+- **The fault.** Two batches of one medicine cannot have the same number, on the server and
+  on a phone alike. A batch number is corrected, and the old one is given to another batch.
+  A phone that still has the first batch under the old number refuses the second one, and
+  from then on everything. That can be the owner's phone, and signing in again did not help
+  an owner.
+- **It is not as rare as the founder had been told.** The panel's sheet brings every line
+  without a batch number in as "NO-BATCH". Once the shop has put the right numbers, the next
+  such sheet makes a second "NO-BATCH", and that in many medicines at once. Played with the
+  panel's own function and the app's own code: when a piece of the corrected batch was sold
+  after that, another phone stopped for good. With the change it goes on.
+- **The fix.** The server writes down the other numbers of a batch: the one it had before a
+  correction, and the one of a correction that came too late. That is a new table,
+  `batch_former_numbers`, which only the server reads. Once two batches of a medicine
+  have, or had, the same number, neither is sent alone any more: every page of a phone's pull
+  with such a batch starts with all of them of that medicine, as the server has them. After it
+  the phone has these under the server's numbers, and those are all different. Which numbers
+  it had before, and why, does not matter. A batch that only has, or had, numbers of its own
+  is in nobody's way, and nothing changes for it.
+  - No app build, no deploy of `sync`. A phone that had stopped goes on by itself at its next
+    sync, if the batch had been sold under its old number, for the sale line shows that. If
+    not, it goes on once the second batch gets another number.
+  - Every other page is what it was before, to the letter, unless it was cut before such a
+    batch: also where a number was corrected and nobody used the old one again.
+  - Each of these batches comes twice, first with a mark behind its number: a no-break space,
+    which no number that somebody enters ends with. So the phone lets go of all their numbers
+    before it takes one, also when two had been the wrong way round. A phone stores a page as
+    a whole, so nobody sees the first.
+  - They come with the time of that moment, because a phone takes only what is newer than its
+    own, or with a later one when a phone sold or changed one of them by a clock that is ahead.
+    The batches themselves do not change on the server.
+  - A hundred of a medicine at the most, those that were changed last.
+  - A page has at most 500 rows, for a phone asks for more only after a full one. So it is cut
+    to what fits beside the rows in front.
+  - A phone sends a batch as a whole. One that has not heard of the correction sends the old
+    number along with a new price. While no other batch has that number, the batch takes it
+    back, as before. When another one has it, the batch keeps the number it has, and the price
+    is taken.
+  - With it a phone also takes a new price or expiry date of such a batch that it refuses
+    elsewhere, because it sold the batch before it heard of that.
+- **What it costs, for these batches and no other.**
+  - Somebody changes a price on a phone without a connection, and before it is sent, somebody
+    signs in on that phone or comes back from another pharmacy. Then the phone shows what the
+    server has, and sells at that price, until the sync after the one that sends the change.
+    It asks about it ("changed on two phones"), also where both sides are the same, and "keep
+    mine" sends what the phone shows, so with that answer the change can be lost. Only the app
+    can do better, by not writing over what it has not sent.
+  - Where a phone with a clock that is ahead had sold or changed one of these batches, "keep
+    mine" can bring that time to the server. It then takes no other change of that batch
+    until the time has come. Without 56 a phone with such a clock can do the same to every
+    batch it changes, see below.
+  - Time. A page that is cut is read again, mostly once or twice. In a pharmacy with 500
+    medicines, 200 of them with "NO-BATCH" twice, a phone in use needs 3 pages to hear of that
+    instead of 1, and a new phone 22 for its first sync instead of 16. With five such medicines
+    it is as many pages as before.
+- **Five versions before this one were wrong, and four drafts of this one. None was on DEV.**
+  - The first gave every corrected batch a later time. A phone whose own correction the
+    server had refused got the old number back, and stopped at the batch it had given that
+    number to. It could also leave a made-up number on a phone, and make a page longer than
+    500 rows, after which a phone believes it has everything.
+  - The second sent the batch in front again with every later sale of the two, and could
+    stop a phone in the same way.
+  - The third sent it once. But the server still refused a new price that came with the old
+    number: the price was lost, and that phone stopped. This one was ordinary: it takes two
+    phones, one correction and one price.
+  - The fourth took that price. But a phone whose own correction was refused, or came too late,
+    has a number the server did not count on, and could still stop.
+  - The fifth sent the whole medicine as soon as one number in it had ever been corrected. It
+    left the fewest phones standing still of all, but the first cost above was then due in every
+    medicine with a correction.
+  - The drafts of this one. In the first a phone that had taken a batch as of a clock that is
+    ahead did not hear of its next price. The second made some pages far shorter than needed:
+    with "NO-BATCH" twice in 200 medicines a phone in use needed 38 pages to hear of it, and
+    now 3. The third still sent the whole medicine, with every page that had any batch of it.
+    It left four phones fewer standing still in the 140 histories with phones offline (16
+    instead of 20). But a medicine that once had a number twice would have cost more with
+    every year: in a calculation with 500 medicines, 200 of them with "NO-BATCH" twice, the
+    first sync of a new phone needs five times as many pages after a year, and with the present
+    one a hundredth more. The fourth put one to five plain spaces behind the number, as many as
+    chance gave: two numbers that differ only by a space could meet, and then signing in
+    failed; after "take theirs" the spaces could stay on that phone; and two corrections of one
+    batch that came too late in the same moment blocked each other, so that one phone had to
+    send again.
+  - Independent reviews, a simulated pharmacy, scenes with the app's own code and that
+    calculation found them. **Learned:** the first repairs moved the fault to another place,
+    because each one guessed which phone has which number. The cure was a rule that does not
+    need to know it: send all batches that can be in each other's way, as the server has them.
+    But such a rule has to reach no further than the fault does. What is forced on a phone
+    writes over what it has not sent yet, and what comes along with a page is paid for again
+    with every page of every year. A check that compares only the end does not see the one, and
+    a shop as it is today does not show the other. One has to look at the phone in between, and
+    to calculate the shop some years older. A phone's change carries the whole batch, not only
+    what was changed. And the tests here have one connection to the database, so they do not
+    show who waits for whom: that takes a real PostgreSQL with several.
+- **What it does not solve.**
+  - A number that only one phone has, because the server refused it or has not got it yet: two
+    put the other way round there, a batch given a number that came in elsewhere, or a new
+    batch, as when the same one is entered on two phones. When the batch that has this number
+    on the server comes, that phone stops, as before. Where that one is among those that come
+    together, it can be sooner. It goes on once the batch that has it there gets another number.
+    Whoever has to sign in on that phone first cannot, until the one on the server gets another.
+    Proposed below.
+  - A phone that did not take a correction, because it had sold the batch since, shows the old
+    number until another batch gets it, or that batch is changed again.
+  - A phone that sold or changed such a batch by a clock that is ahead, and the server does not
+    know of it: it waits until that time has come.
+  - A medicine with more than a hundred batches that have or had such a number.
+  - A phone that has the whole list and is now used by somebody who may not open it, when
+    their sales name only the second batch. The owner signs in on it once.
+- **Seen on DEV**, where it is since 2026-12-28 14:42. All 50 people there are sent exactly
+  what they were sent before. Then the app's own pull code against DEV's functions, in five
+  cases: the number used again and the first batch sold after that; the same when this phone
+  had sold it; two numbers the wrong way round; a new price sent with the old number; a
+  correction of this phone that came too late. Without the migration the phone stops in each.
+  With it the phone goes on in each, with every number as DEV has it, and the new price
+  arrives. What the check set up was rolled back. No real phone has met such a number yet.
+- **Checks.** The tests failed first, then the change was written.
+  - 99 tests of the server, and 59 with the app's own pull code on a real SQLite. Each way to
+    stop a phone is shown first without the migration.
+  - 158 wrong versions of the migration were each caught, four of the five before this
+    one and its four drafts among them.
+  - A simulated pharmacy: three phones with the app's own code, two that work and one of
+    somebody who only looks back at the sales, and random histories, each played without the
+    migration and with it. Phones that stood still at the end:
+
+    | | histories | without | with |
+    | --- | --- | --- | --- |
+    | every phone connected | 120 | 134 | 1 |
+    | without a connection for hours, rights taken away | 140 | 152 | 20 |
+    | the same, and the clock of one phone an hour ahead | 56 | 51 | 8 |
+    | the same, and somebody signs in, or comes back from another pharmacy, before everything was sent | 48 | 54 | 8 |
+
+    Each that still stood had a new batch or a number of its own in the way, which the server
+    had refused or not got yet: the first item above. Four of them go on without the
+    migration. No stock was wrong.
+  - Several at once, on a real PostgreSQL 18 on this PC: two corrections of one batch that
+    come too late in the same moment both go through, and both numbers are written down. Eight
+    connections on the same two batches for 15 seconds: no deadlock, and not fewer changes went
+    through than without the migration (3,633 and 3,354).
+  - Speed: on DEV a page takes practically as long as before (114 ms instead of 111 for the
+    first page of a new phone, 102 instead of 100 for a phone in use). In a test database with
+    4,000 sales a page without such a batch takes as long as before, also with 400 corrected
+    numbers in the pharmacy, and a page that is cut about twice as long.
+  - An independent review of the last draft found four things: spaces that could stay on a phone
+    after "take theirs", two numbers that differ only by a space, two late corrections that
+    blocked each other, and a way back without a limit on how long it waits. All four are cured.
+  - One test fails on Windows only, as before: `h9-prod-preflight.test.ts`, "refuses a policy
+    whose line endings alone differ".
+
+### Found on the way, older than this, not touched. Each needs its own yes.
+
+- **The first cash sale of a day on two phones. The most serious one here, and it takes no
+  mistake by anybody.** The cash drawer of a day is made on the phone, with an id of its own,
+  at the first cash sale. Server and phone both allow one drawer for a day. When the second
+  phone sells for cash before it has heard of the first one's drawer, the server refuses that
+  sale and every later cash sale of that phone on that day, with the pieces, and the sync of
+  that phone stops for good, also after signing in again.
+  - Both phones can have a connection all the time. A phone hears of the other's sale after
+    some seconds, or at its next sync, which can be two minutes later.
+  - Played with the app's own sale and sync code against the real database functions, 30
+    seconds between the two sales: 4 cash sales of the second phone were never on the server.
+    Not seen on real phones yet.
+  - `docs/plans/sync-otp.md` had taken this into account for one phone per shop, and expected
+    the rest to go on. There are more phones now, and the rest does not go on.
+  - Proposed: first a plan. On the server the second drawer can be joined to the first one, so
+    that no sale is refused; the app already installed has to get past it as well. With the
+    next app build, an id made from the shop and the day would do away with the cause.
+  - Others of the kind, seen in the schema and not played: the same sale given back on two
+    phones, the same invoice number of a supplier entered on two phones, a promotion of the
+    same batch on two phones.
+- **A phone whose own batch change was refused can stop for good.** Two people enter the same
+  new batch on two phones. Or somebody changes a batch without a connection, and the server
+  refuses it. Later that phone gets the batch that has the number on the server, and
+  refuses everything. In the first case the pieces of the second entry never arrive on the
+  server either. 56 helps only where the changed batch is itself one of two that had the same
+  number. Proposed: the server keeps a refused new batch under a number like "NEW-1 (2)", and
+  also writes down the numbers it refused. No app build.
+- **A changed price does not reach a phone that sold the batch meanwhile.** One phone changes
+  the price of a batch, another one sells that batch before it hears of it. The second phone
+  then keeps the old price and sells at it, without a warning, until that batch is changed
+  once more. The reason is that a sale sets the batch on the phone to the time of the sale.
+  The right cure is in the app, with the next build.
+- An archived batch comes back with 0 pieces on a phone that hears of the archive and of an
+  older stock movement of that batch in one page: a new phone, or one that was away (needs an
+  app build; also in the entry above).
+- **"Keep mine" sends what the phone has stored, not what the question shows**
+  (`apps/mobile/db/conflicts.ts`, 386-417). Whenever the other side was taken meanwhile, "keep
+  mine" sends the other side, and one's own change is gone. And a phone writes a newer row over
+  a change of its own that it has not sent yet. Both need an app build, and with both cured the
+  cost of 56, above, is gone as well.
+- **A sheet that is uploaded again after the shop corrected a batch number counts that stock
+  twice.** The panel leaves a number alone that the medicine already has. The number in the
+  sheet is not there any more after the correction, so the same pieces come in once more as a
+  new batch. With the table of 56 the server could know that number (server or panel, no app
+  build).
+- **A phone whose clock is ahead freezes what it changes.** The server takes a change only if
+  its time is later than the one it has. After a change with tomorrow's time it answers
+  "applied" to every other change of that batch, medicine or customer, and drops it, until
+  tomorrow. Proposed: the server never takes a time that has not come yet (server only). That
+  decides which of two changes wins, so it needs its own yes.
+- **Every page of a pull reads the whole pharmacy.** The page of migration 44 puts every row of
+  the pharmacy together before it picks 500 of them, also for a phone that only asks what is
+  new. Today's pharmacies are small and do not notice. In the test database on this PC, at
+  about 198,000 rows, one page took ten seconds. Not measured on DEV. Worth a change before a
+  pharmacy has years of sales in it (server only).
+- Smaller ones: whoever has "View
+  Credit" may read directly which payment cleared which debt (policy
+  `h7_credit_payment_allocations_read`). A stock movement with an absurd time is accepted. A
+  purchase return finds its batch by the number on the purchase, not by the batch
+  (`20260824000000`, line 636). Two users who swap phone numbers could stop a phone in the
+  same way as two batches (`users_phone_unique`). A helper who corrects a batch number on a
+  phone that has not heard of a higher price yet is refused, because a helper may not lower a
+  price (MU024).
+
+### Waiting for the founder
+
+- Merging the pull request of 55 and 56 (#51).
+- PROD: migrations 55 and 56. Until 55 is there, somebody with only "View Credit" would see
+  every customer at ৳0. Nobody on PROD is in that position today. Before 56, look at the
+  monthly restore test of the backup: it counts 87 tables, and 56 adds one. And no batch number
+  there may end with a no-break space; the installation looks for that itself and gives up if
+  one does.
+- The faults above: the first cash sale of a day on two phones (server, and it should come
+  first), the refused batch change (server only), the price (app build).
+- The archived batch that comes back on another phone (needs an app build).
+- Still open from the entries above: the panel's PROD settings and where it runs, the
+  founder's new admin password, an undo for a whole upload, and the three questions of
+  2026-12-15.
+
+## 2026-12-30 — One cash drawer for a day, also when two phones make one (migration 57, on DEV); #51 goes into main with it
+
+Founder, 2026-12-30: "আগে দুই ফোনের নগদ বিক্রির ভুলটা ফিক্স করো। তারপর ঐ কোড গুলো সহ নিয়ে গিটহাবে মার্জ
+করে দিবে এবং তারপর ব্যাকআপ নিয়ে ৫৫ আর ৫৬ নম্বর বদল PROD এ বসাবে।"
+
+So, in this order: the fix, on DEV first; the merge of #51 with it; a backup; 55 and 56 on PROD.
+57 on PROD was not part of it and needs its own yes.
+
+### What was wrong
+
+A pharmacy has one cash drawer for a day. The phone that handles cash first on that day makes
+it. A second phone that had not heard of it yet made another one. The server refused that one
+for good, and with it every sale, collection, expense, refund and purchase in cash of that
+phone on that day. The phone could not store the first drawer either and stopped receiving, also
+after signing in again.
+
+Looking for the cause showed more faults of the same root. With everything done in cash a phone
+also sends the drawer whole, as it last heard of it, and the server took it whole:
+
+- An opening cash that had been entered was 0 again after a sale on another phone. A closed day
+  was open again, and a count was gone.
+- A new medicine paid in cash was refused when the drawer had changed meanwhile.
+- A withdrawal or a refund for a day that had been closed on another phone was answered "not
+  yet", again and again, and that phone sent nothing else any more.
+
+### What the server does now
+
+- It has one drawer for a day, and what any phone sends about that day goes into that one. A
+  sale, an expense and so on are stored as they came, with the server's own drawer in the place
+  of the one that was sent.
+- The opening cash, a count and the closing are each taken by themselves: the last one that was
+  entered stays. Until now the last row that arrived won, with everything in it.
+- A drawer that a phone made for itself is stored as a deleted one, off its day (31 December
+  1899 and backwards), so that the phone has room for the server's.
+- The app and the Edge function are unchanged, so it works for the app that is installed now.
+
+**What the shop will notice.** When a day was closed on one phone, and another phone had already
+done something in cash that day without having heard of it, that is now stored and counts in the
+cash of that day. The day stays closed, and the End of day screen shows the difference. Before,
+it was refused for good.
+
+### How it was checked
+
+- 40 tests with the app's own code on several phones and 78 on the server. 26 wrong versions of
+  the migration were tried against them, and each one is noticed.
+- Six phones that come back after three days without a connection, all at once, against a real
+  PostgreSQL 18: before, 13 of 75 cash events were stored, now 75 of 75. Five more such records
+  the same.
+- Random weeks of a pharmacy with three phones, lost connections, lost answers and wrong clocks:
+  all agree in the evening. One case differed, and it is the known one below (an opening cash
+  within two seconds after a count).
+- An independent review found two gaps, both cured: a phone whose clock is behind could lose a
+  correction of the opening cash, and a drawer with a strange date could send the server into an
+  endless loop.
+- DEV: there since 22:29. No row changed, and the whole pull of all 50 people is the same before
+  and after. The app's own code on two phones of a DEV pharmacy, in transactions that were taken
+  back: without 57 the second phone's sales are refused and it stops, with 57 everything is stored
+  and both phones show the same cash.
+
+### Not solved by it: all of this needs a new app
+
+- What a phone was refused before 57 stays on that phone. The installed app does not send it a
+  second time. Proposed for the next build: put those back into the queue once.
+- A phone that had already stopped goes on by itself with the next thing done in cash on it on
+  that same day, and not without that.
+- Somebody signs in on a phone, or changes the pharmacy on it, before the drawer it made was
+  sent, and another one is there by then. It works once that was sent.
+- An opening cash that is entered within two seconds after a count on the same phone is taken
+  for that count, sent once more.
+- The cure at the root is an id for the drawer that is made from the shop and the day, so that
+  all phones make the same one.
+
+### Found on the way, older than this, not touched
+
+- Two phones that send a new medicine paid in cash in the very same moment can block each other
+  for a second. The database lets one of them go first, and the other phone sends it again.
+- The other faults of the entry above still wait: the refused new batch, the changed price, "keep
+  mine", a clock that is ahead, the archived batch.

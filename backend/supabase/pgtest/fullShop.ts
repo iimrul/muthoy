@@ -292,19 +292,63 @@ export async function catalog(h: Harness): Promise<Map<string, string>> {
   return new Map(rows.map((row) => [row.name, row.text]));
 }
 
-/** The page of the pull before migration 54: ROLLBACK.md's way back from it. */
-export async function takeBack54(h: Harness): Promise<void> {
-  const page = /create or replace function public\.sync_pull_changes_b2_pre_role_credit\([\s\S]*?\$fn\$;/
-    .exec(migrationSql('20261227000000_sync_pull_sends_parents.sql'))?.[0];
-  if (!page) throw new Error('the page of the pull is no longer in migration 52');
-  await h.exec(page);
+/** A function the way a migration makes it. */
+function functionIn(migration: string, name: string): string {
+  const sql = migrationSql(migration);
+  const from = sql.indexOf(`create or replace function ${name}(`);
+  const to = sql.indexOf('$fn$;', from);
+  if (from < 0 || to < 0) throw new Error(`${name} is no longer in ${migration}`);
+  return sql.slice(from, to + '$fn$;'.length);
 }
 
-/** What a seller could read before migration 53: ROLLBACK.md's way back from it. Take 54 back first. */
+const ROW_ARGUMENTS = '(text, text, jsonb, uuid, uuid, text)';
+const OPERATION_ARGUMENTS = '(uuid, uuid, text, uuid, text, jsonb)';
+
+/** What becomes of a cash drawer that a phone sends, before migration 57: ROLLBACK.md's way back from it. */
+export async function takeBack57(h: Harness): Promise<void> {
+  await h.exec(`
+    drop function public.sync_apply_operation${OPERATION_ARGUMENTS};
+    alter function public.sync_apply_operation_pre_one_drawer${OPERATION_ARGUMENTS} rename to sync_apply_operation;
+    grant execute on function public.sync_apply_operation${OPERATION_ARGUMENTS} to service_role;
+    drop function public.sync_apply_row${ROW_ARGUMENTS};
+    alter function public.sync_apply_row_pre_one_drawer${ROW_ARGUMENTS} rename to sync_apply_row;
+    grant execute on function public.sync_apply_row${ROW_ARGUMENTS} to service_role;
+    drop function public.retire_cash_drawer(uuid, public.cash_drawer);
+    drop function public.cash_drawer_expected(uuid, date, bigint);
+    drop function public.cash_drawer_for(uuid, jsonb);`);
+}
+
+const PULL_ARGUMENTS = '(uuid, uuid, timestamptz, text, uuid, integer)';
+
+/** The pull, and the batches, before migration 56: ROLLBACK.md's way back from it. */
+export async function takeBack56(h: Harness): Promise<void> {
+  await h.exec(`
+    set local lock_timeout = '5s';
+    drop function public.sync_pull_changes_b2_pre_role_credit${PULL_ARGUMENTS};
+    alter function public.sync_pull_changes_b2_pre_reused_numbers${PULL_ARGUMENTS}
+      rename to sync_pull_changes_b2_pre_role_credit;
+    drop trigger batches_number_corrected on public.batches;
+    drop function public.batch_number_corrected();
+    drop table public.batch_former_numbers;`);
+}
+
+/** What a credit viewer could read before migration 55: ROLLBACK.md's way back from it. */
+export async function takeBack55(h: Harness): Promise<void> {
+  const sellsOrCollects = `auth_has_permission('sales') or auth_has_permission('credit_management')`;
+  await h.exec(`
+    ${functionIn('20261227010000_sellers_get_medicines.sql', 'public.sync_table_readable_pre_role_credit')}
+    alter policy muthoy_read on public.customers using (${sellsOrCollects});
+    alter policy muthoy_read on public.credits using (${sellsOrCollects});`);
+}
+
+/** The page of the pull before migration 54: ROLLBACK.md's way back from it. Take 56 back first. */
+export async function takeBack54(h: Harness): Promise<void> {
+  await h.exec(functionIn('20261227000000_sync_pull_sends_parents.sql', 'public.sync_pull_changes_b2_pre_role_credit'));
+}
+
+/** What a seller could read before migration 53: ROLLBACK.md's way back from it. Take 56, 55 and 54 back first. */
 export async function takeBack53(h: Harness): Promise<void> {
-  const rule = /create or replace function sync_table_readable\([\s\S]*?\$fn\$;/
-    .exec(migrationSql('20260907000000_h7_security_hardening.sql'))?.[0];
-  if (!rule) throw new Error('the read rule is no longer in the H-7 migration');
+  const rule = functionIn('20260907000000_h7_security_hardening.sql', 'sync_table_readable');
   const seesStock = `auth_has_permission('inventory_view') or auth_has_permission('inventory_write')`;
   await h.exec(`
     ${rule.replace('sync_table_readable', 'public.sync_table_readable_pre_role_credit')}

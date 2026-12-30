@@ -120,6 +120,12 @@ export const E4_MIGRATIONS = Object.freeze([
   '20261227010000_sellers_get_medicines.sql',
   // Migration 54: a sale brings the medicines, batch and customer it names.
   '20261227020000_sales_bring_what_they_name.sql',
+  // Migration 55: whoever may view the credit book gets it.
+  '20261227030000_credit_viewers_get_credits.sql',
+  // Migration 56: a corrected batch number can be used for another batch.
+  '20261227040000_reused_batch_numbers.sql',
+  // Migration 57: one cash drawer for a day, also when two phones make one.
+  '20261227050000_one_cash_drawer_per_day.sql',
 ]);
 // The chain, pinned by NAME rather than by count.
 //

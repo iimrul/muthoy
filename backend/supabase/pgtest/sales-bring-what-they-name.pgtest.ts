@@ -103,8 +103,8 @@ describe('whoever sees a sale', () => {
       }
     }
     expect(wrong).toEqual([]);
-    // Medicines and batches are closed 32 ways each, customers 64, for each of the two people.
-    expect(closed).toBe(256);
+    // Each of the three is closed in 32 ways, for each of the two people.
+    expect(closed).toBe(192);
   });
 
   it.each([
