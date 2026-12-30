@@ -57,6 +57,7 @@ backend/supabase/migrations/20261227010000_sellers_get_medicines.sql text eol=lf
 backend/supabase/migrations/20261227020000_sales_bring_what_they_name.sql text eol=lf
 backend/supabase/migrations/20261227030000_credit_viewers_get_credits.sql text eol=lf
 backend/supabase/migrations/20261227040000_reused_batch_numbers.sql text eol=lf
+backend/supabase/migrations/20261227050000_one_cash_drawer_per_day.sql text eol=lf
 backend/supabase/held-migrations/staff-sale-credit-reconciliation.sql text eol=lf
 scripts/render-rollback-docs.mjs text eol=lf
 scripts/post-e4-evidence-manifest.mjs text eol=lf

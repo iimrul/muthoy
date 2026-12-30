@@ -301,6 +301,23 @@ function functionIn(migration: string, name: string): string {
   return sql.slice(from, to + '$fn$;'.length);
 }
 
+const ROW_ARGUMENTS = '(text, text, jsonb, uuid, uuid, text)';
+const OPERATION_ARGUMENTS = '(uuid, uuid, text, uuid, text, jsonb)';
+
+/** What becomes of a cash drawer that a phone sends, before migration 57: ROLLBACK.md's way back from it. */
+export async function takeBack57(h: Harness): Promise<void> {
+  await h.exec(`
+    drop function public.sync_apply_operation${OPERATION_ARGUMENTS};
+    alter function public.sync_apply_operation_pre_one_drawer${OPERATION_ARGUMENTS} rename to sync_apply_operation;
+    grant execute on function public.sync_apply_operation${OPERATION_ARGUMENTS} to service_role;
+    drop function public.sync_apply_row${ROW_ARGUMENTS};
+    alter function public.sync_apply_row_pre_one_drawer${ROW_ARGUMENTS} rename to sync_apply_row;
+    grant execute on function public.sync_apply_row${ROW_ARGUMENTS} to service_role;
+    drop function public.retire_cash_drawer(uuid, public.cash_drawer);
+    drop function public.cash_drawer_expected(uuid, date, bigint);
+    drop function public.cash_drawer_for(uuid, jsonb);`);
+}
+
 const PULL_ARGUMENTS = '(uuid, uuid, timestamptz, text, uuid, integer)';
 
 /** The pull, and the batches, before migration 56: ROLLBACK.md's way back from it. */

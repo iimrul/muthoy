@@ -563,6 +563,9 @@ export default defineConfig({
       // without stopping the other phones (founder 2026-12-27).
       "backend/supabase/pgtest/reused-batch-numbers.pgtest.ts",
       "backend/supabase/pgtest/reused-batch-numbers-migration.pgtest.ts",
+      // Migration 57 (2026-12-30): one cash drawer for a day, also when two phones make one.
+      "backend/supabase/pgtest/one-cash-drawer.pgtest.ts",
+      "backend/supabase/pgtest/one-cash-drawer-phones.pgtest.ts",
       // W4-05. Both barriers proven INDEPENDENTLY — the owner gate with the pin
       // bypassed, the pin with the gate bypassed — plus the seven working paths.
       "backend/supabase/pgtest/w405-shop-identity.pgtest.ts",

@@ -142,6 +142,10 @@ export const POST_E4_MIGRATIONS: readonly string[] = Object.freeze([
   // its trigger, one function added, one renamed; class C, for filling that
   // table once.
   '20261227040000_reused_batch_numbers.sql',
+  // Migration 57: one cash drawer for a day, also when two phones make one
+  // (founder 2026-12-30). Five functions added, two of them in front of two that
+  // are renamed; class B.
+  '20261227050000_one_cash_drawer_per_day.sql',
 ]);
 
 /**

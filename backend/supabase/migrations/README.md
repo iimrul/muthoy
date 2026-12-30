@@ -9,7 +9,7 @@ migration below as reversible, redeployable, or forward-only, and carries the
 decision table for who calls a restore.
 
 <!-- rollback-classification:start -->
-Rollback classification: **A: 9 · B: 36 · C: 11 — of 56.** Source: [rollback-classification.json](rollback-classification.json).
+Rollback classification: **A: 9 · B: 37 · C: 11 — of 57.** Source: [rollback-classification.json](rollback-classification.json).
 <!-- rollback-classification:end -->
 
 The data backup at step 2 of "Required sequence" is the only way back from a

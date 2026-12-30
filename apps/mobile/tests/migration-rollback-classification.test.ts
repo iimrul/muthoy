@@ -142,8 +142,8 @@ describe('a volatile ADD COLUMN default is a backfill', () => {
 
 describe('the corrected PostgreSQL classification', () => {
   it('covers every migration on disk exactly once', () => {
-    expect(pg.length).toBe(56);
-    expect(new Set(pg.map((row) => row.name)).size).toBe(56);
+    expect(pg.length).toBe(57);
+    expect(new Set(pg.map((row) => row.name)).size).toBe(57);
   });
 
   it('is A 8 / B 24 / C 10 — not the 14 forward-only the first audit claimed', () => {
@@ -194,7 +194,9 @@ describe('the corrected PostgreSQL classification', () => {
     // Migration 56 (2026-12-27): C, for the one INSERT that fills its own new
     // table. No row that was there before is written; its ROLLBACK.md row has
     // the way back, and reused-batch-numbers.pgtest.ts goes it.
-    expect(classCounts(pg)).toEqual({ A: 9, B: 36, C: 11 });
+    // Migration 57 (2026-12-30): five functions added, two of them in front of
+    // two that are renamed; no table, policy or row changes, so B.
+    expect(classCounts(pg)).toEqual({ A: 9, B: 37, C: 11 });
   });
 
   it('declares its two judgements instead of inferring them', () => {
@@ -229,7 +231,7 @@ describe('the corrected PostgreSQL classification', () => {
   );
 
   it('states the corrected headline count in the document itself', () => {
-    expect(ROLLBACK_DOC).toContain('**A: 9 · B: 36 · C: 11 — of 56.**');
+    expect(ROLLBACK_DOC).toContain('**A: 9 · B: 37 · C: 11 — of 57.**');
   });
 
   it('carries no OTHER headline anywhere in any of the three documents', () => {
