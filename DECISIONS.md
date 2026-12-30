@@ -8192,3 +8192,82 @@ The founder (2026-12-27): "#50 মার্জ করো, ৳0 আর ব্য�
 - Still open from the entries above: the panel's PROD settings and where it runs, the
   founder's new admin password, an undo for a whole upload, and the three questions of
   2026-12-15.
+
+## 2026-12-30 — One cash drawer for a day, also when two phones make one (migration 57, on DEV); #51 goes into main with it
+
+Founder, 2026-12-30: "আগে দুই ফোনের নগদ বিক্রির ভুলটা ফিক্স করো। তারপর ঐ কোড গুলো সহ নিয়ে গিটহাবে মার্জ
+করে দিবে এবং তারপর ব্যাকআপ নিয়ে ৫৫ আর ৫৬ নম্বর বদল PROD এ বসাবে।"
+
+So, in this order: the fix, on DEV first; the merge of #51 with it; a backup; 55 and 56 on PROD.
+57 on PROD was not part of it and needs its own yes.
+
+### What was wrong
+
+A pharmacy has one cash drawer for a day. The phone that handles cash first on that day makes
+it. A second phone that had not heard of it yet made another one. The server refused that one
+for good, and with it every sale, collection, expense, refund and purchase in cash of that
+phone on that day. The phone could not store the first drawer either and stopped receiving, also
+after signing in again.
+
+Looking for the cause showed more faults of the same root. With everything done in cash a phone
+also sends the drawer whole, as it last heard of it, and the server took it whole:
+
+- An opening cash that had been entered was 0 again after a sale on another phone. A closed day
+  was open again, and a count was gone.
+- A new medicine paid in cash was refused when the drawer had changed meanwhile.
+- A withdrawal or a refund for a day that had been closed on another phone was answered "not
+  yet", again and again, and that phone sent nothing else any more.
+
+### What the server does now
+
+- It has one drawer for a day, and what any phone sends about that day goes into that one. A
+  sale, an expense and so on are stored as they came, with the server's own drawer in the place
+  of the one that was sent.
+- The opening cash, a count and the closing are each taken by themselves: the last one that was
+  entered stays. Until now the last row that arrived won, with everything in it.
+- A drawer that a phone made for itself is stored as a deleted one, off its day (31 December
+  1899 and backwards), so that the phone has room for the server's.
+- The app and the Edge function are unchanged, so it works for the app that is installed now.
+
+**What the shop will notice.** When a day was closed on one phone, and another phone had already
+done something in cash that day without having heard of it, that is now stored and counts in the
+cash of that day. The day stays closed, and the End of day screen shows the difference. Before,
+it was refused for good.
+
+### How it was checked
+
+- 40 tests with the app's own code on several phones and 78 on the server. 26 wrong versions of
+  the migration were tried against them, and each one is noticed.
+- Six phones that come back after three days without a connection, all at once, against a real
+  PostgreSQL 18: before, 13 of 75 cash events were stored, now 75 of 75. Five more such records
+  the same.
+- Random weeks of a pharmacy with three phones, lost connections, lost answers and wrong clocks:
+  all agree in the evening. One case differed, and it is the known one below (an opening cash
+  within two seconds after a count).
+- An independent review found two gaps, both cured: a phone whose clock is behind could lose a
+  correction of the opening cash, and a drawer with a strange date could send the server into an
+  endless loop.
+- DEV: there since 22:29. No row changed, and the whole pull of all 50 people is the same before
+  and after. The app's own code on two phones of a DEV pharmacy, in transactions that were taken
+  back: without 57 the second phone's sales are refused and it stops, with 57 everything is stored
+  and both phones show the same cash.
+
+### Not solved by it: all of this needs a new app
+
+- What a phone was refused before 57 stays on that phone. The installed app does not send it a
+  second time. Proposed for the next build: put those back into the queue once.
+- A phone that had already stopped goes on by itself with the next thing done in cash on it on
+  that same day, and not without that.
+- Somebody signs in on a phone, or changes the pharmacy on it, before the drawer it made was
+  sent, and another one is there by then. It works once that was sent.
+- An opening cash that is entered within two seconds after a count on the same phone is taken
+  for that count, sent once more.
+- The cure at the root is an id for the drawer that is made from the shop and the day, so that
+  all phones make the same one.
+
+### Found on the way, older than this, not touched
+
+- Two phones that send a new medicine paid in cash in the very same moment can block each other
+  for a second. The database lets one of them go first, and the other phone sends it again.
+- The other faults of the entry above still wait: the refused new batch, the changed price, "keep
+  mine", a clock that is ahead, the archived batch.
