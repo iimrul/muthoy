@@ -8271,3 +8271,30 @@ it was refused for good.
   for a second. The database lets one of them go first, and the other phone sends it again.
 - The other faults of the entry above still wait: the refused new batch, the changed price, "keep
   mine", a clock that is ahead, the archived batch.
+
+## 2026-12-30 — #51 merged; PROD at 56 (migrations 55 and 56, after a backup)
+
+The second and third part of what the founder asked for on 2026-12-30 (the entry above).
+
+- **#51 went into main at 22:51** (`641a394`), with 55, 56 and 57. The tree of main is the one
+  the checks had passed on: 442 test files, 11,246 tests, none failed.
+- **Backup first:** `muthoy-prod-20261230T165513Z`, taken for this (run 52796047674, 22:55).
+- **55 and 56 on PROD at 22:56**, one transaction each, after a rehearsal of both that was rolled
+  back. In each of them the whole pull of everybody was compared before and after: all 3 people
+  there get exactly what they got. Nobody there has "View Credit" alone, and no sale shows another
+  batch number than the batch has now, so for today both only stand ready.
+- No row of a pharmacy was changed. Afterwards PROD and DEV are the same in all public objects,
+  but for what 57 adds and `rls_auto_enable()`, which is known since the installation.
+- **57 is not on PROD.** It needs its own yes. Until then the first cash sale of a day on two
+  phones can still stop the second phone there.
+- The history of migrations on PROD holds 55 and 56 with the text of the files in main.
+
+### Waiting for the founder
+
+- 57 on PROD.
+- Server only: the refused new batch or batch number, and the same new batch on two phones; a
+  clock that is ahead.
+- One app build for several: cash that was refused before 57 goes back into the queue once, the
+  changed price that never arrives, "keep mine", the archived batch that comes back.
+- Still open from before: the panel's PROD settings and where it runs, the founder's new admin
+  password, an undo for a whole upload, and the three questions of 2026-12-15.
