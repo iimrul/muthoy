@@ -1528,6 +1528,32 @@ the merge of #49 if it passes; the merge of #52; a built app on DEV (the
 first run of the file reader's release path, and the look for one catalogue
 event in Sentry); then the production app from main.
 
+### Status of the lighter loader (2026-12-30): measured on the phone
+
+Points 1 and 2 of the list of 2026-12-28 are done. Point 3, the merge of
+PR #49, waits for the founder: the pass line was not met to the letter.
+
+- The real load on the founder's Galaxy A04s (DEV app from Metro): the whole
+  list in, 146 s where the first loader took 276 s, in 3,631 pieces of
+  usually 27 ms. Two pieces were over the line of 0.1 s: 143.7 ms (a commit
+  that waited for the phone's storage) and 104.7 ms (the first turn of rows
+  in a new process of a development build).
+- No start value was changed. The trials with 16 rows a statement and with a
+  quieter commit are in `DECISIONS.md`, entry of 2026-12-30, with what each
+  would cost.
+- Two things the measurement found are fixed on the branch, tests first: the
+  lower case of a name (`packages/utils/src/bengali.ts`) and the check at
+  every start (`isLoaded`: four written-out questions, a rest between them,
+  the count 2,000 rows at a time). The check held the thread for 0.32 s and
+  holds it for 0.075 s now.
+- The one take-out of the catalogue's rows from his dev app is used. Another
+  one needs a new yes. A fresh install of a built DEV app loads the catalogue
+  at its first start, so the next measurement needs none.
+
+Open, in this order: his word on the merge of PR #49; the merge of PR #52
+(own yes); a built app on DEV, if he wants it first, and the same measurement
+there; then the production app from main (own yes for each build).
+
 ## Known limits that this plan does not remove
 
 - The data is from July 2022. It holds about 83% of the brands MedEx lists

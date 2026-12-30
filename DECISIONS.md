@@ -9501,3 +9501,105 @@ nothing of a shop); that needs his yes.
   is why this is put to the founder now and not left in a list. Rule 13: it
   is outside the catalogue's task, so it is named and left. Rule 16:
   nothing ran against a server.
+
+## 2026-12-30 — The catalogue's loader measured on a phone: half the time, in small pieces, two of 3,631 just over the line; the check at every start made light; the merge is the founder's word
+
+- **What was asked.** The founder, with the phone plugged in: "১।  Galaxy
+  A04s connected তুমি আগে টেস্ট শেষ করো". That is the second check on a phone
+  which PR #49 was waiting for, before anything else.
+- **How it was measured.** His Galaxy A04s, the DEV app from Metro, server
+  DEV. First trials on scratch databases of their own; then the real load
+  once. For it the catalogue's 21,639 rows and their ledger row were taken
+  out of that phone's dev app, once, with his yes of 2026-12-27. That yes is
+  used up. The stand-in that measured was never committed, and
+  `services/catalogStart.ts` is back at its committed bytes.
+- **The load, beside the first loader of 2026-12-27.**
+
+  | | first loader | lighter loader |
+  |---|---|---|
+  | the whole load | 276 s | 146 s |
+  | time the thread was held | 273 s | 98 s, in 3,631 pieces |
+  | one piece of writing | 2,050 to 3,740 ms, usually about 2,200 | usually 27 ms, 99 of 100 under 56 |
+  | the longest hold | 4,550 ms | 144 ms |
+  | holds over 100 ms | at least 113 (those were over 1,000) | 2 |
+
+  All 21,639 rows went in from the first one. The index's integrity check
+  passed on the phone, and the app's own search found "napa" (20 hits,
+  45 ms).
+- **The pass line was not met to the letter.** The line said to him was "no
+  hold caused by the catalogue longer than 0.1 second". Two pieces of 3,631
+  were over it, and both causes are known:
+  1. *143.7 ms*, 65 s into the load: the commit of one turn waited for the
+     phone's storage while other programs on the phone were reading from it.
+     The thread slept in that time. The three pieces just under the line
+     (97 to 99.99 ms) have the same cause.
+  2. *104.7 ms*, the first turn of rows: the first use of that code in a new
+     process of a development build, whose script is compiled as it is used.
+     A built app carries it compiled. Not measured there yet.
+  So PR #49 is not merged on the strength of "if it passes". The numbers go
+  to the founder and the merge waits for his yes.
+- **Found by the measurement and put right on the branch, tests first.**
+  1. *The look at the file held the phone far longer than on a PC.* One call
+     did it: `toLocaleLowerCase('bn')` in `normalizeBengali` takes 7 to 8 ms
+     on this phone, `toLowerCase()` a thousandth of that or little more.
+     Bangla has no upper case and no lower-case rule of its own, so the
+     result is the same; a test compares the two for every character, and
+     the phone's own engine gave the same text for all characters below
+     U+20000. The key recipe stays 3: no file has to be made again. The
+     search and every other caller of the function gain the same.
+  2. *The check at every start held the thread for 0.32 s* (line: 0.1 s).
+     Earlier numbers of 27 to 38 ms were measured in a process that was warm
+     already. The cause was the first use of the query builder in a new
+     process, and everything asked in one go. The check now asks four
+     written-out questions, gives way between them, and counts the rows 2,000
+     at a time. Two cold starts on the phone afterwards: the longest piece 73
+     and 75 ms, the others 10 to 32 ms.
+- **Rulings taken while measuring, and what each costs if it is wrong.**
+  - The start values stay (12 ms a turn, 8 rows a statement, 200 rows at the
+    most, small merges, a checkpoint after 100 rows). In the trials 16 rows a
+    statement made the load shorter (98 s, with the quieter commits of the
+    next point) but the usual piece half as long again as it is now (41 ms).
+    Cost if wrong: a load that could have been about a third shorter.
+  - `PRAGMA synchronous` stays FULL. NORMAL during the load made it about
+    15% shorter in the trials (116 s against 134 s), and a power cut could
+    then lose the last commits of the one connection that sales are written
+    on too. That would need the founder's own yes; it is not proposed. Cost
+    if wrong: a longer first load, and now and then a commit that waits.
+  - The begin and commit of a turn stay statements of the library, and the
+    first turn of rows stays as it is. Cost if wrong: one hold of about 0.1 s,
+    once per phone and file.
+- **Seen beside it, not changed.** None of this is the catalogue's work.
+  - The dev app holds its own thread far longer than the catalogue does: at
+    an ordinary start 18 to 24 gaps over 0.1 s in the 30 s after the database
+    is ready, the longest 3.6 to 3.9 s (five starts); during the load, at the
+    app's own start work and at its sync cycles, 0.5 to 1.7 s. A built app is
+    faster; how much is not known.
+  - The dev app draws about 60 pictures a second while nobody touches it.
+    Not looked into. It costs battery if the built app does it too.
+- **Not measured.** A built app (its first start loads the catalogue, so a
+  fresh install of a DEV build is the natural next measurement), iOS, a phone
+  with little free room.
+- **Checks.** Commits `148a529` (the lower case) and `1608199` (the check at
+  every start) on PR #49's branch, on `5f8c618`. Every test of new behaviour
+  was seen to fail first; 15 planted mistakes in the check, each caught; the
+  catalogue's and the layout's 9 test files 295 passed; `tsc` exit 0. CI on
+  `1608199` (run 52774123712), on the merge with main `9a5b503`: success, 445
+  files, 11,140 tests passed, 7 skipped; H-9 contracts 65 pass, 0 fail. A
+  fresh code review: no wrong answer found. Its one Medium, that the rest
+  before the first question would never happen on a phone, does not hold: the
+  phone took it in both starts (73 ms, a rest, then 14 to 18 ms for the
+  ledger's questions). Its three Low points: two comments and one gap in a
+  test are put right; the third, that the answer is no longer one snapshot
+  when another writer works during the check, is said in the comment (no code
+  of the app writes the catalogue at that time, and the next start counts
+  again). Both commits merge without conflict with PR #52.
+- **Still needs the founder's yes.** The merge of PR #49 with two pieces just
+  over the line; the merge of PR #52 after it; every EAS build (first the
+  question whether a built app on DEV comes before the production app); a
+  floor of free room for the load; the reproduction of the restore's close
+  fault on a DEV emulator.
+- **CLAUDE.md check.** Rule 10: both fixes are inside the plan he approved on
+  2026-12-27 (work in small pieces, a light check at every start); no table,
+  index, trigger, journal mode or `synchronous` changed; sync, money and
+  stock are not touched. Rule 13: what was seen beside the work is named and
+  left. Rule 16: everything ran on DEV; no Production step, no build.
