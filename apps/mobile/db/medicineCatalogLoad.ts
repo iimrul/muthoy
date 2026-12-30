@@ -11,8 +11,9 @@
 //
 // What it holds to:
 //  - a phone that has the catalogue is asked little at a start of the app:
-//    its ledger, and one count that an index alone answers (`isLoaded`).
-//    Neither the file nor a row of the catalogue is read then;
+//    its ledger, and then a count that an index alone answers, a window of
+//    rows at a time (`isLoaded`). Neither the file nor a row of the
+//    catalogue is read then;
 //  - a file that is not the one in the manifest is refused before anything is
 //    written, and the rows that are there stay. The file comes as bytes and
 //    is looked at in turns (domain/catalogFileCheck.ts): finding its lines and
@@ -92,11 +93,50 @@ const CHECKPOINT_AFTER_ROWS: number = 100;
  */
 const PASS_WINDOW_ROWS = 200;
 
+/**
+ * Rows of one window of the count that a start of the app makes. An index
+ * alone answers it, so a window holds many more rows than one of the pass.
+ */
+const COUNT_WINDOW_ROWS = 2000;
+
 /** Fixed namespace: a file's row in the ledger gets its id from the file's SHA-256. */
 const LOAD_LEDGER_NAMESPACE = "b7a4c2e9-3f61-5d08-9a47-6e1c0d2f8b35";
 
 /** How many errors deep the reason of a failure is read: an error can hold another. */
 const REASON_DEPTH = 5;
+
+// The names in the questions that are written out below, as the schema has them.
+const CATALOGUE = getTableName(medicineCatalog);
+const SOURCE = medicineCatalog.source.name;
+const SOURCE_VERSION = medicineCatalog.sourceVersion.name;
+const UPDATED_AT = medicineCatalog.updatedAt.name;
+const LEDGER = getTableName(medicineCatalogImports);
+const STARTED_AT = medicineCatalogImports.startedAt.name;
+
+/** When did the load ?1 begin? No answer when it did not finish. */
+const TIME_OF_A_FINISHED_LOAD = `
+  SELECT "${STARTED_AT}" AS startedAt FROM "${LEDGER}" WHERE "id" = ?1 AND "status" = 'completed'`;
+
+/** A load of the source ?1, other than the load ?2, that began at the time ?3 or later. */
+const A_LATER_LOAD = `
+  SELECT "id" FROM "${LEDGER}" WHERE "source" = ?1 AND "id" <> ?2 AND "${STARTED_AT}" >= ?3 LIMIT 1`;
+
+/** Does the source ?1 hold a row under any version but ?2? */
+const A_ROW_OF_ANOTHER_VERSION = `
+  SELECT EXISTS (SELECT 1 FROM "${CATALOGUE}" WHERE "${SOURCE}" = ?1 AND "${SOURCE_VERSION}" < ?2)
+           OR EXISTS (SELECT 1 FROM "${CATALOGUE}" WHERE "${SOURCE}" = ?1 AND "${SOURCE_VERSION}" > ?2) AS found`;
+
+/**
+ * One window of the count: the next COUNT_WINDOW_ROWS rows that the source ?1
+ * holds under the version ?2, after the row number ?3 (SQLite's `rowid`).
+ */
+const WINDOW_OF_THE_COUNT = `
+  SELECT max(at) AS last, count(*) AS seen
+  FROM (SELECT rowid AS at
+        FROM "${CATALOGUE}"
+        WHERE "${SOURCE}" = ?1 AND "${SOURCE_VERSION}" = ?2 AND rowid > ?3
+        ORDER BY rowid
+        LIMIT ${COUNT_WINDOW_ROWS})`;
 
 /** What the app was built with: the one file it will load, and nothing else. */
 export interface CatalogManifest {
@@ -150,6 +190,11 @@ function ledgerIdOf(manifest: CatalogManifest): string {
   return uuidV5(LOAD_LEDGER_NAMESPACE, manifest.sha256);
 }
 
+/** The answer to a question that is written out, and not built with the query builder: see `isLoaded`. */
+function ask<Row>(question: string, values: string[]): Row[] {
+  return sqliteConnection.prepareSync(question).executeSync<Row>(values).getAllSync();
+}
+
 /**
  * Did another load of this source begin when the load `id` began, or later?
  * The load of a source that began last is the one that owns its rows: in its
@@ -157,48 +202,58 @@ function ledgerIdOf(manifest: CatalogManifest): string {
  * writes over the products both files hold.
  */
 function wasOvertaken(source: string, id: string, startedAt: string): boolean {
-  const later = db
-    .select({ id: medicineCatalogImports.id })
-    .from(medicineCatalogImports)
-    .where(sql`${medicineCatalogImports.source} = ${source}
-               and ${medicineCatalogImports.id} <> ${id}
-               and ${medicineCatalogImports.startedAt} >= ${startedAt}`)
-    .limit(1)
-    .get();
-  return later !== undefined;
+  return ask(A_LATER_LOAD, [source, id, startedAt]).length > 0;
+}
+
+/** How many rows the source holds under the version of the file, counted a window at a time. */
+async function rowsOfTheVersion(manifest: CatalogManifest, turns: Turns): Promise<number> {
+  const statement = sqliteConnection.prepareSync(WINDOW_OF_THE_COUNT);
+  let rows = 0;
+  // SQLite numbers the rows it stores from 1.
+  let after = 0;
+  for (;;) {
+    const found = statement
+      .executeSync<{ last: number | null; seen: number }>([manifest.source, manifest.sourceVersion, after])
+      .getAllSync()[0];
+    if (!found || found.last === null) return rows;
+    rows += found.seen;
+    after = found.last;
+    if (turns.due()) await turns.rest();
+  }
 }
 
 /**
- * Three small questions, asked at every start of the app, and none of them
+ * Four small questions, asked at every start of the app, and none of them
  * reads a row of the catalogue: did a load of this file finish, did no other
- * load of its source begin after it, and does the source hold as many rows as
- * the file has, all of them under the file's version?
+ * load of its source begin after it, does the source hold no row of another
+ * version, and does it hold as many of this one as the file has?
  *
  * The ledger says whose rows they are. The count is the look at the rows
  * themselves, and an index alone answers it. Counting the rows of one load by
  * the time they carry would visit every row: that took half a second on a
  * phone, at every start. What the count does not see is a row that was
- * changed where it stands. Nothing but this loader and the Owner's importer
- * writes the catalogue, and each leaves its own row in the ledger.
+ * changed where it stands, or one that comes or goes while the count gives
+ * way: that one the next start sees. Nothing but this loader and the Owner's
+ * importer writes the catalogue, and each leaves its own row in the ledger.
+ *
+ * The questions are written out, and what waits may go between them. Built
+ * with the query builder and asked in one go, they held a phone for 0.32
+ * seconds at a start of the app, and most of that was the first use of the
+ * builder in a new process (Galaxy A04s, dev app, 2026-12-30). Whatever is
+ * used first costs a new process most: the making of the id, before any
+ * question, took 73 ms there. Pages of the index that are not in memory yet
+ * cost more too. Hence the rest before the first question, and the windows
+ * of the count.
  */
-function isLoaded(manifest: CatalogManifest): boolean {
+async function isLoaded(manifest: CatalogManifest, turns: Turns): Promise<boolean> {
+  const { source, sourceVersion } = manifest;
   const id = ledgerIdOf(manifest);
-  const finished = db
-    .select({ startedAt: medicineCatalogImports.startedAt })
-    .from(medicineCatalogImports)
-    .where(sql`${medicineCatalogImports.id} = ${id}
-               and ${medicineCatalogImports.status} = 'completed'`)
-    .get();
-  if (!finished || wasOvertaken(manifest.source, id, finished.startedAt)) return false;
-  const held = db
-    .select({
-      rows: sql<number>`count(*)`,
-      ofThisVersion: sql<number>`coalesce(sum(${medicineCatalog.sourceVersion} = ${manifest.sourceVersion}), 0)`,
-    })
-    .from(medicineCatalog)
-    .where(eq(medicineCatalog.source, manifest.source))
-    .get();
-  return held?.rows === manifest.rows && held.ofThisVersion === manifest.rows;
+  if (turns.due()) await turns.rest();
+  const finished = ask<{ startedAt: string }>(TIME_OF_A_FINISHED_LOAD, [id])[0];
+  if (!finished || wasOvertaken(source, id, finished.startedAt)) return false;
+  if (turns.due()) await turns.rest();
+  if (ask<{ found: number }>(A_ROW_OF_ANOTHER_VERSION, [source, sourceVersion])[0]?.found !== 0) return false;
+  return (await rowsOfTheVersion(manifest, turns)) === manifest.rows;
 }
 
 /**
@@ -338,10 +393,6 @@ function incomplete(manifest: CatalogManifest, held: number): IncompleteLoad {
     `The catalogue holds ${held} rows of "${manifest.source}" after the load; the file has ${manifest.rows}`,
   );
 }
-
-const CATALOGUE = getTableName(medicineCatalog);
-const SOURCE = medicineCatalog.source.name;
-const UPDATED_AT = medicineCatalog.updatedAt.name;
 
 /**
  * One window of the pass that the last step makes over the table: the next
@@ -542,13 +593,13 @@ function clockOfThePhone(): number {
 
 async function runLoad(input: CatalogLoadInput): Promise<CatalogLoadResult> {
   const { manifest } = input;
-  if (isLoaded(manifest)) return { status: "already-loaded" };
-
   const turns = turnsOf({
     now: input.now ?? clockOfThePhone,
     pause: input.pause ?? nextTurn,
     budgetMs: TURN_BUDGET_MS,
   });
+  if (await isLoaded(manifest, turns)) return { status: "already-loaded" };
+
   const file = await input.readFile();
   // The read ends in work that cannot give way (the copy of the bytes, their
   // hash), so whatever waited through it goes before the file is looked at.

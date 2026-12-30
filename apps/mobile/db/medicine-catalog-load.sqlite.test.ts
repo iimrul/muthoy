@@ -322,10 +322,13 @@ describe('Catalogue load from the file built into the app', () => {
       expect(storedRow('Qulox 9')?.source_version).toBe('1');
     });
 
-    it('loads the file again when the phone holds a row of this source under another version', async () => {
+    it.each([
+      ['an earlier', '0'],
+      ['a later', '2'],
+    ])('loads the file again when the phone holds a row of this source under %s version', async (_which, version) => {
       sqlite.exec(`INSERT INTO medicine_catalog
         (id, brand_name, search_key, source, source_version, row_checksum, created_at, updated_at)
-        VALUES ('stray-row-2', 'Wexlo 2', 'vexlo 2', 'load-first', '0', 'c',
+        VALUES ('stray-row-2', 'Wexlo 2', 'vexlo 2', 'load-first', '${version}', 'c',
                 '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`);
 
       const again = await load(file);
@@ -894,7 +897,8 @@ describe('Catalogue load from the file built into the app', () => {
       });
 
       expect(result).toEqual({ status: 'refused', reason: 'sample' });
-      expect(rests).toBe(1);
+      // One before the ledger is asked for this file, and one after the file was read.
+      expect(rests).toBe(2);
     });
 
     it('rests after every row it looks at, before anything is written', async () => {
@@ -911,8 +915,9 @@ describe('Catalogue load from the file built into the app', () => {
       });
 
       expect(result).toEqual({ status: 'loaded', rows: 60, resumedFrom: 0 });
-      // One after the file was read, and one after each of the 25 rows.
-      expect(restsBeforeTheFirstWrite).toBe(26);
+      // One before the ledger is asked for this file, one after the file was
+      // read, and one after each of the 25 rows.
+      expect(restsBeforeTheFirstWrite).toBe(27);
     });
 
     it('stops without a word in the ledger when the rest it takes before the first write fails', async () => {
@@ -1012,6 +1017,40 @@ describe('Catalogue load from the file built into the app', () => {
   describe('a start of the app on a phone that holds the catalogue', () => {
     const file = prepared('load-start', '1', madeUp('Dorvex', 1, 450));
 
+    const isOfTheCatalogue = (question: string): boolean => /"medicine_catalog"/.test(question);
+
+    /**
+     * A load on a phone whose clock says that every turn is over, and what it
+     * asked of the database in one go: the questions before its first rest,
+     * those between two rests, and those after the last one.
+     */
+    async function questionsOfAStart(input: LoadInput): Promise<{ answer: LoadResult; inOneGo: string[][] }> {
+      const inOneGo: string[][] = [[]];
+      const prepareSync = adapter.prepareSync;
+      const prepare = vi.spyOn(adapter, 'prepareSync').mockImplementation((question) => {
+        const statement = prepareSync(question);
+        return {
+          ...statement,
+          executeSync: (values) => {
+            inOneGo.at(-1)?.push(question);
+            return statement.executeSync(values);
+          },
+        };
+      });
+      try {
+        const answer = await load(input, {
+          now: hurriedClock(),
+          pause: () => {
+            inOneGo.push([]);
+            return Promise.resolve();
+          },
+        });
+        return { answer, inOneGo };
+      } finally {
+        prepare.mockRestore();
+      }
+    }
+
     it('asks the catalogue table only through its index, and reads no row of it', async () => {
       await load(file);
       const prepare = vi.spyOn(adapter, 'prepareSync');
@@ -1034,6 +1073,71 @@ describe('Catalogue load from the file built into the app', () => {
       for (const detail of ofTheCatalogue) {
         expect(detail).toMatch(/USING COVERING INDEX medicine_catalog_source_idx/);
       }
+      // The index has the rows of a version in the order of their numbers, so nothing is sorted.
+      expect(steps.filter((detail) => /TEMP B-TREE/.test(detail))).toEqual([]);
+    });
+
+    it('gives way before its first question, and again before it looks at the catalogue, when the time of a turn is used', async () => {
+      const { answer, inOneGo } = await questionsOfAStart(file);
+
+      expect(answer).toEqual({ status: 'already-loaded' });
+      // Two questions to the ledger, then those to the index of the catalogue:
+      // is there a row of another version, how many are there of this one, and
+      // are there more after those.
+      expect(inOneGo.map((questions) => questions.map(isOfTheCatalogue))).toEqual([[], [false, false], [true, true], [true]]);
+    });
+
+    it('asks in words that are written already: it does not wake the query builder for them', async () => {
+      // The first use of the builder in a process is most of what these small
+      // questions would cost a phone, and a start of the app is when it is first used.
+      const select = vi.spyOn(db, 'select');
+      try {
+        expect(await load(file)).toEqual({ status: 'already-loaded' });
+        expect(select).not.toHaveBeenCalled();
+      } finally {
+        select.mockRestore();
+      }
+    });
+
+    it('loads the file again when another load of its source began in the same millisecond', async () => {
+      const began = String(ledgerOf(file)[0]?.started_at);
+      sqlite
+        .prepare(`INSERT INTO medicine_catalog_imports
+                    (id, source, source_version, file_checksum, row_count, imported_rows, status, started_at)
+                  VALUES ('load-start-other', 'load-start', '1', 'another file', 0, 0, 'failed', ?)`)
+        .run(began);
+
+      expect(await load(file)).toEqual({ status: 'loaded', rows: 450, resumedFrom: 0 });
+      // The load that followed began after both, so it is the one that counts from now on.
+      expect(await load(file)).toEqual({ status: 'already-loaded' });
+    });
+
+    describe('that has more rows than one window of the count', () => {
+      // Two windows that are full to their last row, and nothing after them.
+      const long = prepared('load-start-long', '1', madeUp('Kelvora', 1, 4000));
+
+      it('counts them a window at a time and gives way between two windows', async () => {
+        await load(long);
+
+        const { answer, inOneGo } = await questionsOfAStart(long);
+
+        expect(answer).toEqual({ status: 'already-loaded' });
+        const counted = inOneGo.map((questions) => questions.filter(isOfTheCatalogue).length);
+        // The question about other versions goes with the first window, and the
+        // third window is the one that finds no row any more.
+        expect(counted).toEqual([0, 0, 2, 1, 1]);
+      });
+
+      it('sees that a row of the last window went missing, and loads the file again', async () => {
+        const lastRow = sqlite
+          .prepare(`SELECT max(rowid) AS at FROM medicine_catalog WHERE source = 'load-start-long'`)
+          .get() as { at: number };
+        // Under another source it is no row of this one any more.
+        sqlite.prepare(`UPDATE medicine_catalog SET source = 'load-start-gone' WHERE rowid = ?`).run(lastRow.at);
+
+        expect(await load(long)).toEqual({ status: 'loaded', rows: 4000, resumedFrom: 0 });
+        expect(await load(long)).toEqual({ status: 'already-loaded' });
+      });
     });
   });
 
