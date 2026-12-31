@@ -1554,6 +1554,114 @@ Open, in this order: his word on the merge of PR #49; the merge of PR #52
 (own yes); a built app on DEV, if he wants it first, and the same measurement
 there; then the production app from main (own yes for each build).
 
+### Status of the lighter loader (2027-01-01): in main, and in a built DEV app
+
+- PR #49 is merged (main `aece4e8`, 2026-12-31) with the two pieces over the line that
+  the founder accepted, and PR #52 after it (main `fb882ad`).
+- A DEV app is built from `fb882ad` (profile `internal`). What it showed is in
+  `DECISIONS.md`, entry of 2027-01-01.
+
+## 2026-12-31: do not start the load when the phone has little free room (plan; waits for the founder's yes)
+
+The founder asked for this plan on 2026-12-31. Nothing of it is built. It is database
+code by rule 10 (the loader gets one more way to end), so it needs his yes first.
+
+### What happens today
+
+The loader never looks at free room. A load needs about 16 MB at its peak: about
+11.3 MB of tables that stay, and 4.6 MB of log that goes again (PC, plain SQLite; the
+encrypted database on an emulator agrees: 13.0 MB with a log of 4.2 MB right after the
+load, about 1 MB of it the app's own). On a
+phone with less than that the load takes what is left and stops. Until somebody frees
+room, another write of the app, a sale for one, may then fail to save. Nothing that was
+saved is lost, and the load goes on at the next start, where it takes the freed room
+again.
+
+### What the plan changes
+
+One question before a load begins, and one more answer.
+
+1. The loader first asks what it asks today: is the catalogue in? A phone that has it is
+   asked nothing more, whatever its room.
+2. Only when a load is needed: how much room is free? Under **200 MB** the load does not
+   start. Nothing is read, nothing is written, and the ledger is not touched.
+3. The next start of the app asks again. There is no timer and no new button.
+4. When the phone cannot say how much room it has, the load starts as it does today.
+
+The search card then says why nothing is found, instead of "not connected yet". It says
+so only on a phone that holds no catalogue row at all; a phone with some rows goes on
+searching in them, as today.
+
+| | English | Bangla |
+|---|---|---|
+| Title | Phone storage is low, so the medicine database was not loaded | ফোনে জায়গা কম, তাই মেডিসিন ডেটাবেস আনা হয়নি |
+| Hint | Free at least 200 MB and open the app again. For now, add the medicine manually below. | অন্তত ২০০ MB খালি করে অ্যাপটি আবার খুলুন। আপাতত নিচে ম্যানুয়ালি যোগ করুন। |
+
+Monitoring gets one more event from the closed list, `db.medicine_catalog.skipped.no_room`,
+with no number in it.
+
+### Why 200 MB, and why one check is enough
+
+- The load needs 16 MB. The other 184 MB stay for the shop's own records.
+- Android warns its user about low storage at 5 % of the phone or 500 MB, whichever is
+  less, so a phone under 200 MB has been warning for a while.
+- A second check in the middle of a load was considered and left out. A load that began
+  with 200 MB free can take 16 of them. For the phone to be full at the end, something
+  else has to take 184 MB in the same two and a half minutes. If that happens the load
+  stops as it does today, and the next start finds less than 200 MB and leaves it alone.
+
+### Which number to ask for (checked in the installed library, expo-file-system 57.0.5)
+
+There are two, and they differ.
+
+- `Paths.availableDiskSpace` answers with Java's `freeSpace` on Android. That counts the
+  blocks which the system keeps for itself and which no app can write to. On the
+  emulator (Android API 37, 5.8 GB data partition) it is 145.6 MB more than an app has:
+  908,503 blocks free, 872,950 available, 4,096 bytes each. A floor of 200 MB on this
+  number would be a floor of about 64 MB there.
+- `getFreeDiskStorageAsync` from `expo-file-system/legacy` answers with the available
+  blocks on Android and with the volume's available capacity on iOS. **This is the one
+  to use.** It is the library's older part, still shipped in this version; if a later
+  one drops it, the same number is one line in a native module of our own.
+
+### Tasks, tests first
+
+1. **`apps/mobile/native/freeRoom.ts`**, `freeRoomBytes(): Promise<number | null>`.
+   Tests: the library's number is handed on; a rejection, a negative number and NaN
+   become `null`.
+2. **`apps/mobile/domain/catalogRoom.ts`**, `CATALOG_LOAD_NEEDS_FREE_BYTES` (200 × 1024 ×
+   1024) and `hasRoomForTheCatalog(freeBytes: number | null): boolean`. Tests: one byte
+   under the floor is no, the floor is yes, `null` is yes.
+3. **`apps/mobile/db/medicineCatalogLoad.ts`**: `CatalogLoadInput` gets
+   `freeRoom?: () => Promise<number | null>`, `CatalogLoadResult` gets
+   `{ status: "no-room" }`. The question comes after `isLoaded` and before `readFile`.
+   Tests on real SQLite: with no room neither the file is read nor the ledger or the
+   table written; a phone that has the catalogue is not asked about room; a load that was
+   stopped half way and finds no room keeps its place and goes on once there is room;
+   without the input everything is as before.
+4. **`apps/mobile/domain/catalogLoadState.ts`** (phase `no-room` when no row is there,
+   `incomplete` when some are), **`services/catalogLoad.ts`**, **`services/catalogStart.ts`**
+   (hands in `freeRoomBytes`, reports the event), **`domain/errorRedaction.ts`** (the
+   event), **`i18n/catalog.ts`** (the two texts, English and Bangla). Tests in the files
+   that hold these today.
+5. **On an emulator:** fill the data partition until less than 200 MB are available, start
+   the app, see the card and an unchanged database; remove the filler, start again, see
+   the load run to its end.
+
+No change of the database's structure, none of sync, money, stock or the server, and no
+new dependency.
+
+### Cost and order
+
+About 60 lines of code and the tests: about two hours with review and CI. It can go into
+the next app build after the founder's yes. It does not hold up the build of 2026-12-31:
+the catalogue in that build behaves as described under "What happens today".
+
+### What the founder is asked
+
+- Build this as written, or not?
+- The two texts of the card, as they stand above?
+
 ## Known limits that this plan does not remove
 
 - The data is from July 2022. It holds about 83% of the brands MedEx lists

@@ -9603,3 +9603,81 @@ nothing of a shop); that needs his yes.
   index, trigger, journal mode or `synchronous` changed; sync, money and
   stock are not touched. Rule 13: what was seen beside the work is named and
   left. Rule 16: everything ran on DEV; no Production step, no build.
+
+## 2027-01-01 — The medicine catalogue is in main (#49, #52), a DEV app is built from it; "Restore from server" made to fail on an emulator, two causes found; two plans wait for the founder
+
+The founder's answer of 2026-12-31 to five questions was "হ্যাঁ করো সব" (yes, do all of it):
+merge PR #49 as it is, merge PR #52 after it, a DEV app built by EAS and tried on
+his phone and then the production app from main if it is good, a plan (only a
+plan) for a phone with little free room, and the restore fault made to happen on
+a DEV emulator.
+
+- **Merged.** PR #49 at 23:14 = main `aece4e8`, with the two pieces of 3,631 just
+  over the 0.1 s line that he accepted. Its tests had passed on that very tree the
+  night before (run 52799367021: 450 files, 11,456 tests). PR #52 at 23:28 = main
+  `fb882ad`, after its tests had passed on the merge with `aece4e8` (run
+  53006679405: 450 files, 11,485 tests, 7 skipped; H-9 contracts 65 pass). Main's
+  own run on `fb882ad` (53008511082) passed with the same numbers.
+- **A trap in how a PR is tested again.** After main has moved, closing and opening
+  a PR can start a run on the *old* test merge. It happened on 2026-12-30: a green
+  run that said nothing about the new main, found by reading "HEAD is now at" in
+  the job's log. First ask for the PR until `refs/pull/<n>/merge` has the new main
+  as a parent, then close and open it, then read that line.
+- **The folder `D:\Muthoy` stands on main** (`fb882ad`) since 23:29, agreed with the
+  other session: the build script takes only a clean checkout. Every file that
+  differed was compared, blob for blob, with commits on GitHub before anything
+  was changed (50 files, none unknown), and a copy of them is kept in
+  `audit-artifacts/parked-20261231`.
+- **DEV app built** (profile `internal`, server DEV): EAS `5b8b1f9e` from `fb882ad`,
+  sent 23:34, ready 00:09. Checked before use: only the address and the public key
+  of DEV inside, the catalogue file with the manifest's hash, the same signer as
+  the DEV app of 2026-11-27.
+- **The built app tried on an emulator first** (x86_64, Android API 37), put over the
+  DEV app of 2026-11-27: it keeps that app's data, opens, a test shop signs in, and the
+  catalogue goes in while the app is used. The search card counts ("মেডিসিন ডেটাবেস লোড
+  হচ্ছে (৭৩%)"), rows that are in are found with maker, generic and strength, and when
+  the load ends the typed name is looked up again by itself ("sergel": six and more rows).
+  So the path that Metro never takes (the file as a resource inside the app, copied to
+  the cache, read as bytes, hashed) works in a release-type build. An emulator on this
+  PC is far too slow for its times to mean anything (the load took about half an
+  hour); the times are for the founder's phone, and that check is still open.
+- **"Restore from server" cannot be finished: seen, and why.** Emulator, DEV app
+  with main's JavaScript, a made-up test shop, the stored database key spoilt on
+  purpose.
+  - The app dies in the last step, two times out of two, 32 and 15 seconds after
+    the PIN: `Scudo ERROR: invalid chunk state when deallocating` in
+    `sqlite3_finalize_all_statement()`, the close that was suspected on
+    2026-12-28. The same screen comes back at the next start.
+  - Behind it stands a **second fault that nobody knew**: right after the app's own
+    login the restore asks a guard that this login has just made stale, so it
+    would stop there every time. The test replaces that login with a stand-in.
+  - With both changed in a *copy of the bundle* the whole restore went through:
+    the shop opened with its medicines and stock, and again after a new start.
+  - No data was lost in any try. The way out for a stuck phone stays: uninstall,
+    install, sign in; what had not reached the server is lost with that.
+  - No product code is changed. Plan:
+    `docs/plans/restore-from-server-fix-plan-2027-01-01.md`.
+- **Plan for little free room**, asked for by the founder, in
+  `docs/plans/medicine-catalog-load-plan-2026-12-26.md` ("2026-12-31: do not start
+  the load ..."): under 200 MB the load does not start, the search card says why, the
+  next start asks again. Found on the way: the library's newer number for free room
+  counts blocks that no app can use (146 MB on the emulator), so the plan names the
+  older function, which does not.
+- **DEV data touched, on the DEV server only:** the PINs of two made-up test
+  accounts (test numbers 1 and 2) were set anew through "forgot PIN" with their fixed
+  codes; the new ones are not written down. No SMS was sent.
+- **Rulings, and what each costs if it is wrong.**
+  - The restore was tried with Metro's bundle kept in a folder and served by a small
+    program, because Metro and an emulator together need more memory than this PC
+    has free. Cost if wrong: none seen; the bundle is the one Metro made from
+    `fb882ad`.
+  - The fix was tried in a copy of the bundle before it was planned, which goes one
+    step beyond "make it happen". Cost: about half an hour; gain: the second fault
+    would otherwise have been met only after the first was fixed and built.
+  - One check for free room before a load, none in the middle. Cost if wrong: a
+    phone that something else fills in the same minutes behaves as it does today.
+- **Still needs the founder's yes:** the fix of the restore; the check for free
+  room; slimmer catalogue tables; a test build with code shrinking (R8).
+- **CLAUDE.md check.** Rule 10: both plans wait, no database, sync or money code was
+  changed today. Rule 16: DEV only; no Production step, and no production build yet. Rule 13: the second fault is named and
+  planned, not fixed on the side.
