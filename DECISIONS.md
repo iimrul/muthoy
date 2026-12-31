@@ -8298,3 +8298,36 @@ The second and third part of what the founder asked for on 2026-12-30 (the entry
   changed price that never arrives, "keep mine", the archived batch that comes back.
 - Still open from before: the panel's PROD settings and where it runs, the founder's new admin
   password, an undo for a whole upload, and the three questions of 2026-12-15.
+
+## 2026-12-31 — PROD at 57 (one cash drawer for a day, after a backup)
+
+The founder on 2026-12-31: "ব্যাকআপ নিয়ে ৫৭ নম্বর বদল PROD এ বসাও". What 57 does stands in the entry
+"One cash drawer for a day, also when two phones make one".
+
+- **Backup first:** `muthoy-prod-20261231T003103Z`, taken for this (run 52870592811, 06:31).
+- **57 on PROD at 06:32**, in one transaction, after a rehearsal that was rolled back. The SQL is the
+  file of main (`641a394`). In the transaction the whole pull of everybody was compared before and
+  after: all 3 people there get exactly what they got.
+- No row of a pharmacy was changed. There are two drawers on PROD, each alone on its day, so there
+  was nothing to put right. In one of them the stored expected sum lacks the opening cash: the app
+  works it out before it stores a new opening cash (`refreshClosingExpected`). No screen shows the
+  stored sum, and the server works it out anew with the next cash that comes for that day, as before.
+- Afterwards PROD and DEV are the same in all public objects, but for `rls_auto_enable()`, which is
+  known since the installation. The history of migrations on PROD holds 57 with the text of the
+  file in main.
+- No test drawer was made on PROD, not in the rehearsal either (rule 16). That two phones come to
+  one drawer was tried on DEV, with the app's own code. Nobody has done it with two phones in the
+  hand yet.
+- The phones need no new app. In the installed one (build of 2026-12-07, `afb0dff`) the code for
+  sending, receiving and the drawer is the code this was tested with; since then only letter sizes,
+  a few texts and a comment changed there.
+- What a phone was refused before this stays on that phone, as the entry about 57 says.
+
+### Waiting for the founder
+
+- Server only: the refused new batch or batch number, and the same new batch on two phones; a
+  clock that is ahead.
+- One app build for several: cash that was refused before 57 goes back into the queue once, the
+  changed price that never arrives, "keep mine", the archived batch that comes back.
+- Still open from before: the panel's PROD settings and where it runs, the founder's new admin
+  password, an undo for a whole upload, and the three questions of 2026-12-15.
