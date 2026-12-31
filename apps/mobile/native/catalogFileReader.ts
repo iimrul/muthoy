@@ -16,8 +16,9 @@
 // bytes are read outside the app's own thread and cross as one copy.
 //
 // A failure names the step that failed and nothing of the phone: no address
-// and no cause. The caller reports it (services/catalogStart.ts), and
-// monitoring takes the error's name only (domain/errorRedaction.ts).
+// and no cause. The caller reports it (services/catalogStart.ts): the step
+// chooses the event, and of the error itself monitoring takes the name only
+// (domain/errorRedaction.ts).
 
 import { Asset } from "expo-asset";
 import { CryptoDigestAlgorithm, digest } from "expo-crypto";

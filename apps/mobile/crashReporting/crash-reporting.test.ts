@@ -156,6 +156,37 @@ describe('H-8 reports become Sentry messages', () => {
     expect(levels).toEqual(MONITORING_EVENTS.map((event) => [event, SUCCESSES.includes(event) ? 'info' : 'error']));
     expect(levels.filter(([, level]) => level === 'info')).toHaveLength(SUCCESSES.length);
   });
+
+  // Why a catalogue load was refused, and the step its reader failed at,
+  // travel as the event itself (services/catalogStart.ts). The filter drops a
+  // message whose slug it does not know, whole, so each of them has to pass.
+  // Kind and route are the ones the app sends with it: a refusal has neither,
+  // a failure of the reader has the reader's error and the start of the app.
+  it.each([
+    ['db.medicine_catalog.refused.hash', 'unknown', 'unknown'],
+    ['db.medicine_catalog.refused.header', 'unknown', 'unknown'],
+    ['db.medicine_catalog.refused.row_count', 'unknown', 'unknown'],
+    ['db.medicine_catalog.refused.sample', 'unknown', 'unknown'],
+    ['db.medicine_catalog.refused.row', 'unknown', 'unknown'],
+    ['db.medicine_catalog.failed.asset', 'CatalogFileReadError', 'startup'],
+    ['db.medicine_catalog.failed.read', 'CatalogFileReadError', 'startup'],
+    ['db.medicine_catalog.failed.digest', 'CatalogFileReadError', 'startup'],
+  ])('lets %s through the filter, as an error in a group of its own', (event, errorKind, route) => {
+    const mapped = monitoringReportToSentry({
+      event, errorKind, route, syncPhase: 'unknown', attempt: 0, contextKeysPresent: [],
+    } as never);
+
+    const kept = sanitizeSentryEvent({
+      message: mapped.message, level: mapped.level, tags: mapped.tags, fingerprint: mapped.fingerprint,
+    });
+
+    expect(kept).toMatchObject({
+      message: event,
+      level: 'error',
+      tags: { event, error_kind: errorKind, route },
+      fingerprint: [event, errorKind],
+    });
+  });
 });
 
 describe('starting crash reporting', () => {

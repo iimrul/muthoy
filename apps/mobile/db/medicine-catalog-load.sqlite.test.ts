@@ -576,6 +576,18 @@ describe('Catalogue load from the file built into the app', () => {
     expect(ledgerOf(file)[0]?.error).toBe(new Array(5).fill('stopped').join(' | '));
   });
 
+  it('hands on the failure of the reader itself, and writes nothing of a load that got no file', async () => {
+    // What reports a load reads the step of the read off this very error
+    // (services/catalogStart.ts). Inside another error, the step would be lost.
+    const file = prepared('load-noread', '1', madeUp('Sefrado', 1, 3));
+    const failure = new Error('the file could not be read');
+
+    await expect(load(file, { readFile: () => Promise.reject(failure) })).rejects.toBe(failure);
+
+    expect(ledgerOf(file)).toEqual([]);
+    expect(storedRows('load-noread')).toEqual([]);
+  });
+
   it('loads a file of one row', async () => {
     const file = prepared('load-one', '1', madeUp('Ombril', 1, 1));
 

@@ -11,6 +11,7 @@ import {
   classifyErrorKind,
   CONTEXT_KEYS,
   isMonitoringEvent,
+  MONITORING_EVENTS,
   redactForMonitoring,
   type RedactionInput,
 } from './errorRedaction';
@@ -186,17 +187,34 @@ describe('redactForMonitoring — adversarial inputs', () => {
 
 // The load of the medicine catalogue at the start of the app
 // (services/catalogStart.ts). Nothing of it is shown on a screen, so these
-// three events are all that tells how a load ended on a phone.
+// events are all that tells how a load ended on a phone. A report carries no
+// text, so the reason of a refusal and the step the reader failed at each
+// have an event of their own. The two plain ones stay for a refusal or a
+// failure that names neither.
 const CATALOG_LOAD_EVENTS = [
   'db.medicine_catalog.loaded',
   'db.medicine_catalog.refused',
+  'db.medicine_catalog.refused.hash',
+  'db.medicine_catalog.refused.header',
+  'db.medicine_catalog.refused.row_count',
+  'db.medicine_catalog.refused.sample',
+  'db.medicine_catalog.refused.row',
   'db.medicine_catalog.failed',
+  'db.medicine_catalog.failed.asset',
+  'db.medicine_catalog.failed.read',
+  'db.medicine_catalog.failed.digest',
 ] as const;
 
 describe('redactForMonitoring — the medicine catalogue load', () => {
   it.each(CATALOG_LOAD_EVENTS)('may report %s', (event) => {
     expect(isMonitoringEvent(event)).toBe(true);
     expect(redactForMonitoring({ event, route: 'startup' })).toMatchObject({ event, route: 'startup' });
+  });
+
+  it('lists these events of the catalogue load and no other', () => {
+    const listed = MONITORING_EVENTS.filter((event) => event.startsWith('db.medicine_catalog.'));
+
+    expect([...listed].sort()).toEqual([...CATALOG_LOAD_EVENTS].sort());
   });
 
   it("keeps the name of the file reader's error and nothing else of it", () => {

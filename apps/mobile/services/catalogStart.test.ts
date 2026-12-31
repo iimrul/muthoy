@@ -11,8 +11,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CatalogLoadInput, CatalogLoadResult } from '../db/medicineCatalogLoad';
+import type { CatalogLoadInput, CatalogLoadRefusal, CatalogLoadResult } from '../db/medicineCatalogLoad';
 import { clearReports, readReports } from '../monitoring';
+import type { CatalogFileReadStep } from '../native/catalogFileReader';
 import {
   getCatalogLoadState,
   setCatalogLoadState,
@@ -55,6 +56,7 @@ vi.mock('expo-asset', () => ({
 vi.mock('expo-file-system', () => ({ File: class {} }));
 
 const { startCatalogLoad } = await import('./catalogStart');
+const { CatalogFileReadError } = await import('../native/catalogFileReader');
 
 const COMMITTED = JSON.parse(
   readFileSync(resolve(process.cwd(), 'apps/mobile/assets/catalog/medicine-catalog.manifest.json'), 'utf8'),
@@ -94,7 +96,7 @@ describe('startCatalogLoad', () => {
     });
   });
 
-  it('hands the loader the reader of the file this build carries, and names that reader when it fails', async () => {
+  it('hands the loader the reader of the file this build carries, and names the step that reader failed at', async () => {
     loaderIs(async (input) => {
       await input.readFile();
       return { status: 'loaded', rows: 1, resumedFrom: 0 };
@@ -104,7 +106,7 @@ describe('startCatalogLoad', () => {
 
     expect(world.assetsAskedFor).toEqual([4711]);
     expect(reports()).toEqual([
-      { event: 'db.medicine_catalog.failed', errorKind: 'CatalogFileReadError', route: 'startup' },
+      { event: 'db.medicine_catalog.failed.asset', errorKind: 'CatalogFileReadError', route: 'startup' },
     ]);
     expect(JSON.stringify(readReports())).not.toMatch(/file:|cache|jsonl/);
   });
@@ -127,13 +129,13 @@ describe('startCatalogLoad', () => {
     expect(getCatalogLoadState()).toEqual({ phase: 'loaded' });
   });
 
-  it('reports a file the loader refused, and the screens hear what rows are left', async () => {
+  it('reports a file the loader refused, by the reason, and the screens hear what rows are left', async () => {
     world.rowsOnThePhone = true;
     loaderIs(() => Promise.resolve({ status: 'refused', reason: 'hash' }));
 
     await startCatalogLoad();
 
-    expect(reports()).toEqual([{ event: 'db.medicine_catalog.refused', errorKind: 'unknown', route: 'unknown' }]);
+    expect(reports()).toEqual([{ event: 'db.medicine_catalog.refused.hash', errorKind: 'unknown', route: 'unknown' }]);
     expect(world.askedForRows).toBe(1);
     expect(getCatalogLoadState()).toEqual({ phase: 'incomplete' });
   });
@@ -187,5 +189,77 @@ describe('startCatalogLoad', () => {
     loaderIs(() => Promise.resolve({ status: 'already-loaded' }));
     await startCatalogLoad();
     expect(world.inputs).toHaveLength(2);
+  });
+});
+
+// No screen shows why a load did not finish, so what monitoring keeps is the
+// only word of a phone in a shop. Monitoring takes an event from its closed
+// list and no text (domain/errorRedaction.ts), so the reason of a refusal and
+// the step the reader failed at each travel as an event of their own.
+describe('startCatalogLoad: why a load did not finish', () => {
+  const REFUSALS: readonly (readonly [CatalogLoadRefusal, string])[] = [
+    ['hash', 'db.medicine_catalog.refused.hash'],
+    ['header', 'db.medicine_catalog.refused.header'],
+    ['row-count', 'db.medicine_catalog.refused.row_count'],
+    ['sample', 'db.medicine_catalog.refused.sample'],
+    ['row', 'db.medicine_catalog.refused.row'],
+  ];
+
+  it.each(REFUSALS)('reports a file refused for "%s" as %s', async (reason, event) => {
+    loaderIs(() => Promise.resolve({ status: 'refused', reason }));
+
+    await startCatalogLoad();
+
+    expect(reports()).toEqual([{ event, errorKind: 'unknown', route: 'unknown' }]);
+  });
+
+  const STEPS: readonly (readonly [CatalogFileReadStep, string])[] = [
+    ['asset', 'db.medicine_catalog.failed.asset'],
+    ['read', 'db.medicine_catalog.failed.read'],
+    ['digest', 'db.medicine_catalog.failed.digest'],
+  ];
+
+  it.each(STEPS)('reports a reader that failed at "%s" as %s', async (step, event) => {
+    loaderIs(() => Promise.reject(new CatalogFileReadError(step)));
+
+    await expect(startCatalogLoad()).resolves.toBeUndefined();
+
+    expect(reports()).toEqual([{ event, errorKind: 'CatalogFileReadError', route: 'startup' }]);
+  });
+
+  it('reports a refusal it has no event for as a refusal, and loses no report', async () => {
+    // A word a later loader might answer with, and three that every object
+    // answers to: a look-up must take none of them for an event.
+    const reasons = ['a-later-reason', 'constructor', '__proto__', 'toString'];
+    for (const reason of reasons) {
+      loaderIs(() => Promise.resolve({ status: 'refused', reason: reason as CatalogLoadRefusal }));
+      await startCatalogLoad();
+    }
+
+    expect(reports()).toEqual(
+      reasons.map(() => ({ event: 'db.medicine_catalog.refused', errorKind: 'unknown', route: 'unknown' })),
+    );
+  });
+
+  it('reports a reader that failed at a step it has no event for as a failure of the reader', async () => {
+    const steps = ['a-later-step', 'constructor', '__proto__'];
+    for (const step of steps) {
+      loaderIs(() => Promise.reject(new CatalogFileReadError(step as CatalogFileReadStep)));
+      await startCatalogLoad();
+    }
+
+    expect(reports()).toEqual(
+      steps.map(() => ({ event: 'db.medicine_catalog.failed', errorKind: 'CatalogFileReadError', route: 'startup' })),
+    );
+  });
+
+  it('names a step only for the error of the reader itself', async () => {
+    // Any error can carry a field called "step". Only the reader's own error
+    // says which step of the read it was.
+    loaderIs(() => Promise.reject(Object.assign(new RangeError('not the reader'), { step: 'digest' })));
+
+    await startCatalogLoad();
+
+    expect(reports()).toEqual([{ event: 'db.medicine_catalog.failed', errorKind: 'RangeError', route: 'startup' }]);
   });
 });
