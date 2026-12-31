@@ -11,7 +11,7 @@ import { loadCatalogForSearch } from './catalogLoad';
 // course of a load, and the test reads what the screens would be told.
 
 const MANIFEST = { source: 'made-up', sourceVersion: '1', rows: 450, sha256: 'made-up-hash' };
-const FILE = { sha256: 'made-up-hash', text: '' };
+const FILE = { sha256: 'made-up-hash', bytes: new Uint8Array(0) };
 
 type Loader = (input: CatalogLoadInput) => Promise<CatalogLoadResult>;
 

@@ -96,36 +96,52 @@ function prepare(
 }
 
 /**
+ * The fields of a row that are written again when its product is there
+ * already: every field but its id, which says which product it is, and the
+ * time it was made, which it keeps. One list for the two writers of the
+ * catalogue: `upsertCatalogRows` below, and the loader of the file built into
+ * the app, which prepares statements of its own (db/medicineCatalogWrite.ts).
+ */
+export const CATALOG_FIELDS_WRITTEN_AGAIN = [
+  "brandName",
+  "brandNameBn",
+  "genericName",
+  "genericNameBn",
+  "manufacturer",
+  "manufacturerBn",
+  "strength",
+  "dosageForm",
+  "packSize",
+  "searchKey",
+  "source",
+  "sourceVersion",
+  "rowChecksum",
+  "updatedAt",
+] as const satisfies readonly (keyof StoredCatalogRow)[];
+
+export type CatalogFieldWrittenAgain = (typeof CATALOG_FIELDS_WRITTEN_AGAIN)[number];
+
+function writtenAgain(row: StoredCatalogRow): Pick<StoredCatalogRow, CatalogFieldWrittenAgain> {
+  return Object.fromEntries(CATALOG_FIELDS_WRITTEN_AGAIN.map((field) => [field, row[field]])) as Pick<
+    StoredCatalogRow,
+    CatalogFieldWrittenAgain
+  >;
+}
+
+/**
  * Writes rows inside the caller's transaction. Idempotent by deterministic id:
  * a row that is there already is updated in place and keeps its `created_at`.
  * The loader of the file built into the app (db/medicineCatalogLoad.ts) writes
- * through this too, so both paths store a row the same way. That loader tells
- * the rows of one load from older rows by `updated_at`, so a row that is
- * written again must get the new `updated_at`.
+ * its rows with statements of its own, made from the same list of fields, so
+ * both paths store a row the same way. That loader tells the rows of one load
+ * from older rows by `updated_at`, so a row that is written again must get
+ * the new `updated_at`.
  */
 export function upsertCatalogRows(tx: CatalogWriter, rows: readonly StoredCatalogRow[]): void {
   for (const row of rows) {
     tx.insert(medicineCatalog)
       .values(row)
-      .onConflictDoUpdate({
-        target: medicineCatalog.id,
-        set: {
-          brandName: row.brandName,
-          brandNameBn: row.brandNameBn,
-          genericName: row.genericName,
-          genericNameBn: row.genericNameBn,
-          manufacturer: row.manufacturer,
-          manufacturerBn: row.manufacturerBn,
-          strength: row.strength,
-          dosageForm: row.dosageForm,
-          packSize: row.packSize,
-          searchKey: row.searchKey,
-          source: row.source,
-          sourceVersion: row.sourceVersion,
-          rowChecksum: row.rowChecksum,
-          updatedAt: row.updatedAt,
-        },
-      })
+      .onConflictDoUpdate({ target: medicineCatalog.id, set: writtenAgain(row) })
       .run();
   }
 }

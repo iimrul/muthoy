@@ -20,6 +20,7 @@
     "drizzle-orm": "^0.45.2",
     "expo": "~57.0.15",
     "expo-application": "57.0.2",
+    "expo-asset": "~57.0.13",
     "expo-audio": "~57.0.5",
     "expo-background-task": "~57.0.12",
     "expo-camera": "~57.0.4",

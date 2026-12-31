@@ -48,6 +48,15 @@ export const MONITORING_EVENTS = [
   // would have nothing to report and no way to say what went wrong.
   "db.medicine_search_key.backfilled",
   "db.medicine_search_key.failed",
+  // The medicine catalogue that the app carries is loaded once, after the
+  // database is ready (services/catalogStart.ts). No screen shows how a load
+  // ended, so these say it: "loaded" only when rows went in (a phone that has
+  // the catalogue is silent at every later start), "refused" when the loader
+  // turned the file down, "failed" when the file could not be read or the
+  // database threw.
+  "db.medicine_catalog.loaded",
+  "db.medicine_catalog.refused",
+  "db.medicine_catalog.failed",
 ] as const;
 
 export type MonitoringEvent = (typeof MONITORING_EVENTS)[number];
@@ -70,6 +79,9 @@ export const KNOWN_ERROR_KINDS = [
   "DeviceAccessRevokedError",
   "SyncHaltedError",
   "DeviceAccessRevokedDuringSyncError",
+  // native/catalogFileReader.ts: the catalogue file of the build could not be
+  // handed to the loader.
+  "CatalogFileReadError",
   "TypeError",
   "RangeError",
   "SyntaxError",

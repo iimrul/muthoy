@@ -105,10 +105,15 @@ export function foldBengaliDigits(value: string): string {
  * Script-preserving clean-up: NFC, zero-width removal, Bengali digits folded to
  * ASCII, whitespace collapsed, lowercased. Bengali letters are left as Bengali —
  * use `medicineSearchKey` when a comparison key is wanted.
+ *
+ * `toLowerCase`, and not `toLocaleLowerCase('bn')`: Bangla has no rule of its
+ * own for lower case, so the two give the same text, and on a phone the second
+ * took 8 ms at every call (Galaxy A04s, 2026-12-30: 45 ms for the names of one
+ * catalogue row, against 0.02 ms).
  */
 export function normalizeBengali(value: string): string {
   return foldBengaliDigits(value.normalize('NFC').replace(ZERO_WIDTH, ''))
-    .toLocaleLowerCase('bn')
+    .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
 }

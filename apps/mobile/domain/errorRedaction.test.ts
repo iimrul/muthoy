@@ -183,3 +183,31 @@ describe('redactForMonitoring — adversarial inputs', () => {
     expect(isMonitoringEvent(PIN)).toBe(false);
   });
 });
+
+// The load of the medicine catalogue at the start of the app
+// (services/catalogStart.ts). Nothing of it is shown on a screen, so these
+// three events are all that tells how a load ended on a phone.
+const CATALOG_LOAD_EVENTS = [
+  'db.medicine_catalog.loaded',
+  'db.medicine_catalog.refused',
+  'db.medicine_catalog.failed',
+] as const;
+
+describe('redactForMonitoring — the medicine catalogue load', () => {
+  it.each(CATALOG_LOAD_EVENTS)('may report %s', (event) => {
+    expect(isMonitoringEvent(event)).toBe(true);
+    expect(redactForMonitoring({ event, route: 'startup' })).toMatchObject({ event, route: 'startup' });
+  });
+
+  it("keeps the name of the file reader's error and nothing else of it", () => {
+    // native/catalogFileReader.ts builds its message from fixed words. This
+    // shows that even a message with a phone number in it would not travel.
+    const error = new Error(`the copy for ${PHONE} could not be read`);
+    error.name = 'CatalogFileReadError';
+
+    const report = redactForMonitoring({ event: 'db.medicine_catalog.failed', error, route: 'startup' });
+
+    expect(report!.errorKind).toBe('CatalogFileReadError');
+    expectNoSecrets(report);
+  });
+});

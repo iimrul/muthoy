@@ -168,7 +168,7 @@ describe("Metro native build watcher boundary", () => {
     const path = await import("node:path");
     const root = path.resolve("metro-config-fixture", "apps", "mobile");
     const prior = /already-blocked/;
-    const resolver = { blockList: shape === "single" ? prior : shape === "array" ? [prior] : undefined, sourceExts: ["js"] };
+    const resolver = { blockList: shape === "single" ? prior : shape === "array" ? [prior] : undefined, sourceExts: ["js"], assetExts: ["png"] };
     const fakeRequire = Object.assign((id: string) => {
       if (id === "expo/metro-config") return { getDefaultConfig: () => ({ resolver }) };
       if (id === "nativewind/metro") return { withNativeWind: (config: unknown) => config };
@@ -199,5 +199,30 @@ describe("Metro native build watcher boundary", () => {
       "D:/v/package/node_modules/build/index.js",
       "D:/md/apps/mobile/android/app/build.gradle",
     ]) expect(patterns.some(pattern => pattern.test(source))).toBe(false);
+  });
+});
+
+describe("Metro asset types", () => {
+  // The medicine catalogue built into the app (assets/catalog/medicine-catalog.jsonl)
+  // is named by a `require` in native/catalogAsset.ts. Metro resolves that only
+  // for a file type it knows as an asset, and a type it knew as source would be
+  // read as code.
+  test("hands a .jsonl file over as an asset and never reads it as source", async () => {
+    const { runInNewContext } = await import("node:vm");
+    const path = await import("node:path");
+    const root = path.resolve("metro-config-fixture", "apps", "mobile");
+    const resolver = { blockList: undefined, sourceExts: ["js"], assetExts: ["png"] };
+    const fakeRequire = Object.assign((id: string) => {
+      if (id === "expo/metro-config") return { getDefaultConfig: () => ({ resolver }) };
+      if (id === "nativewind/metro") return { withNativeWind: (config: unknown) => config };
+      if (id === "path") return path;
+      throw new Error("Unexpected Metro config dependency: " + id);
+    }, { resolve: () => path.join(root, "node_modules", "expo", "package.json") });
+    const entry = { exports: {} as { resolver: { assetExts: string[]; sourceExts: string[] } } };
+    runInNewContext(readFileSync("apps/mobile/metro.config.js", "utf8"), {
+      require: fakeRequire, module: entry, __dirname: root,
+    });
+    expect(entry.exports.resolver.assetExts).toEqual(["png", "jsonl"]);
+    expect(entry.exports.resolver.sourceExts).not.toContain("jsonl");
   });
 });

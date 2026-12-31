@@ -211,6 +211,17 @@ export function sanitizeSentryEvent<T extends SentryEventLike>(event: T): T | nu
   }
 }
 
+/**
+ * The events that say something went well. Sentry files a message under its
+ * level, and these must not stand among the errors. Every other event is an
+ * error; a new event is put on one side or the other in
+ * crash-reporting.test.ts before it can ship.
+ */
+const SUCCESS_EVENTS: ReadonlySet<MonitoringEvent> = new Set<MonitoringEvent>([
+  'db.medicine_search_key.backfilled',
+  'db.medicine_catalog.loaded',
+]);
+
 /** One H-8 report as a Sentry message: the slug, its enumerated tags, its group. */
 export function monitoringReportToSentry(report: MonitoringReport): {
   message: MonitoringEvent;
@@ -220,7 +231,7 @@ export function monitoringReportToSentry(report: MonitoringReport): {
 } {
   return {
     message: report.event,
-    level: report.event.endsWith('.backfilled') ? 'info' : 'error',
+    level: SUCCESS_EVENTS.has(report.event) ? 'info' : 'error',
     tags: {
       event: report.event,
       error_kind: report.errorKind,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { __resetSentryCalls, __sentryCalls } from '../db/test/sentry-react-native';
+import { MONITORING_EVENTS } from '../domain/errorRedaction';
 import { reportError, resetMonitoringProvider } from '../monitoring';
 import { initCrashReporting, resetCrashReportingForTests, SENTRY_DSN } from './index';
 import {
@@ -138,6 +139,22 @@ describe('H-8 reports become Sentry messages', () => {
     // The mapped message survives the filter unchanged.
     expect(sanitizeSentryEvent({ message: mapped.message, tags: mapped.tags, fingerprint: mapped.fingerprint }))
       .toMatchObject({ message: 'sync.halted', fingerprint: ['sync.halted', 'SyncHaltedError'] });
+  });
+
+  // Sentry files a message under its level. An event that says something went
+  // well must not stand among the errors, and a new event has to be put on one
+  // side or the other here before it can ship.
+  it('sends the events that report a success as information, and every other event as an error', () => {
+    const SUCCESSES: readonly string[] = ['db.medicine_search_key.backfilled', 'db.medicine_catalog.loaded'];
+    const levels = MONITORING_EVENTS.map((event) => [
+      event,
+      monitoringReportToSentry({
+        event, errorKind: 'unknown', route: 'unknown', syncPhase: 'unknown', attempt: 1, contextKeysPresent: [],
+      } as never).level,
+    ]);
+
+    expect(levels).toEqual(MONITORING_EVENTS.map((event) => [event, SUCCESSES.includes(event) ? 'info' : 'error']));
+    expect(levels.filter(([, level]) => level === 'info')).toHaveLength(SUCCESSES.length);
   });
 });
 

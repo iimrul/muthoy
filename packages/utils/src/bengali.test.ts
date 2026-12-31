@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   banglishFromBengali,
   hasBengaliScript,
@@ -39,6 +39,38 @@ describe('normalizeBengali', () => {
 
   it('keeps Bengali letters as Bengali — it is not the comparison key', () => {
     expect(hasBengaliScript(normalizeBengali(NAPA_BN))).toBe(true);
+  });
+
+  // Asking for the lower case of a language took a phone 8 ms at every call
+  // (Galaxy A04s, 2026-12-30), and a catalogue row is folded from 14 texts.
+  it('lowers the case without asking for a language', () => {
+    const askedForALanguage = vi.spyOn(String.prototype, 'toLocaleLowerCase');
+    try {
+      expect(normalizeBengali(`NAPA ${NAPA_BN}`)).toBe(`napa ${NAPA_BN}`);
+      expect(askedForALanguage).not.toHaveBeenCalled();
+    } finally {
+      askedForALanguage.mockRestore();
+    }
+  });
+
+  // The keys in the prepared catalogue file and in the shops' databases were
+  // made with the lower case of Bangla: they have to stay what they are.
+  it('gives every character the lower case that Bangla gives it', () => {
+    const unlike: string[] = [];
+    // No character from U+20000 on has a case.
+    for (let from = 0; from < 0x20000; from += 0x800) {
+      if (from >= 0xd800 && from < 0xe000) continue;
+      const points = Array.from({ length: 0x800 }, (_, at) => from + at);
+      // Between two letters, and at the end of a word: a Greek sigma differs there.
+      const text = points.map((point) => `a${String.fromCodePoint(point)}a ${String.fromCodePoint(point)}`).join(' ');
+      const asBangla = foldBengaliDigits(text.normalize('NFC').replace(/[\u200c\u200d]/g, ''))
+        .toLocaleLowerCase('bn')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (normalizeBengali(text) !== asBangla) unlike.push(from.toString(16));
+    }
+
+    expect(unlike).toEqual([]);
   });
 });
 

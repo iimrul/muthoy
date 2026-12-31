@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { sqlite } from './test/expo-sqlite';
+import { adapter, sqlite } from './test/expo-sqlite';
 
 const { db } = await import('./client');
 const schema = await import('./schema');
@@ -83,17 +83,43 @@ describe('Catalogue load from the file built into the app', () => {
     return records;
   }
 
-  function sha256Of(text: string): string {
-    return createHash('sha256').update(text, 'utf8').digest('hex');
+  const encoder = new TextEncoder();
+
+  function sha256Of(bytes: Uint8Array): string {
+    return createHash('sha256').update(bytes).digest('hex');
   }
 
-  /** A file as the app holds it: its text, and the manifest built beside it. */
-  function fileOf(text: string, source: string, sourceVersion: string, rows: number): LoadInput & { text: string } {
-    const sha256 = sha256Of(text);
+  /**
+   * The clock of nearly every load here stands still, so none of its turns
+   * ever ends: such a load rests only where a load always rests.
+   */
+  const standingClock = (): number => 0;
+
+  /** A clock that is a second further every time it is read: every turn is over at once. */
+  function hurriedClock(): () => number {
+    let time = 0;
+    return () => {
+      time += 1000;
+      return time;
+    };
+  }
+
+  /**
+   * A file as the app holds it: its bytes, and the manifest built beside
+   * them. The bytes are those of the text, unless a test hands in others.
+   */
+  function fileOf(
+    text: string,
+    source: string,
+    sourceVersion: string,
+    rows: number,
+    bytes: Uint8Array = encoder.encode(text),
+  ): LoadInput & { text: string } {
+    const sha256 = sha256Of(bytes);
     return {
       text,
       manifest: { source, sourceVersion, rows, sha256 },
-      readFile: () => Promise.resolve({ sha256, text }),
+      readFile: () => Promise.resolve({ sha256, bytes }),
     };
   }
 
@@ -102,7 +128,7 @@ describe('Catalogue load from the file built into the app', () => {
   }
 
   function load(file: LoadInput, extra: Partial<LoadInput> = {}): Promise<LoadResult> {
-    return loadBundledCatalog({ manifest: file.manifest, readFile: file.readFile, ...extra });
+    return loadBundledCatalog({ manifest: file.manifest, readFile: file.readFile, now: standingClock, ...extra });
   }
 
   function storedRows(source: string): StoredRow[] {
@@ -209,8 +235,10 @@ describe('Catalogue load from the file built into the app', () => {
       expect(progress).toEqual([[200, 450], [400, 450], [450, 450]]);
     });
 
-    it('gives the screen a turn after every write', () => {
-      expect(pauses).toBe(3);
+    it('gives the screen a turn after every write, and one more after each of the two times it has SQLite clear its log', () => {
+      // Three writes (200, 200 and 50 rows). The log is cleared in a turn of
+      // its own after each of the first two: medicine-catalog-load-turns.sqlite.test.ts.
+      expect(pauses).toBe(5);
     });
 
     it('takes its last step only after the turn that follows the last write', () => {
@@ -294,10 +322,13 @@ describe('Catalogue load from the file built into the app', () => {
       expect(storedRow('Qulox 9')?.source_version).toBe('1');
     });
 
-    it('loads the file again when the phone holds a row of this source under another version', async () => {
+    it.each([
+      ['an earlier', '0'],
+      ['a later', '2'],
+    ])('loads the file again when the phone holds a row of this source under %s version', async (_which, version) => {
       sqlite.exec(`INSERT INTO medicine_catalog
         (id, brand_name, search_key, source, source_version, row_checksum, created_at, updated_at)
-        VALUES ('stray-row-2', 'Wexlo 2', 'vexlo 2', 'load-first', '0', 'c',
+        VALUES ('stray-row-2', 'Wexlo 2', 'vexlo 2', 'load-first', '${version}', 'c',
                 '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`);
 
       const again = await load(file);
@@ -785,7 +816,10 @@ describe('Catalogue load from the file built into the app', () => {
     const refused: [string, string, () => LoadInput][] = [
       ['whose bytes have another SHA-256 than the app was built with', 'hash', () => ({
         manifest: next.manifest,
-        readFile: () => Promise.resolve({ sha256: sha256Of(`${next.text} `), text: `${next.text} ` }),
+        readFile: () => {
+          const bytes = encoder.encode(`${next.text} `);
+          return Promise.resolve({ sha256: sha256Of(bytes), bytes });
+        },
       })],
       ['whose header names another source', 'header', () => {
         const other = prepared('load-refuse-other', '2', nextRecords);
@@ -826,7 +860,7 @@ describe('Catalogue load from the file built into the app', () => {
       const before = JSON.stringify(storedRows('load-refuse'));
       const candidate = candidateOf();
 
-      const result = await loadBundledCatalog(candidate);
+      const result = await load(candidate);
 
       expect(result).toEqual({ status: 'refused', reason });
       expect(JSON.stringify(storedRows('load-refuse'))).toBe(before);
@@ -839,10 +873,60 @@ describe('Catalogue load from the file built into the app', () => {
       // second row, which lies between the first row and the next one looked at.
       const candidate = nextWith((line, index) => (index === 2 ? changedAfterItWasMade(line) : line));
 
-      const result = await loadBundledCatalog(candidate);
+      const result = await load(candidate);
 
       expect(result).toEqual({ status: 'loaded', rows: 60, resumedFrom: 0 });
       expect(storedRow('Vendra 102')?.generic_name).toBe('Dalim');
+    });
+  });
+
+  describe('a load on a phone whose clock says that every turn is over', () => {
+    it('lets whatever waited through the reading of the file go first, before it looks at the file', async () => {
+      const small = prepared('load-turn-read', '1', madeUp('Ostrel', 1, 5));
+      // The first row is refused, so no rest of the rows looked at is counted.
+      const changed = small.text.split('\n').map((line, index) => (index === 1 ? changedAfterItWasMade(line) : line));
+      const file = fileOf(changed.join('\n'), 'load-turn-read', '1', 5);
+      let rests = 0;
+
+      const result = await load(file, {
+        now: hurriedClock(),
+        pause: () => {
+          rests += 1;
+          return Promise.resolve();
+        },
+      });
+
+      expect(result).toEqual({ status: 'refused', reason: 'sample' });
+      // One before the ledger is asked for this file, and one after the file was read.
+      expect(rests).toBe(2);
+    });
+
+    it('rests after every row it looks at, before anything is written', async () => {
+      const file = prepared('load-turn-check', '1', madeUp('Tavrin', 1, 60));
+      let restsBeforeTheFirstWrite = 0;
+
+      const result = await load(file, {
+        now: hurriedClock(),
+        pause: () => {
+          // The first write of a load is the row of its ledger.
+          if (ledgerOf(file).length === 0) restsBeforeTheFirstWrite += 1;
+          return Promise.resolve();
+        },
+      });
+
+      expect(result).toEqual({ status: 'loaded', rows: 60, resumedFrom: 0 });
+      // One before the ledger is asked for this file, one after the file was
+      // read, and one after each of the 25 rows.
+      expect(restsBeforeTheFirstWrite).toBe(27);
+    });
+
+    it('stops without a word in the ledger when the rest it takes before the first write fails', async () => {
+      const file = prepared('load-turn-stop', '1', madeUp('Welmar', 1, 60));
+
+      await expect(load(file, { now: hurriedClock(), pause: stopped })).rejects.toThrow('stopped');
+
+      expect(ledgerOf(file)).toEqual([]);
+      expect(brandsOf('load-turn-stop')).toEqual([]);
     });
   });
 
@@ -877,6 +961,22 @@ describe('Catalogue load from the file built into the app', () => {
       expect(storedRow('Gomira 1')?.pack_size).toBe('kept');
       expect(brandsOf('load-badrow')).toHaveLength(200);
     });
+
+    it('takes a line whose bytes are not UTF-8 for a line that is not a row', async () => {
+      const text = prepared('load-badbytes', '1', madeUp('Hexoral', 1, 450)).text;
+      const bytes = encoder.encode(text);
+      // One byte inside line 309 becomes 0xff, which no UTF-8 holds.
+      const lineBegins = encoder.encode(text.split('\n').slice(0, 309).map((line) => `${line}\n`).join('')).length;
+      bytes[lineBegins + 5] = 0xff;
+      const unreadable = fileOf(text, 'load-badbytes', '1', 450, bytes);
+
+      const result = await load(unreadable);
+
+      expect(result).toEqual({ status: 'refused', reason: 'row' });
+      expect(brandsOf('load-badbytes')).toHaveLength(200);
+      expect(ledgerOf(unreadable)).toMatchObject([{ status: 'failed', row_count: 200, imported_rows: 200 }]);
+      expect(String(ledgerOf(unreadable)[0]?.error)).toContain('309');
+    });
   });
 
   it('does not call a load complete when the phone holds fewer rows than the file has lines, and takes no older row away', async () => {
@@ -890,7 +990,7 @@ describe('Catalogue load from the file built into the app', () => {
 
     // Its place goes back to the first row: the next load writes them all again.
     expect(ledgerOf(file)).toMatchObject([{ status: 'failed', row_count: 0, imported_rows: 0 }]);
-    // The rows of the older file went out in the last step and came back with it.
+    // The last step counts before it takes a row out, so the rows of the older file never left.
     expect(brandsOf('load-twice')).toEqual(['Lupren 1', 'Lupren 11', 'Lupren 12', 'Lupren 2']);
   });
 
@@ -914,6 +1014,169 @@ describe('Catalogue load from the file built into the app', () => {
     });
   });
 
+  describe('a start of the app on a phone that holds the catalogue', () => {
+    const file = prepared('load-start', '1', madeUp('Dorvex', 1, 450));
+
+    const isOfTheCatalogue = (question: string): boolean => /"medicine_catalog"/.test(question);
+
+    /**
+     * A load on a phone whose clock says that every turn is over, and what it
+     * asked of the database in one go: the questions before its first rest,
+     * those between two rests, and those after the last one.
+     */
+    async function questionsOfAStart(input: LoadInput): Promise<{ answer: LoadResult; inOneGo: string[][] }> {
+      const inOneGo: string[][] = [[]];
+      const prepareSync = adapter.prepareSync;
+      const prepare = vi.spyOn(adapter, 'prepareSync').mockImplementation((question) => {
+        const statement = prepareSync(question);
+        return {
+          ...statement,
+          executeSync: (values) => {
+            inOneGo.at(-1)?.push(question);
+            return statement.executeSync(values);
+          },
+        };
+      });
+      try {
+        const answer = await load(input, {
+          now: hurriedClock(),
+          pause: () => {
+            inOneGo.push([]);
+            return Promise.resolve();
+          },
+        });
+        return { answer, inOneGo };
+      } finally {
+        prepare.mockRestore();
+      }
+    }
+
+    it('asks the catalogue table only through its index, and reads no row of it', async () => {
+      await load(file);
+      const prepare = vi.spyOn(adapter, 'prepareSync');
+      let asked: string[] = [];
+      try {
+        expect(await load(file)).toEqual({ status: 'already-loaded' });
+        asked = prepare.mock.calls.map(([statement]) => statement);
+      } finally {
+        prepare.mockRestore();
+      }
+
+      // What SQLite would do for each thing that was asked. The ledger is
+      // another table (medicine_catalog_imports) and holds a handful of rows.
+      const steps = asked.flatMap((statement) =>
+        (sqlite.prepare(`EXPLAIN QUERY PLAN ${statement}`).all() as { detail: string }[]).map((step) => step.detail),
+      );
+      const ofTheCatalogue = steps.filter((detail) => /\bmedicine_catalog\b/.test(detail));
+
+      expect(ofTheCatalogue.length).toBeGreaterThan(0);
+      for (const detail of ofTheCatalogue) {
+        expect(detail).toMatch(/USING COVERING INDEX medicine_catalog_source_idx/);
+      }
+      // The index has the rows of a version in the order of their numbers, so nothing is sorted.
+      expect(steps.filter((detail) => /TEMP B-TREE/.test(detail))).toEqual([]);
+    });
+
+    it('gives way before its first question, and again before it looks at the catalogue, when the time of a turn is used', async () => {
+      const { answer, inOneGo } = await questionsOfAStart(file);
+
+      expect(answer).toEqual({ status: 'already-loaded' });
+      // Two questions to the ledger, then those to the index of the catalogue:
+      // is there a row of another version, how many are there of this one, and
+      // are there more after those.
+      expect(inOneGo.map((questions) => questions.map(isOfTheCatalogue))).toEqual([[], [false, false], [true, true], [true]]);
+    });
+
+    it('asks in words that are written already: it does not wake the query builder for them', async () => {
+      // The first use of the builder in a process is most of what these small
+      // questions would cost a phone, and a start of the app is when it is first used.
+      const select = vi.spyOn(db, 'select');
+      try {
+        expect(await load(file)).toEqual({ status: 'already-loaded' });
+        expect(select).not.toHaveBeenCalled();
+      } finally {
+        select.mockRestore();
+      }
+    });
+
+    it('loads the file again when another load of its source began in the same millisecond', async () => {
+      const began = String(ledgerOf(file)[0]?.started_at);
+      sqlite
+        .prepare(`INSERT INTO medicine_catalog_imports
+                    (id, source, source_version, file_checksum, row_count, imported_rows, status, started_at)
+                  VALUES ('load-start-other', 'load-start', '1', 'another file', 0, 0, 'failed', ?)`)
+        .run(began);
+
+      expect(await load(file)).toEqual({ status: 'loaded', rows: 450, resumedFrom: 0 });
+      // The load that followed began after both, so it is the one that counts from now on.
+      expect(await load(file)).toEqual({ status: 'already-loaded' });
+    });
+
+    describe('that has more rows than one window of the count', () => {
+      // Two windows that are full to their last row, and nothing after them.
+      const long = prepared('load-start-long', '1', madeUp('Kelvora', 1, 4000));
+
+      it('counts them a window at a time and gives way between two windows', async () => {
+        await load(long);
+
+        const { answer, inOneGo } = await questionsOfAStart(long);
+
+        expect(answer).toEqual({ status: 'already-loaded' });
+        const counted = inOneGo.map((questions) => questions.filter(isOfTheCatalogue).length);
+        // The question about other versions goes with the first window, and the
+        // third window is the one that finds no row any more.
+        expect(counted).toEqual([0, 0, 2, 1, 1]);
+      });
+
+      it('sees that a row of the last window went missing, and loads the file again', async () => {
+        const lastRow = sqlite
+          .prepare(`SELECT max(rowid) AS at FROM medicine_catalog WHERE source = 'load-start-long'`)
+          .get() as { at: number };
+        // Under another source it is no row of this one any more.
+        sqlite.prepare(`UPDATE medicine_catalog SET source = 'load-start-gone' WHERE rowid = ?`).run(lastRow.at);
+
+        expect(await load(long)).toEqual({ status: 'loaded', rows: 4000, resumedFrom: 0 });
+        expect(await load(long)).toEqual({ status: 'already-loaded' });
+      });
+    });
+  });
+
+  it('gives a load a later time than every earlier load of its source, also when the clock of the phone was set back', async () => {
+    const first = prepared('load-clock', '1', madeUp('Zentar', 1, 4));
+    const second = prepared('load-clock', '2', madeUp('Zentar', 3, 6));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-03-01T10:00:00.000Z'));
+      await load(first);
+      vi.setSystemTime(new Date('2027-03-01T09:00:00.000Z'));
+      await load(second);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(ledgerOf(first)[0]?.started_at).toBe('2027-03-01T10:00:00.000Z');
+    expect(ledgerOf(second)[0]?.started_at).toBe('2027-03-01T10:00:00.001Z');
+    expect(storedRows('load-clock').map((row) => row.updated_at)).toEqual(new Array(4).fill('2027-03-01T10:00:00.001Z'));
+    expect(brandsOf('load-clock')).toEqual(['Zentar 3', 'Zentar 4', 'Zentar 5', 'Zentar 6']);
+    // The file that was loaded last is the one the phone holds, at every start after it.
+    expect(await load(second)).toEqual({ status: 'already-loaded' });
+  });
+
+  it('begins a stopped load again from its first row once another file of its source was loaded after it', async () => {
+    const overtaken = prepared('load-overtaken', '1', madeUp('Mivran', 1, 450));
+    const other = prepared('load-overtaken', '2', madeUp('Mivran', 501, 503));
+    await expect(load(overtaken, { pause: stopped })).rejects.toThrow('stopped');
+    await load(other);
+    // The other file took the 200 rows of the stopped load away in its last step.
+    expect(brandsOf('load-overtaken')).toHaveLength(3);
+
+    const result = await load(overtaken);
+
+    expect(result).toEqual({ status: 'loaded', rows: 450, resumedFrom: 0 });
+    expect(brandsOf('load-overtaken')).toEqual(madeUp('Mivran', 1, 450).map((record) => record.brandName).sort());
+    expect(ledgerOf(overtaken)).toMatchObject([{ status: 'completed', row_count: 450, imported_rows: 450, error: null }]);
+  });
+
   it('runs one load at a time: a call made while a load is at work gets the answer of that load', async () => {
     const file = prepared('load-once', '1', madeUp('Fintrel', 1, 3));
     let reads = 0;
@@ -921,12 +1184,12 @@ describe('Catalogue load from the file built into the app', () => {
     const readFile: LoadInput['readFile'] = () => {
       reads += 1;
       return new Promise((resolveFile) => {
-        handOver = () => resolveFile({ sha256: file.manifest.sha256, text: file.text });
+        handOver = () => resolveFile({ sha256: file.manifest.sha256, bytes: encoder.encode(file.text) });
       });
     };
 
-    const first = loadBundledCatalog({ manifest: file.manifest, readFile });
-    const second = loadBundledCatalog({ manifest: file.manifest, readFile });
+    const first = loadBundledCatalog({ manifest: file.manifest, readFile, now: standingClock });
+    const second = loadBundledCatalog({ manifest: file.manifest, readFile, now: standingClock });
     await new Promise((resolveTurn) => setTimeout(resolveTurn, 0));
     handOver?.();
     const [firstAnswer, secondAnswer] = await Promise.all([first, second]);
