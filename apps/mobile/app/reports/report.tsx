@@ -4,6 +4,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import { asPaisa } from '@muthoy/types';
 import { AccessDenied } from '../../components/ui/AccessDenied';
+import { HeaderIconButton } from '../../components/ui/HeaderIconButton';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import { DateField } from '../../components/ui/DateField';
 import { DonutChart, TrendChart } from '../../components/reports/ReportCharts';
@@ -20,14 +21,6 @@ import { useBillingAccountId } from '../../state/useBillingAccountId';
 import { useMultiShopAccess } from '../../state/useMultiShopAccess';
 import { hasNetworkConnection } from '../../sync/connectivity';
 import { refreshShopSummaries } from '../../sync/multiShop';
-
-function ActionIcon({ name, label, onPress }: { name: 'download' | 'share-2'; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} className="h-10 w-10 items-center justify-center rounded-full active:bg-white">
-      <Feather name={name} size={20} color="#059669" />
-    </Pressable>
-  );
-}
 
 export default function ReportScreen() {
   const { locale, formatMoney, formatNumber, t } = useI18n(); const bn = locale === 'bn';
@@ -115,7 +108,7 @@ export default function ReportScreen() {
   return (
     <View className="flex-1 bg-brand-softGreen">
       <StandardHeader title={bn ? 'রিপোর্ট' : 'Report'} onBackPress={() => router.back()} rightAccessory={canExternalize ? (
-        <View className="flex-row"><ActionIcon name="download" label={exporting ? 'Exporting' : 'Download'} onPress={() => { if (!exporting) void download(); }} /><ActionIcon name="share-2" label="Share" onPress={() => { if (!exporting) void share(); }} /></View>
+        <View className="flex-row gap-2"><HeaderIconButton icon="download" label={exporting ? 'Exporting' : 'Download'} onPress={() => { if (!exporting) void download(); }} /><HeaderIconButton icon="share-2" label="Share" onPress={() => { if (!exporting) void share(); }} /></View>
       ) : null} />
       <ScrollView contentContainerClassName="gap-4 p-4 pb-8" keyboardShouldPersistTaps="handled">
         <View className="gap-4 rounded-3xl bg-white p-5">

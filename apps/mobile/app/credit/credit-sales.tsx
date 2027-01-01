@@ -14,6 +14,7 @@ import { formatMoney } from '@muthoy/utils';
 import { FormField } from '../../components/forms/FormField';
 import { PaymentSheet } from '../../components/credit/PaymentSheet';
 import { AccessDenied } from '../../components/ui/AccessDenied';
+import { HeaderIconButton } from '../../components/ui/HeaderIconButton';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import {
   CUSTOMER_LIST_PAGE_SIZE,
@@ -209,18 +210,14 @@ export default function CreditSalesScreen() {
         onSyncPress={() => void handleSync()}
         syncing={isSyncing}
         rightAccessory={
-          <View className="flex-row items-center gap-1">
-            {lastSynced && !isSyncing ? <View className="h-2 w-2 rounded-full bg-brand-green" /> : null}
+          <View className="flex-row items-center gap-2">
+            {lastSynced && !isSyncing ? <View className="h-2 w-2 rounded-full bg-white" /> : null}
             {canManage ? (
-              <Pressable
+              <HeaderIconButton
+                icon={isAdding ? 'x' : 'plus'}
+                label="Add customer"
                 onPress={() => setIsAdding((current) => !current)}
-                accessibilityRole="button"
-                accessibilityLabel="Add customer"
-                hitSlop={8}
-                className="h-10 w-10 items-center justify-center"
-              >
-                <Text className="font-sans-bold text-xl text-brand-green">{isAdding ? '✕' : '+'}</Text>
-              </Pressable>
+              />
             ) : null}
           </View>
         }

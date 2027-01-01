@@ -5,6 +5,7 @@ import { ZERO_PAISA, type Paisa } from '@muthoy/types';
 import { formatMoney } from '@muthoy/utils';
 import { PaymentSheet } from '../../components/credit/PaymentSheet';
 import { AccessDenied } from '../../components/ui/AccessDenied';
+import { DarkStatusStrip } from '../../components/ui/DarkStatusStrip';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import {
   collectPayment,
@@ -218,6 +219,7 @@ export default function CustomerDetailScreen() {
   if (!customerId) {
     return (
       <View className="flex-1 items-center justify-center bg-brand-softGreen p-6">
+        <DarkStatusStrip />
         <Text className="font-sans text-base text-error">{t('customerMissingLabel')}</Text>
       </View>
     );

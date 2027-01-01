@@ -24,20 +24,20 @@ export function DashboardSkeleton({ topInset, label }: DashboardSkeletonProps) {
       accessibilityState={{ busy: true }}
     >
       <View
-        className="flex-row items-center gap-3 bg-auth-heroEnd px-4"
-        style={{ elevation: 4, paddingTop: topInset, height: 56 + topInset }}
+        className="flex-row items-center gap-3 bg-brand-deepGreen px-4"
+        style={{ paddingTop: topInset, height: 60 + topInset }}
       >
-        <View className="h-9 w-9" />
-        <Text className="font-sans-extrabold text-base uppercase tracking-wide text-white">MUTHOY</Text>
+        <View className="h-10 w-10 rounded-[13px] bg-secure-accent" />
+        <Text className="font-sans-extrabold text-[20px] leading-7 text-white">Muthoy</Text>
       </View>
-      <View className="rounded-b-[18px] bg-auth-heroEnd pb-20 pt-6">
+      <View className="rounded-b-[32px] bg-brand-deepGreen pb-20 pt-4">
         <View className="mb-6 gap-2 px-4">
           <View className="h-5 w-48 rounded-md bg-white/20" />
           <View className="h-3 w-28 rounded-md bg-white/15" />
         </View>
         <View className="flex-row gap-3 overflow-hidden px-4 pb-2">
           {KPI_WIDTHS.map((width) => (
-            <View key={width} className={`h-[88px] rounded-xl border border-white/20 bg-brand-deepGreen ${width}`} />
+            <View key={width} className={`h-[88px] rounded-xl border border-white/15 bg-secure-accent ${width}`} />
           ))}
         </View>
       </View>

@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { ACCESS_DENIED_MESSAGE } from '../../domain/permissions';
 import { useI18n } from '../../state/localeStore';
+import { DarkStatusStrip } from './DarkStatusStrip';
 
 // AccessDenied — what a guarded route renders for a role that does not have
 // it (Volume 0 Day 11 checklist: "A Staff-role login cannot access owner-only
@@ -24,6 +25,7 @@ export function AccessDenied({ message = ACCESS_DENIED_MESSAGE, homeHref }: Acce
   const displayedMessage = message === ACCESS_DENIED_MESSAGE ? t('accessDenied') : message;
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-brand-softGreen p-6">
+      <DarkStatusStrip />
       <Text className="text-center font-sans-semibold text-base text-error">{displayedMessage}</Text>
       <Text className="text-center font-sans text-sm text-midGray">
         {t('askOwner')}

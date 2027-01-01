@@ -8,6 +8,7 @@ import { AccessDenied } from '../../components/ui/AccessDenied';
 import { PremiumLock } from '../../components/ui/PremiumLock';
 import { listOwnerShops, readShopSummaries, subscribeCommercialCache } from '../../db/commercial';
 import { currentBusinessDate } from '../../db/cash';
+import { DarkStatusStrip } from '../../components/ui/DarkStatusStrip';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import { useI18n } from '../../state/localeStore';
 import { useSessionStore } from '../../state/sessionStore';
@@ -63,8 +64,8 @@ export default function MultiShopScreen() {
     return subscribeCommercialCache(() => { void load(); });
   }, [authorized, load]);
   if (!session || session.role !== 'owner') return <AccessDenied />;
-  if (access.loading) return <View className="flex-1 items-center justify-center bg-brand-softGreen"><ActivityIndicator color="#059669" /></View>;
-  if (!access.entitled) return <PremiumLock feature="multi_shop" />;
+  if (access.loading) return <View className="flex-1 items-center justify-center bg-brand-softGreen"><DarkStatusStrip /><ActivityIndicator color="#059669" /></View>;
+  if (!access.entitled) return <View className="flex-1"><PremiumLock feature="multi_shop" /><DarkStatusStrip /></View>;
   const visibleItems = loadedBillingAccountId === billingAccountId ? items : [];
   const accountChanging = Boolean(billingAccountId && loadedBillingAccountId !== billingAccountId);
   const active = visibleItems.filter((item) => !item.archivedAt);

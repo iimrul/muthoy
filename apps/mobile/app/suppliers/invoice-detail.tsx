@@ -6,6 +6,7 @@ import { ZERO_PAISA } from '@muthoy/types';
 import { formatMoney } from '@muthoy/utils';
 import { AccessDenied } from '../../components/ui/AccessDenied';
 import { showToast } from '../../components/ui/Toast';
+import { DarkStatusStrip } from '../../components/ui/DarkStatusStrip';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import { PurchaseReturnSheet } from '../../components/suppliers/PurchaseReturnSheet';
 import {
@@ -128,6 +129,7 @@ export default function InvoiceDetailScreen() {
   if (!purchaseId) {
     return (
       <View className="flex-1 items-center justify-center bg-brand-softGreen p-6">
+        <DarkStatusStrip />
         <Text className="font-sans text-base text-error">{t('invoiceMissingLabel')}</Text>
       </View>
     );

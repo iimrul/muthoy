@@ -11,6 +11,7 @@ import { router, useFocusEffect } from "expo-router";
 import { formatMoney } from "@muthoy/utils";
 import { fromTaka } from "@muthoy/types";
 import { openingCashFormSchema, hasExcessMoneyDecimals, moneyDraftValue } from "@muthoy/validation";
+import { HeaderIconButton } from "../ui/HeaderIconButton";
 import { LanguageToggle } from "../ui/LanguageToggle";
 import { DashboardLoadState } from "./DashboardLoadState";
 import {
@@ -240,7 +241,7 @@ export function ManagerDashboard() {
   return (
     <View className="flex-1 bg-brand-softGreen">
       <ScrollView contentContainerClassName="gap-4 p-4 pb-8">
-        <View className="-m-4 mb-0 gap-2 bg-brand-green p-5 pb-8" style={{ paddingTop: topInset + 20 }}>
+        <View className="-m-4 mb-0 gap-2 rounded-b-[32px] bg-brand-deepGreen p-5 pb-8" style={{ paddingTop: topInset + 20 }}>
           <View className="flex-row items-start justify-between">
             <View className="flex-1">
               <Text className="font-sans text-xs text-white/80">
@@ -254,13 +255,13 @@ export function ManagerDashboard() {
               </Text>
             </View>
             <View className="flex-row items-center gap-2">
-              <Pressable onPress={() => router.push("/notifications")}>
-                <Text className="text-xl text-white">
-                  🔔
-                  {formatUnreadBadge(unread, formatNumber)}
-                </Text>
-              </Pressable>
-              <LanguageToggle />
+              <HeaderIconButton
+                icon="bell"
+                label={`${t("notifications")}${unread > 0 ? ` ${formatNumber(unread)}` : ""}`}
+                onPress={() => router.push("/notifications")}
+                badge={unread > 0 ? formatUnreadBadge(unread, formatNumber) : null}
+              />
+              <LanguageToggle tone="header" />
             </View>
           </View>
         </View>

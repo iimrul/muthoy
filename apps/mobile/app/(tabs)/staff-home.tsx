@@ -5,6 +5,7 @@ import { useFocusRefresh } from "../../navigation/useFocusRefresh";
 import { formatMoney } from "@muthoy/utils";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
+import { HeaderIconButton } from "../../components/ui/HeaderIconButton";
 import { LanguageToggle } from "../../components/ui/LanguageToggle";
 import { AccessDenied } from "../../components/ui/AccessDenied";
 import { DashboardLoadState } from "../../components/staff/DashboardLoadState";
@@ -288,7 +289,7 @@ export default function StaffHomeScreen() {
     <View className="flex-1" style={styles.canvas}>
       <ScrollView contentContainerClassName="pb-8">
         {/* Brand hero — the owner dashboard's green, rounded at the foot. */}
-        <View className="rounded-b-[18px] bg-auth-heroEnd px-5 pb-20" style={{ paddingTop: topInset + 20 }}>
+        <View className="rounded-b-[32px] bg-brand-deepGreen px-5 pb-20" style={{ paddingTop: topInset + 20 }}>
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <Text className="font-sans text-xs text-white/80">{t("welcomeBack")}</Text>
@@ -304,21 +305,14 @@ export default function StaffHomeScreen() {
                 </Text>
               </View>
             </View>
-            <View className="flex-row items-center gap-1">
-              <Pressable
+            <View className="flex-row items-center gap-2">
+              <HeaderIconButton
+                icon="bell"
+                label={`${t("notifications")}${unreadLabel ? ` ${unreadLabel}` : ""}`}
                 onPress={() => router.push("/notifications")}
-                accessibilityRole="button"
-                accessibilityLabel={`${t("notifications")}${unreadLabel ? ` ${unreadLabel}` : ""}`}
-                className="h-11 w-11 items-center justify-center rounded-full bg-white/15 active:bg-white/25"
-              >
-                <Feather name="bell" size={18} color={colors.white} />
-                {unreadLabel ? (
-                  <View className="absolute right-1 top-1 min-w-[18px] items-center rounded-full bg-error px-1">
-                    <Text className="font-sans-bold text-[12px] text-white">{unreadLabel}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
-              <LanguageToggle onDark />
+                badge={unreadLabel}
+              />
+              <LanguageToggle tone="header" />
             </View>
           </View>
         </View>

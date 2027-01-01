@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createElement, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -140,7 +140,7 @@ vi.mock("../state/sessionStore", () => ({
 }));
 
 const { StatusBar: awaitedStatusBar } = await import("react-native");
-const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_RISE, SCAN_PULSE_REACH, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT } = await import(
+const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_RISE, SCAN_PULSE_REACH, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT, LIGHT_STATUS_ROUTES } = await import(
   "../components/navigation/AppNavigationShell"
 );
 const { act } = await import("@testing-library/react");
@@ -247,13 +247,39 @@ afterEach(() => {
 describe("status icons follow the header surface", () => {
   it.each([
     ["/staff-home", "light-content"],
-    ["/inventory", "dark-content"],
+    ["/inventory", "light-content"],
+    ["/settings/settings", "light-content"],
+    ["/sale/confirmation", "dark-content"],
+    ["/pin-login", "dark-content"],
     ["/dashboard", "light-content"],
     ["/role-select", "light-content"],
   ])("uses %s: %s", (pathname, style) => {
     route.pathname = pathname!;
     render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
     expect(awaitedStatusBar.setBarStyle).toHaveBeenLastCalledWith(style);
+  });
+});
+
+describe("every dark-green header has white status icons", () => {
+  const screens = readdirSync("apps/mobile/app", { recursive: true, encoding: "utf8" })
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => file.endsWith(".tsx") && !file.startsWith("(auth)/"))
+    .filter((file) => readFileSync(`apps/mobile/app/${file}`, "utf8").includes("<StandardHeader"))
+    .map((file) => "/" + file.replace("(tabs)/", "").replace(/\.tsx$/, ""));
+  it("lists exactly the screens that draw the header, plus three with their own dark top", () => {
+    const ownDarkTop = ["/role-select", "/dashboard", "/staff-home"];
+    expect(screens.length).toBeGreaterThan(30);
+    expect([...LIGHT_STATUS_ROUTES].sort()).toEqual([...screens, ...ownDarkTop].sort());
+  });
+  it.each([
+    ["components/ui/AccessDenied.tsx", 1],
+    ["components/navigation/NavigationBoundary.tsx", 2],
+    ["app/settings/multi-shop.tsx", 2],
+    ["app/credit/customer-detail.tsx", 1],
+    ["app/suppliers/detail.tsx", 1],
+    ["app/suppliers/invoice-detail.tsx", 1],
+  ])("%s keeps green behind the clock on its light stand-in views", (file, count) => {
+    expect(readFileSync(`apps/mobile/${file}`, "utf8").split("<DarkStatusStrip />")).toHaveLength(count + 1);
   });
 });
 

@@ -26,6 +26,7 @@ import { PreviousDaySummaryModal } from "../../components/cash/PreviousDaySummar
 import { AccessDenied } from "../../components/ui/AccessDenied";
 import { DashboardLoadState } from "../../components/staff/DashboardLoadState";
 import { DashboardSkeleton } from "../../components/dashboard/DashboardSkeleton";
+import { HEADER_BUTTON_CLASS } from "../../components/ui/HeaderIconButton";
 import { LanguageToggle } from "../../components/ui/LanguageToggle";
 import { PlanBadge } from "../../components/ui/PlanBadge";
 import { TrialBanner } from "../../components/ui/TrialBanner";
@@ -437,30 +438,30 @@ export default function MorningDashboardScreen() {
     <View className="flex-1 bg-[#F5F5F5]">
         {/* Header */}
         <View
-          className="flex-row items-center justify-between bg-auth-heroEnd px-4"
-          style={{ elevation: 4, paddingTop: topInset, height: 56 + topInset }}
+          className="flex-row items-center justify-between bg-brand-deepGreen px-4"
+          style={{ paddingTop: topInset, height: 60 + topInset }}
         >
           <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => setMenuOpen(true)}
               accessibilityRole="button"
               accessibilityLabel={t("menu")}
-              className="h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
+              className={HEADER_BUTTON_CLASS}
             >
               <Feather name="menu" size={20} color="#FFFFFF" />
             </Pressable>
-            <Text className="font-sans-extrabold text-base uppercase tracking-wide text-white">
-              MUTHOY
+            <Text className="font-sans-extrabold text-[20px] leading-7 text-white">
+              Muthoy
             </Text>
           </View>
-          <View className="flex-row items-center gap-1">
+          <View className="flex-row items-center gap-2">
             <Pressable
               disabled={isSyncing}
               onPress={() => void handleSync()}
               accessibilityRole="button"
               accessibilityState={{ disabled: isSyncing }}
               accessibilityLabel={`${syncButtonLabel(t, liveSync)}. ${lastSyncedAt ? `${t("lastSynced")} ${formatTime(lastSyncedAt)}` : t("notSyncedYet")}`}
-              className="relative h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
+              className={HEADER_BUTTON_CLASS}
             >
               {isSyncing ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
@@ -475,18 +476,18 @@ export default function MorningDashboardScreen() {
               onPress={() => router.push("/notifications")}
               accessibilityRole="button"
               accessibilityLabel={`${t("notifications")} ${unread > 0 ? formatNumber(unread) : ""}`}
-              className="relative h-9 w-9 flex-row items-center justify-center rounded-full active:bg-white/10"
+              className={HEADER_BUTTON_CLASS}
             >
               <Feather name="bell" size={18} color="#FFFFFF" />
               {unread > 0 ? (
-                <View className="absolute -top-2 right-0 min-w-4 items-center rounded-full bg-error px-1">
+                <View className="absolute -right-2 -top-2 min-w-4 items-center rounded-full bg-error px-1">
                   <Text className="font-sans-bold text-[12px] text-white">
                     {formatUnreadBadge(unread, formatNumber)}
                   </Text>
                 </View>
               ) : null}
             </Pressable>
-            <LanguageToggle onDark />
+            <LanguageToggle tone="header" />
           </View>
         </View>
 
@@ -495,7 +496,7 @@ export default function MorningDashboardScreen() {
             Prototype MorningDashboard order — the badge sits inline with the
             greeting and the shop pill sits under the date, both inside the
             green hero. */}
-        <View className="rounded-b-[18px] bg-auth-heroEnd pb-20 pt-6">
+        <View className="rounded-b-[32px] bg-brand-deepGreen pb-20 pt-4">
           <View className="mb-6 px-4">
             <View className="flex-row flex-wrap items-center gap-2">
               <Text className="font-sans-bold text-lg text-white">

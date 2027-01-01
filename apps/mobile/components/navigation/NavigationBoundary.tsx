@@ -22,6 +22,7 @@ import { useI18n } from "../../state/localeStore";
 import { useSessionStore } from "../../state/sessionStore";
 import { usePlan } from "../../state/usePlan";
 import { PremiumLock } from "../ui/PremiumLock";
+import { DarkStatusStrip } from "../ui/DarkStatusStrip";
 import { premiumAccessStatus, type PremiumFeature } from "../../domain/entitlements";
 
 export function premiumFeatureForPath(pathname: string): PremiumFeature | null {
@@ -167,11 +168,13 @@ export function NavigationBoundary({ children }: { children: ReactNode }) {
           className="items-center justify-center bg-brand-softGreen"
         >
           <ActivityIndicator color="#059669" />
+          <DarkStatusStrip />
         </View>
       ) : null}
       {premiumStatus === "locked" && premiumFeature ? (
         <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
           <PremiumLock feature={premiumFeature} />
+          <DarkStatusStrip />
         </View>
       ) : null}
     </View>
