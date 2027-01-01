@@ -8271,3 +8271,21 @@ it was refused for good.
   for a second. The database lets one of them go first, and the other phone sends it again.
 - The other faults of the entry above still wait: the refused new batch, the changed price, "keep
   mine", a clock that is ahead, the archived batch.
+
+## 2027-01-01 — The app's header is deep green on every page
+
+The founder did not like the header and asked for demos. From three drawn ones he chose the look of the third, with the old layout and without its capsule picture. He approved the home screen on his phone first, then asked for the inner pages, saw them on his phone and said to merge.
+
+### What changed
+- Header surface `#065F46` with a rounded foot, square buttons in `#0B7658`, the page name on the left in bold white, one language button that names the other language. It replaces the green hero `#047857` on the home screens and the soft-green header on about 40 inner pages.
+- One shared button, `HeaderIconButton`. Every page that uses `StandardHeader` follows by itself.
+- The phone's clock and battery icons are white on these pages. The list is `components/navigation/statusBarRoutes.ts`; a test compares it with the screens that draw the header, so a new page cannot be forgotten.
+- The cards on the owner's home are one shade lighter, or they would vanish into the new surface.
+
+### What did not change
+- Everything below the header, the sign-in and PIN screens, the scanner and the More menu. Those last two are windows of their own, where the phone keeps dark icons, so their white strip stays.
+- No database, sync or money code. The production app gets this only with a new build, which needs the founder's permission.
+
+### How it was checked
+- On the founder's phone in the DEV app: home and 13 inner pages in Bangla, the scanner and the More menu.
+- Not seen on a phone: the staff and manager homes, and the inner pages in English.

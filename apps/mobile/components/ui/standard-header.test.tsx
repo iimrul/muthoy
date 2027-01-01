@@ -54,6 +54,19 @@ const { useLocaleStore } = await import("../../state/localeStore");
 beforeEach(() => useLocaleStore.setState({ locale: "en" }));
 afterEach(cleanup);
 
+describe("the header's one language button", () => {
+  it("names the other language and switches to it", async () => {
+    const { LanguageToggle } =
+      await vi.importActual<typeof import("./LanguageToggle")>("./LanguageToggle");
+    render(createElement(LanguageToggle, { tone: "header" }));
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByText("বাং"));
+    expect(useLocaleStore.getState().locale).toBe("bn");
+    fireEvent.click(screen.getByText("ENG"));
+    expect(useLocaleStore.getState().locale).toBe("en");
+  });
+});
+
 describe("shared Android screen chrome", () => {
   it("owns a real nonzero top inset once and keeps header actions usable", () => {
     const back = vi.fn(),
@@ -72,7 +85,7 @@ describe("shared Android screen chrome", () => {
       ),
     );
     expect((container.firstElementChild as HTMLElement).style.paddingTop).toBe(
-      "40px",
+      "34px",
     );
     expect(
       screen.getByText("Long inventory title").getAttribute("data-lines"),
@@ -93,7 +106,7 @@ describe("shared Android screen chrome", () => {
       ),
     );
     expect((container.firstElementChild as HTMLElement).style.paddingTop).toBe(
-      "16px",
+      "10px",
     );
   });
   it("uses explicit input colors while preserving typed text and deliberate overrides", () => {

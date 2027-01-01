@@ -1,4 +1,6 @@
+import { useContext } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
 import { ACCESS_DENIED_MESSAGE } from '../../domain/permissions';
 import { useI18n } from '../../state/localeStore';
@@ -21,9 +23,12 @@ export interface AccessDeniedProps {
 
 export function AccessDenied({ message = ACCESS_DENIED_MESSAGE, homeHref }: AccessDeniedProps) {
   const { t } = useI18n();
+  const topInset = useContext(SafeAreaInsetsContext)?.top ?? 0;
   const displayedMessage = message === ACCESS_DENIED_MESSAGE ? t('accessDenied') : message;
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-brand-softGreen p-6">
+      {/* The page this replaces has a dark header, so the clock is white here too. */}
+      <View pointerEvents="none" className="absolute left-0 right-0 top-0 bg-brand-deepGreen" style={{ height: topInset }} />
       <Text className="text-center font-sans-semibold text-base text-error">{displayedMessage}</Text>
       <Text className="text-center font-sans text-sm text-midGray">
         {t('askOwner')}

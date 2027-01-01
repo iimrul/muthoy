@@ -14,6 +14,7 @@ import { formatMoney } from '@muthoy/utils';
 import { FormField } from '../../components/forms/FormField';
 import { SupplierPaymentSheet } from '../../components/suppliers/SupplierPaymentSheet';
 import { AccessDenied } from '../../components/ui/AccessDenied';
+import { HeaderIconButton } from '../../components/ui/HeaderIconButton';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import { listPurchasesForSupplier, type PurchaseListRow } from '../../db/purchases';
 import { listPurchaseReturnsForPurchase, type PurchaseReturnHistoryRow } from '../../db/purchaseReturns';
@@ -241,9 +242,7 @@ export default function SupplierDetailScreen() {
         title={detail?.supplier.name ?? t('supplierLabel')}
         onBackPress={() => router.back()}
         rightAccessory={
-          <Pressable onPress={() => setIsEditing(true)} accessibilityRole="button" accessibilityLabel={t('editSupplierLabel')} hitSlop={8} className="h-10 w-10 items-center justify-center">
-            <Text className="font-sans-bold text-lg text-brand-green">✎</Text>
-          </Pressable>
+          <HeaderIconButton icon="edit-2" label={t('editSupplierLabel')} onPress={() => setIsEditing(true)} />
         }
       />
       <ScrollView contentContainerClassName="gap-4 p-4">
