@@ -9749,3 +9749,66 @@ This is the check that the entry above left open. The founder's "হ্যাঁ
 - **CLAUDE.md check.** Rule 16: DEV first, then the production build that the founder had
   approved for a good result; no Production database or function step. Rule 13: the two things
   seen on the way are named, not fixed. Rule 10: no database, sync or money code was changed.
+
+## 2027-01-01 (afternoon) — The production app with the medicine catalogue is on the founder's phone: the list in after 64 seconds, no piece over 0.1 s, the shop's data kept; why the open app never rests is found
+
+The founder's word, 2027-01-01: "হ্যাঁ বসাও". It answers the first of the three questions put
+to him. The other two (the fix of "Restore from server", the check for free room) stay open.
+
+- **Before it.** The phone lay on its home screen and the production app was not running. The
+  old app was opened once more first: signed in, the cart empty, and its Home said that every
+  change had reached the server.
+- **The install.** `adb install -r` at 13:17 over `afb0dff`. The file on the phone has the
+  SHA-256 of the checked one (`c45ce5d3…`), the date of the first install is unchanged, the
+  shop is signed in as before and nothing waits to be sent. The DEV app on that phone was not
+  touched. The way back is the same step with the old file.
+- **Its first start, measured like the DEV app's that morning** (the phone's own recorder, one
+  start, nobody touching the phone; pieces counted from second 15 on, as there):
+
+  | | built DEV app | production app |
+  |---|---|---|
+  | the whole load | 63 s (in by the 69th second after opening) | 64 s (in by the 74th) |
+  | one piece | usually 24 ms, 99 of 100 under 54 | usually 24 ms, 99 of 100 under 47 |
+  | the longest piece | 88 ms (21 working, 67 waiting for the storage) | 98.5 ms (23 working, 74 waiting for the storage) |
+  | pieces over 100 ms | 0 of 1,622 | 0 of 1,765 |
+
+  The line of 0.1 second is met by a hair. What made the longest piece long was the phone's
+  storage, so a phone with slower storage can go over it. The app's own opening holds it far
+  longer, as in the DEV app: 990, 153, 380, 241 and 292 ms before the rows begin, then
+  1,003 + 585 ms and five of 95 to 250 ms among the first rows.
+- **Its second start:** the same kind of opening (990, 316, 231, 980 and 153 ms), then silence
+  from second 10 on. The list is not read in again. No crash in either start.
+- **The search:** "napa" in Add Medicine gives Napa with generic, maker, strength and form.
+  Nothing was chosen, added or sold in the production app.
+- **Without internet** (the plan's step 8 and the provenance document's condition 4): on an
+  emulator, the built DEV app, airplane mode on before the app was opened. "sergel" was found
+  and the chosen row filled in name, generic, maker and strength; nothing was saved. At the
+  first of five typings by machine the first letter stood in the field twice ("ssergel"). The
+  four after it, by single letters and all at once, were right. It is put down to the slow
+  emulator, not proven.
+- **Why the open app never rests: the pulse of the SCAN button.** On one screen of the
+  production app, nobody touching it: 58.1 pictures a second while the bottom bar is there,
+  2.0 with the keyboard open, when the bar is not drawn (the two are the blinking cursor).
+  The only endless movement in that bar is the pulse
+  (`components/navigation/AppNavigationShell.tsx`, `Animated.loop`, since 2026-08-30). While it
+  runs, the screen thread is busy about 48 % and the drawing thread about 34 % of one processor
+  of eight; how much of that ends without it, and what it means for the battery, is not
+  measured. Nothing is changed: how the button looks is the founder's choice.
+- **Documents.** `docs/plans/medicine-catalog-provenance.md` no longer says that no rows ship: its
+  new section 7 names the source, the hashes, the rules, the counts, and which of its four
+  conditions hold (the licence does not). The ledger's four B6-01 and E7 places carry a dated
+  line. The load plan is closed except for three code comments.
+- **Rulings, and what each costs if it is wrong.**
+  - "হ্যাঁ বসাও" is taken as the yes for the install alone. Cost: one more message.
+  - The walk to the search was made by the session, not left to the founder, and the pictures
+    were counted in the production app instead of the DEV app as he had been told. Both only
+    look. Cost: none found; the inventory was as empty after it as before.
+  - The long holds of the first 15 seconds are given to the app's own opening, as in the
+    morning's entry and with the same weakness: a hold of the catalogue among them would
+    be missed.
+- **Not tested:** selling while the list goes in, an iPhone, a nearly full phone, an older or
+  slower phone, a shop with much stock (the one measured is small), the search without internet
+  on a real phone, and whether the event of a finished load reaches monitoring.
+- **CLAUDE.md check.** Rule 16: the install was the founder's word for that step; no DEV data went
+  to Production, no Production database or function step. Rule 10: no product code was changed.
+  Rule 13: the pulse is named, not changed.

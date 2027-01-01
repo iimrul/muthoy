@@ -7,7 +7,12 @@ file inside the app and committed to the public repository ("গ করো এ�
 মেইনে"). Options A, B and D are closed; their sections below are kept for the
 record.**
 
-Built and tested on the PC, and in main since 2026-12-27 (PR #45 = main
+**Done, 2027-01-01.** Merged (PR #49 and #52, main `fb882ad`), measured on the founder's
+phone, and inside the production app on that phone: see "Status of the lighter loader
+(2027-01-01)". Open: three code comments (step 10), and the section "2026-12-31" about
+little free room, which waits for the founder's yes.
+
+How it stood on 2026-12-27: built and tested on the PC, and in main since 2026-12-27 (PR #45 = main
 `8118fcf`): steps 1, 2, 3, 5 and 6. The wiring that calls the loader is built
 too, with the data file (PR #49; its build plan is under "2026-12-27,
 evening"), but it is not merged: on the founder's phone the load was too
@@ -1564,8 +1569,21 @@ there; then the production app from main (own yes for each build).
   is met.** The whole load 63 s (target of step 3: under 60 s), the longest piece 88 ms, no
   piece over 100 ms; the check at every later start 26 ms at the most. Not tried: selling
   while the list goes in.
-- The production app is built from `fb882ad` and checked (EAS `2ce139c6`). It is not installed
-  yet: that waits for the founder being at the phone. Step 10 (documents) is still open.
+- The production app is built from `fb882ad` and checked (EAS `2ce139c6`), and since 13:17 of
+  the same day it is on the founder's phone, over the one in use, with the shop's data kept.
+  Its first start, measured the same way: the whole load 64 s, the longest piece 98.5 ms, no
+  piece over 100 ms. The line is met by a hair, and the time went into waiting for the
+  phone's storage: a phone with slower storage can go over it.
+- Step 8's airplane mode is done on an emulator with the built DEV app (search and prefill
+  without any network). Of its list these were never done on a device: five real additions end
+  to end, a staff account on a second device, and killing the app in the middle of the load
+  (that one is covered by tests only).
+- Step 10 (documents) is done: `docs/plans/medicine-catalog-provenance.md` section 7, the
+  B6-01 lines of the ledger, `DECISIONS.md`. Left for the next code change, because a pull
+  request for three comments is not worth one: `apps/mobile/db/medicineCatalog.ts` (lines 11
+  to 14), `apps/mobile/domain/medicineSearchProvider.ts` (lines 1 to 6) and
+  `apps/mobile/tests/inventory/inventory-remediation.test.tsx` (lines 284 and 285) still speak
+  of an empty catalogue. Migration 0032 says so too and must stay as it is (its hash is kept).
 
 ## 2026-12-31: do not start the load when the phone has little free room (plan; waits for the founder's yes)
 

@@ -1,9 +1,20 @@
 # The medicine catalogue: provenance, licensing and what "done" requires
 
-**Status: BLOCKED (gate E7). Owner: Batch 6, deliverable B6-01** (founder
-decision 2026-10-23, which extended the delivery grouping from five batches to
-six). The investigation, provenance findings and licensing analysis below are
-unchanged — only the delivery ownership moved. The code is complete and tested.
+**Status, 2027-01-01: a catalogue of 21,639 rows ships, by the founder's
+decision. The licence condition of section 4 is not met.** It is inside the app
+since main `aece4e8` (2026-12-31) and on a phone in the production app since
+2027-01-01. Section 7 says what the file is, where it came from, how it is made
+and which of the four conditions hold. No document may call the data licensed or
+the count verified.
+
+Sections 1 to 6 are the record of October 2026. Where they say that no rows
+ship, section 7 is what is true now.
+
+**Status before that (October 2026): BLOCKED (gate E7). Owner: Batch 6,
+deliverable B6-01** (founder decision 2026-10-23, which extended the delivery
+grouping from five batches to six). The investigation, provenance findings and
+licensing analysis below are unchanged — only the delivery ownership moved. The
+code is complete and tested.
 **Zero
 catalogue rows ship**, and the figure "21,000 medicines" is **not claimed**
 anywhere in the product or its documentation.
@@ -138,3 +149,57 @@ dataset in front of it, so **it must be re-checked against the first licensed
 file** — if real pack-size values are shaped differently, the mapping will drop
 more than it should, which is the safe direction but not necessarily the right
 one.
+
+---
+
+## 7. What ships since 2027-01-01, and by whose decision
+
+**The decision.** The founder chose this source on 2026-12-26, after the licence question
+had been put to him, and on 2026-12-27 that the file lies inside the app and in this public
+repository (`DECISIONS.md`, entries of these days). That sets gate E7 and B6-01's "never
+scrape an unlicensed database" aside **for this one source**. It is the founder's decision.
+It is not a licence, and for any other source this document stands as it is.
+
+| | |
+|---|---|
+| Source | Kaggle dataset 1978382, version 5 (2022-07-24), a copy of medex.com.bd; of it only `medicine.csv` |
+| The copy used | `archive.zip`, 3,101,350 bytes, SHA-256 `75dc5b2fa47cd43d0db41cdae0840e566ec94b7a29b704552203f2ee19e05aaf`; downloaded 2026-09-29. It is not in the repository |
+| `medicine.csv` | SHA-256 `fa0767285719e093b124a2e68958e86afab9619e499a79e466024f095b0b8791`; the script takes no other input |
+| The file that ships | `apps/mobile/assets/catalog/medicine-catalog.jsonl`, 5,574,107 bytes, SHA-256 `4bbe93ceec51f8a3f43087fbae25f507bbc6f72ac0ecc616910ed5413445674d`, with its manifest beside it |
+| How it is made | `npx tsx scripts/medicine-catalog/build.ts <medicine.csv> <output folder>`; the same bytes at every run |
+| What is taken | name, generic, strength, form, unit, maker. No price, no clinical text, no drug class |
+| Rules | herbal (351) and hygiene (126) products stay in; eye, ear and nose drops (978) get the unit "drop"; the 8 rows marked "Not for sale" stay out |
+| Counts | 21,714 source rows, less 8 not for sale, 17 exact copies and 50 merged into a twin: **21,639 rows** |
+
+**The four conditions of section 4, each for this file:**
+
+1. **Licence: not met.** There is no permission from MedEx. The Kaggle page says "CC0:
+   Public Domain", which is the uploader's own label for somebody else's content (so "no
+   stated licence" in section 2 is not exact; `DECISIONS.md`, 2026-12-24). See the
+   decision above.
+2. **Provenance: met** by the table above. The phone refuses a file whose SHA-256 is
+   not the manifest's.
+3. **Count: met on one phone.** On 2026-12-30 all 21,639 rows were stored on the
+   founder's Galaxy A04s (DEV app) and the search index passed its integrity check
+   there. A built app counts its rows at every start and begins to load again when the
+   number is not the manifest's; the production app on that phone did not begin again
+   at its second start (2027-01-01).
+4. **Offline use: met on an emulator, not repeated on a phone.** On 2027-01-01 the
+   built DEV app was opened with airplane mode on and no network at all. "sergel" was
+   found, and the chosen row filled in name, generic, maker and strength. Nothing was
+   saved. The production app is built from the same commit.
+
+**What B6-01 also asks for and what does not exist:** the right to updates, and a way to
+bring a newer list to a phone without a new build. The data is of July 2022. Its
+allopathic brands are about 83 % in number of what MedEx listed in December 2026, and
+nothing launched since is among them. 844 rows have no strength and 7 no generic. A
+missing medicine is added by hand, as before.
+
+**How it gets in.** Not through the importer of section 3, but through a loader of its own
+(`apps/mobile/db/medicineCatalogLoad.ts`). It takes only the file that the build's manifest
+names, and it has no Owner gate, because a staff phone needs the list too.
+
+**Section 6 is answered.** The script turns the first package label of a row into one bare
+word. 186 rows end with a word that the app does not know (bag, kit, container, pen,
+cartridge); there the form keeps its default unit. Nothing with a digit reaches a receipt
+as a unit.

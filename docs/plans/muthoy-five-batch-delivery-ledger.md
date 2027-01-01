@@ -42,6 +42,8 @@ FIVE batches to SIX.** The filename still says `five-batch` deliberately: other
 documents and several commit messages reference that path, and renaming would
 break them for no gain. This file is the authoritative ledger and it now
 describes **six** batches.
+**Added 2027-01-01:** B6-01 is delivered by the founder's decision, with the licence
+condition not met. The four places below that speak of it carry a dated line.
 
 > The six batches are **delivery groups**, not replacement development phases.
 > The project roadmap is still the original Waves 1–5
@@ -64,7 +66,7 @@ green test suite starts being read as a shipped feature:
 | 3 | 21 | not started — owns H-9 hosted/recovery, **W4-04 + W4-05**, **W2-03's remaining shop-medicine search**, and the durable admin audit table | not started |
 | 4 | 18 | not started — owns the **Batch 1 external acceptance gates** (H-6 two-device, H-8 provider/device) | not started |
 | 5 | 6 | not started — RC gates. May PREPARE the pilot and release checklist, but **final launch sign-off is BLOCKED until Batch 6 is accepted** | not started |
-| **6** | **2** | not started — **B6-01** the real licensed medicine dataset (E7) and **B6-02** the direct bKash merchant gateway (E8 / W4-09). **No third deliverable** | not started |
+| **6** | **2** | **B6-01** the medicine dataset (E7): **built and in main since 2026-12-31**, by the founder's decision with the licence condition NOT met. **B6-02** the direct bKash merchant gateway (E8 / W4-09): not started. **No third deliverable** | **B6-01**: on one phone, DEV app and production app (2027-01-01). **B6-02**: not started |
 
 ---
 
@@ -171,6 +173,9 @@ anyway.
     not claimed.** See `docs/plans/medicine-catalog-provenance.md` for the
     four conditions a verified count requires. **Owned by Batch 6 as B6-01**
     (founder decision 2026-10-23).
+    *2027-01-01: no longer empty. 21,639 rows ship by the founder's decision of
+    2026-12-26 and -27; the licence condition is not met. Section 7 of that
+    document has the facts.*
   - **E8 — the bKash contract**, above. **Owned by Batch 6 as B6-02.**
   - **E9 — prescription capture cleanup on the `captureOnly` path**,
     descoped after five designs each proved unsafe. Existing durable captures
@@ -270,6 +275,11 @@ anyway.
     shop-specific medicine, inventory, purchase and sales records are preserved.
     Conditions a verified count must meet:
     `docs/plans/medicine-catalog-provenance.md`.
+    *2027-01-01: delivered by the founder's decision, which sets "appropriately
+    licensed" and "never scrape" aside for one source (Kaggle dataset 1978382,
+    a 2022 copy of medex.com.bd): 21,639 rows, counted, nothing invented.
+    Not met and not claimed: a licence, and the right to updates. The evidence
+    is in section 7 of that document.*
   - **B6-02 — the direct bKash merchant payment gateway (owns E8, implements
     W4-09).** bKash is the **ONLY** approved subscription gateway, and
     **SSLCommerz is never reactivated for new subscription payments** — W4-10's
@@ -341,7 +351,7 @@ device, a hosted environment, or a founder decision.
 | E4 | **Migration-chain extension** | 3 | The H-9 seal pins the chain at 34. W4-04 and W4-05 cannot ship until it is deliberately extended with its hash-recorded evidence re-established |
 | E5 | **Payment provider decision** | **CLOSED by the founder** | Decided: SSLCommerz is no longer approved, direct bKash is the only approved subscription gateway. W4-10 retired SSLCommerz initiation; delivery of bKash is **Batch 6, B6-02**. The analysis below is kept as the record of what was true when the question was open |
 | E6 | **Live payment acceptance** | **6 — B6-02** (was 5) | Real bKash merchant credentials plus sandbox and live validation. Currently fails closed: no provider is active at all after W4-10 |
-| E7 | **Real licensed medicine dataset** | **6 — B6-01** | A legally usable, licensed dataset with verified provenance, a MEASURED record count, duplicate and quality checks, update rights, and offline availability proven on a device. Zero catalogue rows ship today and the ~21,000 figure is not claimed |
+| E7 | **Real licensed medicine dataset** | **6 — B6-01** | A legally usable, licensed dataset with verified provenance, a MEASURED record count, duplicate and quality checks, update rights, and offline availability proven on a device. Zero catalogue rows ship today and the ~21,000 figure is not claimed. **2027-01-01: set aside by the founder for one source; 21,639 rows ship; the licence stays unmet (provenance document, section 7)** |
 | E8 | **bKash merchant contract** | **6 — B6-02** | The official callback request contract, the `Authorization` value format, and the signature/IPN verification procedures, from bKash onboarding material — plus merchant credentials and the unpublished live base URL. Until then no callback or signature path may be written |
 | E9 | **Prescription capture cleanup (`captureOnly`)** | **documented, descoped** | Not a pending gate: five designs each proved unsafe, so the rule is that existing durable captures are preserved and no destructive cleanup is introduced. Recorded in `docs/plans/ocr-and-multilingual-search.md` |
 
