@@ -1558,8 +1558,14 @@ there; then the production app from main (own yes for each build).
 
 - PR #49 is merged (main `aece4e8`, 2026-12-31) with the two pieces over the line that
   the founder accepted, and PR #52 after it (main `fb882ad`).
-- A DEV app is built from `fb882ad` (profile `internal`). What it showed is in
+- A DEV app is built from `fb882ad` (profile `internal`). What it showed on an emulator is in
   `DECISIONS.md`, entry of 2027-01-01.
+- **Measured on the founder's phone in that built app (2027-01-01, morning): the line of 0.1 s
+  is met.** The whole load 63 s (target of step 3: under 60 s), the longest piece 88 ms, no
+  piece over 100 ms; the check at every later start 26 ms at the most. Not tried: selling
+  while the list goes in.
+- The production app is built from `fb882ad` and checked (EAS `2ce139c6`). It is not installed
+  yet: that waits for the founder being at the phone. Step 10 (documents) is still open.
 
 ## 2026-12-31: do not start the load when the phone has little free room (plan; waits for the founder's yes)
 

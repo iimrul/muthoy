@@ -9681,3 +9681,71 @@ a DEV emulator.
 - **CLAUDE.md check.** Rule 10: both plans wait, no database, sync or money code was
   changed today. Rule 16: DEV only; no Production step, and no production build yet. Rule 13: the second fault is named and
   planned, not fixed on the side.
+
+## 2027-01-01 (morning) — The built DEV app passes on the founder's phone: the whole catalogue in 63 seconds, no piece over 0.1 s; the production app is built from main and checked, not installed yet
+
+This is the check that the entry above left open. The founder's "হ্যাঁ করো সব" of
+2026-12-31 covers it and, if it is good, the production build after it.
+
+- **How it was done.** His Galaxy A04s, the DEV app of `fb882ad` (EAS `5b8b1f9e`) put over the
+  DEV app of 2026-11-27 with its data kept. The app carries no stopwatch, so the phone's
+  own recorder (`perfetto`, only "which thread got a processor when") ran during two cold
+  starts: the first, in which the list goes in, for four minutes, and a second one as the
+  comparison, in which the list is in already. Nothing was lost from either recording.
+  The recorder planned first (`atrace`) would, by estimate, have lost the first minute or
+  more: this phone writes over 4,000 such lines a second for one processor even at rest.
+  Five seconds of trying it out showed that, before the one start that cannot be repeated.
+- **The load, beside the dev app of 2026-12-30** (both on this phone):
+
+  | | dev app from Metro | built app |
+  |---|---|---|
+  | the whole load | 146 s | 63 s (in by the 69th second after opening) |
+  | one piece | usually 27 ms, 99 of 100 under 56 | usually 24 ms, 99 of 100 under 54 |
+  | the longest piece | 144 ms | 88 ms (21 working, 67 waiting for the storage) |
+  | pieces over 100 ms | 2 of 3,631 | 0 |
+  | reading the file and its hash | from Metro, says nothing | one piece of 63 ms |
+  | the first turn of rows | 105 ms | 69 ms |
+  | the check at every start | longest piece 75 ms | longest piece 26 ms |
+
+  So **the line of 0.1 second is met**, also by the two causes that broke it in the dev
+  app. The plan's first wish, the whole load under 60 s, is missed by about 3 s.
+- **The search on that phone:** "napa" in Add Medicine gives Napa with generic, maker,
+  strength and form. Nothing was added.
+- **What still holds the app for longer is its own opening, not the catalogue.** Both starts
+  show the same holds in the same order in the first ten seconds: 902, 337, 273 and
+  279 + 1,435 ms in the first, 801, 279, 233 and 1,741 ms in the second. The first three
+  come before the load begins. Right after them stand six holds of 119 to 377 ms in the
+  first start and four of 99 to 255 ms in the second; why there are more in the first is
+  not known. About two minutes after opening come two more (212 and 102 ms; 326 and
+  153 ms). Where such work falls into the load, a piece of the load can be glued to it:
+  the recording shows that the thread was busy, not with what.
+- **Seen on the way, not the catalogue's, nothing changed:**
+  - *The open app never rests.* With nobody touching it, it draws about 58 pictures a second
+    on the Sale and the Inventory tab; the screen thread takes about 50 % of one processor of
+    eight and the drawing thread about 40 %. Likely cause, not proven: the endless pulse of
+    the SCAN button (`components/navigation/AppNavigationShell.tsx`, since `04e373b` of
+    2026-08-30, the same lines in the production app in use). The proof would be the same
+    count with the keyboard open, when that button is not there.
+  - *The 1.7 s hold while opening.* Cause not looked for.
+- **The production app is built:** profile `production-smoke`, EAS `2ce139c6` from main `fb882ad`,
+  sent 09:19, ready 09:46. Checked in the file: app id `com.muthoy.pos`, version 0.1.0 (1); only
+  the address and the public key of Production; the catalogue file with the manifest's
+  hash; the same signer and the same 35 permissions as the production app in use (`afb0dff`).
+  SHA-256 `c45ce5d3a9bf72db1e33d5f5028d27df42ee5459f84626c2c53de6023716a697`.
+- **What changes for its user against `afb0dff`:** the medicine list in Add Medicine; no text
+  under 12 (#44); a person without the right to see stock gets no low-stock notice (#48). The phone's own database structure is the same in both, so the app
+  in use can be put back over it if something is wrong.
+- **Not installed.** It is the app of the real shop: that happens with the founder at the phone.
+- **Rulings, and what each costs if it is wrong.**
+  - The check counts as passed and the build was sent without asking again. Cost: one of
+    January's 15 free builds.
+  - The long holds of the first 13 seconds are given to the app's own opening because both
+    starts show them. Cost if wrong: a hold of the catalogue hidden among them would be
+    missed. Against that speaks that the 1,622 later pieces of the same code all stay under
+    89 ms.
+- **Not tested:** using the app while the list goes in (nobody touched the phone), an iPhone, a
+  nearly full phone, an older or slower phone, and whether the event of a finished load
+  reaches monitoring.
+- **CLAUDE.md check.** Rule 16: DEV first, then the production build that the founder had
+  approved for a good result; no Production database or function step. Rule 13: the two things
+  seen on the way are named, not fixed. Rule 10: no database, sync or money code was changed.
