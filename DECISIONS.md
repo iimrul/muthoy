@@ -9812,3 +9812,98 @@ to him. The other two (the fix of "Restore from server", the check for free room
 - **CLAUDE.md check.** Rule 16: the install was the founder's word for that step; no DEV data went
   to Production, no Production database or function step. Rule 10: no product code was changed.
   Rule 13: the pulse is named, not changed.
+
+## 2027-01-01 (evening) — "Restore from server" can be finished and the SCAN button stands still: both built and tried on an emulator, neither merged; the check for free room is not wanted
+
+The founder's word, 2027-01-01: "১ এবং ৩ করো শুধু". It answers the three questions put to him
+that afternoon: the fix of the restore as planned, yes; the check for free room before the
+medicine list is read in, no; the endless pulse of the SCAN button, stop it.
+
+- **Where it stands.** PR #54 (`fix/restore-from-server`) and PR #55 (`fix/scan-button-still`),
+  CI green on both (#54 tried together with today's main, `096fb22`: 451 files, 11,513 tests).
+  Neither is merged and no app is built: both wait for his word, and phones get them only with
+  an app build after that.
+- **The restore** (plan: `docs/plans/restore-from-server-fix-plan-2027-01-01.md`). Two faults
+  stood one behind the other.
+  1. The app died at the close, because expo-sqlite finalizes every statement of a connection
+     there, also those the search index keeps for itself. The connection of a restore is now
+     opened without that walk. Nothing may be left open then, so on this one connection drizzle
+     gets a client that finalizes each statement after its use (`db/finalizingClient.ts`).
+  2. After the restore's own sign-in the old session guard was asked once more and refused. It
+     is not asked again after that step; every question before it stays.
+
+  An ordinary start, the server, the sync rules, money, stock and the structure of the
+  database are as before.
+- **Tried on an emulator** with the development app, the DEV server and a made-up shop of two
+  medicines. The stored key was spoilt on purpose each time and the restore used as an owner
+  would use it.
+
+  | Round | What was special | Shop open after the PIN | Afterwards |
+  |---|---|---|---|
+  | 1 | the computer at full load | about 4 minutes | same medicines and stock |
+  | 2 | the medicine list was in the old file | at most 100 s | the same |
+  | 3 | | 37 s | the same |
+  | 4 | a cash sale of ৳3 waited, never sent | 37 s | **the sale is gone** |
+  | 5 | a sale right after the restore, before any restart | 38 s | sold, drawer right, sent |
+  | 6 | that sent sale has to come back | 31 s | it is back: sales, drawer and stock right |
+  | 7 | the app closed 12 s after the PIN, in the middle of the download | the restore screen again; second try: 64 s | the same as after 6 |
+  | 8 | the internet taken away 11 s after the PIN | it says so and keeps the PIN pad; with the internet back: about 80 s | the same as after 6 |
+
+  No restore made the app crash, each one that was not cut off was finished by the same
+  process, and the next ordinary start opened as usual. While a restore is cut off or has no
+  internet, the old locked file is not touched and the restore can be tried again.
+- **What a restore costs: whatever had not reached the server.** In round 4 the sale was gone,
+  the stock back from 499 to 500 and the drawer at ৳0. That cannot be avoided (without its key
+  nobody can read the old file), but nothing says so: the restore screen says that the local
+  database is preserved, and Home says afterwards that every change has reached the server.
+- **The SCAN button.** Button and ring are drawn as they were at rest. On the emulator, on the
+  Sale page with nobody touching it: before, 41 to 53 pictures a second; now 0. The bottom bar
+  of the new app and of the old one at rest are the same pixel for pixel (0 of 51,300 differ;
+  while it pulses 747 to 6,145 do). No screen moves.
+- **Two older gaps that a finished restore makes reachable. Not changed, they wait for his word.**
+  - *(A) The owner's other shops.* The app keeps a mark "received up to here" for each shop
+    (`sync/cursorStore.ts`), and the marks survive a restore while the other shops' data does
+    not. A switch to such a shop then asks the server only for later changes, finds no shop and
+    is rolled back, every time (`state/switchShop.ts`, `sync/pull.ts`, `db/auth.ts`). Read in the
+    code, not tried. An owner with one shop does not meet it. Proposed: forget all marks when a
+    restore begins; the cost is one full download for each other shop.
+  - *(B) Unsent work is lost without a word* (round 4). Proposed: one more sentence on the
+    restore screen.
+- **The check for free room is decided against**, and its plan is marked so. What stays: on a phone
+  with less than about 16 MB free the list stops half-way, and another write, a sale for one, may
+  fail to save until somebody makes room. The list goes on at the next start.
+- **Found on the way, not changed: the running app never lets its statements go.** drizzle's driver
+  prepares one for every query and never finalizes it, so each query leaves 5 to 32 KB until the
+  app is closed (measured on a PC with the app's own tables, not on a phone). By calculation the
+  first sign-in on a new phone holds about 700 MB for a shop with 5,000 sales, 12,000 items and
+  12,000 stock movements. The one shop looked at so far is small. It deserves a measurement on a
+  phone before a large one signs in.
+- **Rulings, and what each costs if it is wrong.**
+  1. Statements are finalized one by one instead of kept until the close, as the plan had it: kept,
+     they would hold the 700 MB above. Cost: a query that behaves differently when its rows are
+     read at once. Checked by running all 66 mobile database suites behind that client: 72,349
+     statements prepared, none left open.
+  2. The tests that the plan put into `db/database-recovery.test.ts` are in a new file, because the
+     old one replaces the client. Cost: none for the app.
+  3. A test that took 2027-01-01T00:00Z for "later than now" was red on main since that moment. It is
+     repaired in a commit of its own and is in main through PR #53. Cost: one line of a test.
+  4. The ring round the SCAN button stays, drawn still, because it shows through a locked button and
+     round a pressed one. Cost: one still ring to take out.
+  5. Rounds 5 to 8 were not in the plan. They were added because an opening shop is not yet a
+     working one, and because a weak connection is the likely case. Cost: half an hour.
+- **Reviews.** Three, each by a fresh reader: the restore for correctness, the restore for safety and
+  data, the button. No fault in product code; what they found in tests and comments is repaired. The
+  new code was broken on purpose in 28 ways, one at a time, and each is caught by a test.
+- **Left as it is, small:** a restore that stops half-way can be finished only by the same person (others
+  reinstall); nothing is logged when SQLite refuses a close; the small sync dot still blinks while
+  something waits to be sent, because it says something; a comment in
+  `shopSwitcher.contract.test.ts` tells an old story about `InteractionManager`; the test of the
+  restore's connection does not run the download and the swap of the files (the emulator did);
+  when the internet goes away half-way the message speaks of the shop's plan ("দোকানের প্ল্যান
+  নিশ্চিত করা যায়নি। আবার সংযুক্ত হয়ে চেষ্টা করুন।"), because that is the question that was open.
+- **Not tested:** a phone, an iPhone, a built app, a shop with much data, a restore cut off while
+  the files are swapped (tests only), the switch to another shop after a restore (A), and what
+  the still button means for the battery.
+- **CLAUDE.md check.** Rule 10: the plan had his yes before any code; A and B are not built. Rule 11: the
+  one difference from the plan is ruling 1. Rule 13: what was found on the way is named, not
+  fixed. Rule 16: DEV only, no Production step; the founder's phone was not touched.

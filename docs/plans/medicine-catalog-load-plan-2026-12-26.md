@@ -9,8 +9,8 @@ record.**
 
 **Done, 2027-01-01.** Merged (PR #49 and #52, main `fb882ad`), measured on the founder's
 phone, and inside the production app on that phone: see "Status of the lighter loader
-(2027-01-01)". Open: three code comments (step 10), and the section "2026-12-31" about
-little free room, which waits for the founder's yes.
+(2027-01-01)". The three code comments of step 10 are in PR #54. The check for little free
+room (section "2026-12-31") was decided against by the founder on 2027-01-01 and is not built.
 
 How it stood on 2026-12-27: built and tested on the PC, and in main since 2026-12-27 (PR #45 = main
 `8118fcf`): steps 1, 2, 3, 5 and 6. The wiring that calls the loader is built
@@ -1583,12 +1583,17 @@ there; then the production app from main (own yes for each build).
   request for three comments is not worth one: `apps/mobile/db/medicineCatalog.ts` (lines 11
   to 14), `apps/mobile/domain/medicineSearchProvider.ts` (lines 1 to 6) and
   `apps/mobile/tests/inventory/inventory-remediation.test.tsx` (lines 284 and 285) still speak
-  of an empty catalogue. Migration 0032 says so too and must stay as it is (its hash is kept).
+  of an empty catalogue. They are corrected in PR #54 (2027-01-01, evening). Migration 0032 says
+  so too and must stay as it is (its hash is kept).
 
-## 2026-12-31: do not start the load when the phone has little free room (plan; waits for the founder's yes)
+## 2026-12-31: do not start the load when the phone has little free room (plan; decided against on 2027-01-01)
 
-The founder asked for this plan on 2026-12-31. Nothing of it is built. It is database
-code by rule 10 (the loader gets one more way to end), so it needs his yes first.
+**Decided against.** On 2027-01-01 the founder picked two of three questions ("১ এবং ৩ করো শুধু");
+this was the one left out. Nothing of it is built, and it is not to be proposed again unless he
+brings it up. What "What happens today" describes stays so.
+
+The founder asked for this plan on 2026-12-31. It is database code by rule 10 (the loader
+would get one more way to end), so it needed his yes first.
 
 ### What happens today
 

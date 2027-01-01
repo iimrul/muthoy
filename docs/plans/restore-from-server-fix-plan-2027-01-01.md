@@ -1,8 +1,11 @@
 # "Restore from server" cannot be finished: what was seen, and a plan to put it right
 
-Date: 2027-01-01. Status: **plan only, waits for the founder's yes** (rule 10: database and sign-in code).
-The founder asked on 2026-12-31 for the fault to be made to happen on a DEV emulator. That is done; no
-product code is changed.
+Date: 2027-01-01. Status: **approved by the founder the same day ("১ এবং ৩ করো শুধু") and built: PR #54, not
+merged yet.** What was built, what differs from this plan and how it went on the emulator: see "Built" at the
+end. The sections before it stand as they were when he said yes.
+
+The founder asked on 2026-12-31 for the fault to be made to happen on a DEV emulator. That was done first,
+without changing product code.
 
 ## Who meets it
 
@@ -77,6 +80,30 @@ About 60 lines and the tests: two to three hours with two reviews, CI and the em
 the next app build. The production app in use today has the same two faults, so a build without this change is
 no step back.
 
-## What the founder is asked
+## What the founder was asked
 
-Build it as written, for the next app build?
+Build it as written, for the next app build? His answer on 2027-01-01: yes.
+
+## Built (2027-01-01, PR #54)
+
+| In the plan | As built |
+|---|---|
+| `db/ownStatements.ts`: remember every statement, let all go before the close | `db/finalizingClient.ts`: let each statement go right after its use. Kept until the close they hold 5 to 32 KB each, by calculation about 700 MB for a shop with 5,000 sales, 12,000 items and 12,000 stock movements |
+| `openKeyedDatabase()` takes open options; only the restore opens without the walk | as planned |
+| The key recovery is completed without asking the old guard after our own login | as planned |
+| Tests in `db/database-recovery.test.ts` | in a new file, `db/recovery-connection.sqlite.test.ts`; the planned file replaces the client |
+| On the emulator: three times, then once with an unsent sale | that, and four more: a sale right after the restore, whether a sent sale comes back, the app closed and the internet gone in the middle of a restore |
+
+**On the emulator** (DEV server, made-up shop, the key spoilt on purpose each time): 8 restores out of
+8 finished without a crash, two of them at a later try after being cut off on purpose, and the next start opened as
+usual. What had
+reached the server came back. **What had not reached it was lost, and nothing on the screen says so.**
+
+**Waits for the founder** (both older than this change):
+
+- The marks "received up to here" of the owner's other shops survive a restore, so a switch to such a shop is
+  rolled back every time. Proposed: forget all marks when a restore begins.
+- The restore screen says that the local database is preserved and not that unsent work is lost. Proposed: one
+  more sentence there.
+
+Numbers, rulings and what was not tested: `DECISIONS.md`, "2027-01-01 (evening)".
