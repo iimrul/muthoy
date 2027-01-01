@@ -7,10 +7,12 @@
 //
 // It implements the seam that already exists — `domain/medicineSearchProvider`'s
 // `MedicineSearchProvider` — rather than inventing an interface or a second
-// medicine-search UI. `components/inventory/SearchMedicineTab.tsx` already takes
-// a `provider` prop and already renders a real result list; until a licensed
-// dataset is imported the table is empty, the provider returns nothing, and that
-// component's existing "not connected yet" state is what the user sees.
+// medicine-search UI. `components/inventory/SearchMedicineTab.tsx` takes it as
+// its `provider` and renders the result list. The rows come from the file that
+// the app carries, which is loaded when the app starts
+// (services/catalogStart.ts). Until that load has ended a search may find less,
+// or nothing, and the component then says how far the load is
+// (state/catalogLoadState.ts).
 
 import { eq, sql } from "drizzle-orm";
 import { medicineSearchKey } from "@muthoy/utils";
