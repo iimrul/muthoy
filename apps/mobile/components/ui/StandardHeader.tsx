@@ -3,15 +3,17 @@ import { Pressable, Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { colors } from "@muthoy/constants";
+import { HeaderIconButton } from "./HeaderIconButton";
 import { LanguageToggle } from "./LanguageToggle";
 import { fillTemplate } from "../../i18n/display";
 import { useI18n } from "../../state/localeStore";
 import { useLiveSyncState } from "../../state/liveSyncState";
 import { useSessionStore } from "../../state/sessionStore";
+import { formatUnreadBadge } from "../../domain/dashboard";
 import { SyncStatusDot, syncButtonLabel } from "../sync/SyncStatusDot";
 
 // StandardHeader — Volume 4 NAVIGATION: "standardized header component
-// (translucent soft-green, back chevron, centered title, language toggle)
+// (deep green since 2027-01-01, back chevron, title on the left, language toggle)
 // applied to every screen except MorningDashboard and Registration."
 // Presentation only (DEVELOPMENT_RULES.md).
 //
@@ -128,66 +130,43 @@ export function StandardHeader({
   }
   return (
     <View
-      className="bg-brand-softGreen px-4 pb-4"
-      style={{ paddingTop: topInset + 16 }}
+      className="rounded-b-[24px] bg-brand-deepGreen px-4 pb-4"
+      style={{ paddingTop: topInset + 10 }}
     >
-      <View className="min-h-11 flex-row items-center gap-2">
+      <View className="min-h-10 flex-row items-center gap-3">
         {onBackPress ? (
-          <Pressable
-            onPress={onBackPress}
-            accessibilityRole="button"
-            accessibilityLabel={t("goBack")}
-            hitSlop={8}
-            className="h-11 w-11 shrink-0 items-center justify-center active:opacity-70"
-          >
-            <Feather name="chevron-left" size={24} color={colors.richBlack} />
-          </Pressable>
+          <HeaderIconButton icon="chevron-left" label={t("goBack")} onPress={onBackPress} />
         ) : null}
         <Text
           accessibilityRole="header"
           numberOfLines={2}
-          className={`${locale === "bn" ? "font-bangla" : "font-sans-semibold"} min-w-0 flex-1 text-center text-base text-richBlack`}
+          className={`${locale === "bn" ? "font-bangla-bold" : "font-sans-bold"} min-w-0 flex-1 text-[18px] leading-6 text-white`}
         >
           {title}
         </Text>
-        <View className="shrink-0 flex-row items-center gap-1">
+        <View className="shrink-0 flex-row items-center gap-2">
           {onBellPress ? (
-            <Pressable
-              onPress={onBellPress}
-              accessibilityRole="button"
-              accessibilityLabel={fillTemplate(t("headerNotificationsLabel"), {
+            <HeaderIconButton
+              icon="bell"
+              label={fillTemplate(t("headerNotificationsLabel"), {
                 count: formatNumber(unreadCount),
               })}
-              hitSlop={8}
-              className="h-11 w-11 items-center justify-center active:opacity-70"
-            >
-              <Feather name="bell" size={20} color={colors.richBlack} />
-              {unreadCount > 0 ? (
-                <View className="absolute right-0 top-0 min-w-5 items-center rounded-full bg-error px-1">
-                  <Text className="font-sans text-xs text-white">
-                    {unreadCount > 10
-                      ? formatNumber(10) + "+"
-                      : formatNumber(unreadCount)}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
+              onPress={onBellPress}
+              badge={unreadCount > 0 ? formatUnreadBadge(unreadCount, formatNumber) : null}
+            />
           ) : null}
           {onSyncPress ? (
-            <Pressable
-              disabled={syncing}
+            <HeaderIconButton
+              icon="refresh-cw"
+              label={syncButtonLabel(t, syncState)}
               onPress={onSyncPress}
-              accessibilityRole="button"
-              accessibilityLabel={syncButtonLabel(t, syncState)}
-              hitSlop={8}
-              className="relative h-11 w-11 items-center justify-center active:opacity-70"
+              disabled={syncing}
             >
-              <Feather name="refresh-cw" size={18} color={colors.brandGreen} />
               <SyncStatusDot state={syncState} />
-            </Pressable>
+            </HeaderIconButton>
           ) : null}
           {rightAccessory}
-          <LanguageToggle />
+          <LanguageToggle tone="header" />
         </View>
       </View>
     </View>

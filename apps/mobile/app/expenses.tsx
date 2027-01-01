@@ -245,9 +245,9 @@ export default function ExpenseTrackingScreen() {
         title={t('expensesLabel')}
         onBackPress={() => router.back()}
         rightAccessory={(
-          <View className="flex-row items-center gap-1 rounded-full bg-white/60 px-2 py-1">
-            <Feather name="save" size={12} color="#065F46" />
-            <Text className="font-sans text-xs text-[#065F46]">{t('localSave')}</Text>
+          <View className="flex-row items-center gap-1 rounded-full bg-secure-accent px-2 py-1">
+            <Feather name="save" size={12} color="#FFFFFF" />
+            <Text className="font-sans text-xs text-white">{t('localSave')}</Text>
           </View>
         )}
       />

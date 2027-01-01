@@ -50,7 +50,7 @@ export function KpiCard({
         : "min-w-[170px]";
   const body = (
     <View
-      className={`h-[88px] justify-between border px-4 py-3 ${widthClass} ${highlight ? "rounded-[15px] border-white/20 bg-[#1FC294A1]" : "rounded-xl border-white/15 bg-brand-deepGreen"}`}
+      className={`h-[88px] justify-between border px-4 py-3 ${widthClass} ${highlight ? "rounded-[15px] border-white/20 bg-[#1FC294A1]" : "rounded-xl border-white/15 bg-secure-accent"}`}
     >
       <View className="flex-row items-center justify-between gap-2">
         <Text

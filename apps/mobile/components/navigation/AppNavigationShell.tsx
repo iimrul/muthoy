@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { AppAlertHost, appAlert } from "../ui/AppAlert";
+import { LIGHT_STATUS_ROUTES } from "./statusBarRoutes";
 import { router, usePathname } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { colors } from "@muthoy/constants";
@@ -92,9 +93,7 @@ function useKeyboardOpen(): boolean {
 /** The screens kept mounted in app/(tabs)/_layout.tsx — reached by navigate, not replace. */
 export const TAB_ROUTES: ReadonlySet<string> = new Set(["/dashboard", "/staff-home", "/sale", "/inventory"]);
 
-export const LIGHT_STATUS_ROUTES: ReadonlySet<string> = new Set([
-  "/role-select", "/dashboard", "/staff-home",
-]);
+export { LIGHT_STATUS_ROUTES };
 
 function NavButton({
   label,
