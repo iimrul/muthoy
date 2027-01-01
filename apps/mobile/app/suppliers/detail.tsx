@@ -15,6 +15,7 @@ import { FormField } from '../../components/forms/FormField';
 import { SupplierPaymentSheet } from '../../components/suppliers/SupplierPaymentSheet';
 import { AccessDenied } from '../../components/ui/AccessDenied';
 import { HeaderIconButton } from '../../components/ui/HeaderIconButton';
+import { DarkStatusStrip } from '../../components/ui/DarkStatusStrip';
 import { StandardHeader } from '../../components/ui/StandardHeader';
 import { listPurchasesForSupplier, type PurchaseListRow } from '../../db/purchases';
 import { listPurchaseReturnsForPurchase, type PurchaseReturnHistoryRow } from '../../db/purchaseReturns';
@@ -227,6 +228,7 @@ export default function SupplierDetailScreen() {
   if (!supplierId) {
     return (
       <View className="flex-1 items-center justify-center bg-brand-softGreen p-6">
+        <DarkStatusStrip />
         <Text className="font-sans text-base text-error">{t('supplierMissingLabel')}</Text>
       </View>
     );

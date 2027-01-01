@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Modal, Pressable, ScrollView, StatusBar, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/ui/AppTextInput";
 import { router } from "expo-router";
 import { formatMoney } from "@muthoy/utils";
@@ -321,11 +321,15 @@ export default function SalesHistoryScreen() {
       />
       <Modal
         visible={detail !== null}
+        statusBarTranslucent
         animationType="slide"
         onRequestClose={() => setDetail(null)}
       >
         <View className="flex-1 bg-brand-softGreen">
+          {/* A Modal is its own window: the phone keeps dark icons, so they get a white strip. */}
+          <View pointerEvents="none" className="bg-white" style={{ height: StatusBar?.currentHeight ?? 0 }} />
           <StandardHeader
+            safeAreaTop={false}
             title={detail?.invoiceNo ?? t("saleFallbackTitle")}
             onBackPress={() => setDetail(null)}
           />

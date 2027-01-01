@@ -271,6 +271,16 @@ describe("every dark-green header has white status icons", () => {
     expect(screens.length).toBeGreaterThan(30);
     expect([...LIGHT_STATUS_ROUTES].sort()).toEqual([...screens, ...ownDarkTop].sort());
   });
+  it.each([
+    ["components/ui/AccessDenied.tsx", 1],
+    ["components/navigation/NavigationBoundary.tsx", 2],
+    ["app/settings/multi-shop.tsx", 2],
+    ["app/credit/customer-detail.tsx", 1],
+    ["app/suppliers/detail.tsx", 1],
+    ["app/suppliers/invoice-detail.tsx", 1],
+  ])("%s keeps green behind the clock on its light stand-in views", (file, count) => {
+    expect(readFileSync(`apps/mobile/${file}`, "utf8").split("<DarkStatusStrip />")).toHaveLength(count + 1);
+  });
 });
 
 describe("tab taps reach the KEPT screens", () => {
