@@ -1,8 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
-  Animated,
   BackHandler,
-  Easing,
   Keyboard,
   Modal,
   Pressable,
@@ -44,14 +42,12 @@ export const MORE_ICONS: Readonly<Record<string, ComponentProps<typeof Feather>[
 // (measured on the founder's phone, 2026-12-07). The drawn sizes are unchanged.
 export const TAB_BAR_HEIGHT = 70;
 export const SCAN_BUTTON_RISE = 24.5;
-// The faint ring pulsing around the Scan button (`h-20 w-20`, 70 dp) grows
-// 7 dp past the button's edge, and the screens stop above it too: with only
-// the rise kept free, the fading ring washed 4 dp over a screen's last row
-// (founder's phone, 2026-12-07).
-const SCAN_BUTTON_SIZE = 70;
-export const SCAN_PULSE_REACH = 7;
-const SCAN_PULSE_SCALE = (SCAN_BUTTON_SIZE + 2 * SCAN_PULSE_REACH) / SCAN_BUTTON_SIZE;
-export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_PULSE_REACH;
+// The screens stop this far above the Scan button (`h-20 w-20`, 70 dp). A ring
+// that pulsed around it needed the space: without it the ring washed over a
+// screen's last row (founder's phone, 2026-12-07). The pulse went on
+// 2027-01-01, the space stays, so no screen moved.
+export const SCAN_BUTTON_GAP = 7;
+export const TAB_BAR_CLEARANCE = TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_BUTTON_GAP;
 
 // The strip beside the rising Scan button, between a screen and the bar, is
 // painted the screen's own background. Unpainted, it showed the window behind
@@ -155,7 +151,11 @@ function NavButton({
   );
 }
 
-function AnimatedScanButton({
+// It stands still: the ring and the button itself used to pulse without end,
+// and while they did a phone at rest drew 58 pictures a second instead of 2
+// (founder's phone, 2027-01-01). The ring is drawn as it was at rest: it shows
+// through a locked button, which is see-through, and around a pressed one.
+function ScanButton({
   label,
   locked,
   onPress,
@@ -164,63 +164,18 @@ function AnimatedScanButton({
   locked: boolean;
   onPress: () => void;
 }) {
-  const [pulse] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0,
-          duration: 1000,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [pulse]);
-
   return (
     <View className="flex-1 items-center">
-      <Animated.View
+      <View
         pointerEvents="none"
         className="absolute h-20 w-20 rounded-full border-4 border-brand-green"
-        style={{
-          top: -SCAN_BUTTON_RISE,
-          opacity: pulse.interpolate({
-            inputRange: [0, 1],
-            outputRange: [0.35, 0],
-          }),
-          transform: [
-            {
-              scale: pulse.interpolate({
-                inputRange: [0, 1],
-                outputRange: [1, SCAN_PULSE_SCALE],
-              }),
-            },
-          ],
-        }}
+        style={{ top: -SCAN_BUTTON_RISE, opacity: 0.35 }}
       />
-      <Animated.View
+      <View
         className="h-20 w-20 rounded-full"
         style={{
           marginTop: -SCAN_BUTTON_RISE,
           opacity: locked ? 0.45 : 1,
-          transform: [
-            {
-              scale: pulse.interpolate({
-                inputRange: [0, 1],
-                outputRange: [1, 1.035],
-              }),
-            },
-          ],
           shadowColor: "#059669",
           shadowOffset: { width: 0, height: 12 },
           shadowOpacity: 0.5,
@@ -244,7 +199,7 @@ function AnimatedScanButton({
             {label}
           </Text>
         </Pressable>
-      </Animated.View>
+      </View>
     </View>
   );
 }
@@ -337,9 +292,8 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
   };
   const openMoreRoute = (href: Parameters<typeof router.push>[0]) => {
     // Dispatch the navigation FIRST, then close the sheet. Deferring it behind
-    // InteractionManager made it depend on the scan button's infinite
-    // Animated.loop draining, and closing the Modal first put a native
-    // dismissal between the press and the navigation. Both were ordering
+    // InteractionManager, and closing the Modal first (which put a native
+    // dismissal between the press and the navigation), were both ordering
     // workarounds for a bug that was really NavigationBoundary unmounting the
     // Stack; the navigation itself is synchronous and needs neither.
     if (isOnTab) router.push(href);
@@ -349,7 +303,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
 
   return (
     <View className="flex-1">
-      {/* The screens end above the bar, the Scan button's rise and its pulse,
+      {/* The screens end above the bar, the Scan button's rise and a small gap,
           so nothing a screen draws is ever under them; the strip left beside
           the Scan button is painted the screen's own colour. With the keyboard up the
           bar is hidden (below) and the space is given back: otherwise the bar
@@ -439,7 +393,7 @@ export function AppNavigationShell({ children }: { children: ReactNode }) {
           locked={!canSale}
           onPress={() => go("/sale", canSale)}
         />
-        <AnimatedScanButton
+        <ScanButton
           label={t("scan")}
           locked={!canSale}
           onPress={() => go("/scan" as never, canSale)}

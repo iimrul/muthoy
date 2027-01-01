@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface StubProps {
   children?: ReactNode;
+  className?: string;
   onPress?: () => void;
   visible?: boolean;
   accessibilityLabel?: string;
@@ -23,7 +24,6 @@ const animated = vi.hoisted(() => ({
   })),
   sequence: vi.fn((steps: unknown[]) => steps),
   timing: vi.fn((_value: unknown, config: unknown) => config),
-  interpolations: [] as number[][],
 }));
 
 // The on-screen keyboard, driven by hand: the bar hides while it is up.
@@ -42,22 +42,24 @@ const keyboard = vi.hoisted(() => {
 });
 
 vi.mock("react-native", () => {
-  class Value {
-    interpolate(config: { outputRange: number[] }) {
-      animated.interpolations.push(config.outputRange);
-      return 1;
-    }
-  }
+  class Value {}
   return {
     Keyboard: { addListener: keyboard.addListener },
-    View: ({ children, testID, style }: StubProps & {
+    View: ({ children, className, testID, style }: StubProps & {
       testID?: string;
-      style?: { paddingBottom?: number; backgroundColor?: string; height?: number };
+      style?: {
+        paddingBottom?: number; backgroundColor?: string; height?: number;
+        top?: number; marginTop?: number; opacity?: number;
+      };
     }) =>
       createElement(
         "div",
         {
+          className,
           "data-testid": testID,
+          "data-top": style?.top,
+          "data-margin-top": style?.marginTop,
+          "data-opacity": style?.opacity,
           "data-padding-bottom": style?.paddingBottom,
           "data-background": style?.backgroundColor,
           "data-height": style?.height,
@@ -65,10 +67,10 @@ vi.mock("react-native", () => {
         children,
       ),
     Text: ({ children }: StubProps) => createElement("span", null, children),
-    Pressable: ({ children, onPress, accessibilityLabel }: StubProps) =>
+    Pressable: ({ children, className, onPress, accessibilityLabel }: StubProps) =>
       createElement(
         "button",
-        { onClick: onPress, "aria-label": accessibilityLabel },
+        { className, onClick: onPress, "aria-label": accessibilityLabel },
         children,
       ),
     Modal: ({ children, visible }: StubProps) =>
@@ -83,7 +85,6 @@ vi.mock("react-native", () => {
       sequence: animated.sequence,
       timing: animated.timing,
     },
-    Easing: { ease: "ease", inOut: (value: unknown) => value },
   };
 });
 
@@ -140,7 +141,7 @@ vi.mock("../state/sessionStore", () => ({
 }));
 
 const { StatusBar: awaitedStatusBar } = await import("react-native");
-const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_RISE, SCAN_PULSE_REACH, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT, LIGHT_STATUS_ROUTES } = await import(
+const { AppNavigationShell, MORE_ICONS, SCAN_BUTTON_GAP, SCAN_BUTTON_RISE, TAB_BAR_CLEARANCE, TAB_BAR_HEIGHT, LIGHT_STATUS_ROUTES } = await import(
   "../components/navigation/AppNavigationShell"
 );
 const { act } = await import("@testing-library/react");
@@ -155,19 +156,27 @@ describe("the bottom bar never covers a screen (founder, 2026-11-27)", () => {
     // drawn at on a phone, where NativeWind's rem is 14 dp: the 2026-12-07 fix
     // changed no size on screen, only what the screens' clearance assumed.
     expect([TAB_BAR_HEIGHT, SCAN_BUTTON_RISE]).toEqual([70, 24.5]);
-    expect(TAB_BAR_CLEARANCE).toBe(TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_PULSE_REACH);
+    expect(TAB_BAR_CLEARANCE).toBe(TAB_BAR_HEIGHT + SCAN_BUTTON_RISE + SCAN_BUTTON_GAP);
     expect(Number(screen.getByTestId("bottom-tab-bar").getAttribute("data-height"))).toBe(TAB_BAR_HEIGHT);
   });
 
-  it("keeps the screens clear of the ring that pulses around the Scan button", () => {
-    // With only the rise kept free, the fading ring washed 4 dp over a
-    // screen's last row on the founder's phone (2026-12-07).
+  it("draws the Scan button and its ring as they were at rest", () => {
+    // The pulse was to go, and size, place and colours to stay (founder,
+    // 2027-01-01). The ring shows through a locked button, which is see-through.
     render(createElement(AppNavigationShell, null, createElement("main", null, "content")));
-    const scanButtonSize = 70; // `h-20 w-20` at NativeWind's 14 dp rem
-    const largestScale = Math.max(...animated.interpolations.filter((range) => range[0] === 1).map((range) => range[1]!));
-    expect(largestScale).toBe(1.2);
-    expect(((largestScale - 1) * scanButtonSize) / 2).toBeCloseTo(SCAN_PULSE_REACH, 9);
-    expect(SCAN_PULSE_REACH).toBe(7);
+    const button = screen.getByLabelText("Scan");
+    const frame = button.parentElement;
+    const ring = frame?.previousElementSibling;
+    expect(ring?.className).toBe("absolute h-20 w-20 rounded-full border-4 border-brand-green");
+    expect([ring?.getAttribute("data-top"), ring?.getAttribute("data-opacity")]).toEqual(["-24.5", "0.35"]);
+    expect(frame?.className).toBe("h-20 w-20 rounded-full");
+    expect([frame?.getAttribute("data-margin-top"), frame?.getAttribute("data-opacity")]).toEqual(["-24.5", "1"]);
+    expect(button.className).toContain("h-20 w-20 items-center justify-center rounded-full border-4 border-[#6EE7B7]/30 bg-brand-deepGreen");
+  });
+
+  it("keeps the 7 dp free that the Scan button's pulse used to need, so no screen moved", () => {
+    expect(SCAN_BUTTON_GAP).toBe(7);
+    expect(TAB_BAR_CLEARANCE).toBe(101.5);
   });
 
   it("hides the bar while the keyboard is up and gives its space back", () => {
@@ -240,7 +249,6 @@ afterEach(() => {
   cleanup();
   route.pathname = "/dashboard";
   signedIn.role = "owner";
-  animated.interpolations.length = 0;
   vi.clearAllMocks();
 });
 
@@ -334,7 +342,7 @@ describe("from a page above the tabs", () => {
 });
 
 describe("prototype bottom navigation", () => {
-  it("uses the prototype stroke icons and starts the two-second scan pulse", () => {
+  it("uses the prototype stroke icons, and the Scan button stands still", () => {
     render(
       createElement(
         AppNavigationShell,
@@ -348,12 +356,11 @@ describe("prototype bottom navigation", () => {
     expect(screen.getByTestId("feather-package")).toBeTruthy();
     expect(screen.getByTestId("material-line-scan")).toBeTruthy();
     expect(screen.getByLabelText("Scan")).toBeTruthy();
-    expect(animated.loop).toHaveBeenCalledTimes(1);
+    // It pulsed without end until 2027-01-01. While it did, a phone at rest
+    // drew 58 pictures a second instead of 2 (founder: stop it).
+    expect(animated.loop).not.toHaveBeenCalled();
+    expect(animated.timing).not.toHaveBeenCalled();
     // The dashboard hero has a dark green surface.
     expect(awaitedStatusBar.setBarStyle).toHaveBeenCalledWith("light-content");
-    expect(animated.timing).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ duration: 1000, useNativeDriver: true }),
-    );
   });
 });
