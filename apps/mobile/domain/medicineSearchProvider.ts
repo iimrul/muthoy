@@ -1,9 +1,10 @@
-// domain/medicineSearchProvider.ts — the seam a real ~21k medicine
-// master-database search/select will plug into later, without redesigning
-// Add Medicine's UI. No backend/dataset decision has been made yet
-// (MedEx vs. another source is still pending) — this stub always returns no
-// results, which the UI renders as an explicit "not connected yet" state,
-// never a fake or fixture match. Zero React/DB imports (DEVELOPMENT_RULES.md).
+// domain/medicineSearchProvider.ts — the seam between Add Medicine's search
+// screen and the medicine catalogue: what a result holds, and the one question
+// the screen asks. The real provider is catalogMedicineSearchProvider
+// (db/medicineCatalog.ts), which reads the catalogue that the app carries.
+// unavailableMedicineSearchProvider below always finds nothing: the screen
+// falls back to it when it is given no provider, and it never makes up a
+// match. Zero React/DB imports (DEVELOPMENT_RULES.md).
 
 export interface MedicineSearchResult {
   id: string;

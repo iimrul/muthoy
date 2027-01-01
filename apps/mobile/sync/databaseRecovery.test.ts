@@ -40,6 +40,8 @@ vi.mock('../db/databaseRecovery', () => ({
 vi.mock('../db/auth', () => ({ verifyPinForUser: mocks.verifyPin }));
 
 const { recoverDatabaseFromServer } = await import('./databaseRecovery');
+const { StaleSessionError } = await import('../db/errors');
+const { useSessionStore } = await import('../state/sessionStore');
 
 const response = {
   shopId: 'shop-1',
@@ -48,7 +50,7 @@ const response = {
   accessToken: 'access',
   refreshToken: 'refresh',
 };
-const local = { shopId: 'shop-1', userId: 'user-1', role: 'owner' };
+const local = { shopId: 'shop-1', userId: 'user-1', role: 'owner' } as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -58,7 +60,9 @@ beforeEach(() => {
   mocks.hydrate.mockResolvedValue(local);
   mocks.verifyPin.mockResolvedValue(local);
   mocks.completeKey.mockResolvedValue(undefined);
-  mocks.activate.mockResolvedValue(undefined);
+  // As on a phone: the last thing the activation does is the app's own login(),
+  // and that moves the session on.
+  mocks.activate.mockImplementation(async () => useSessionStore.getState().login(local));
 });
 
 describe('missing-key server recovery', () => {
@@ -124,6 +128,41 @@ describe('missing-key server recovery', () => {
     expect(mocks.completeKey).toHaveBeenCalledBefore(mocks.closeTarget);
     expect(mocks.closeTarget).toHaveBeenCalledBefore(mocks.releaseLocked);
     expect(mocks.completeKey).toHaveBeenCalledBefore(mocks.releaseLocked);
+  });
+
+  test.each(['needs-hydration', 'promoted'])(
+    'our own login does not keep the key recovery from being completed (%s)',
+    async (state) => {
+      mocks.openTarget.mockResolvedValueOnce(state);
+
+      await expect(recoverDatabaseFromServer('01712345678', '1234')).resolves.toBeUndefined();
+
+      expect(mocks.completeKey).toHaveBeenCalledTimes(1);
+      expect(mocks.releaseLocked).toHaveBeenCalledTimes(1);
+      expect(useSessionStore.getState().session).toMatchObject(local);
+    },
+  );
+
+  test.each([
+    ['authenticate', 'beginKey', response],
+    ['beginKey', 'openTarget', 'ab'.repeat(32)],
+    ['openTarget', 'hydrate', 'needs-hydration'],
+    ['hydrate', 'verifyRecovery', local],
+    ['promote', 'verifyPin', undefined],
+    ['verifyPin', 'activate', local],
+  ] as const)('stops when somebody else signs in during %s, before %s', async (step, next, answer) => {
+    mocks[step].mockImplementationOnce(async () => {
+      useSessionStore.getState().login({ shopId: 'shop-2', userId: 'user-2', role: 'staff' });
+      return answer;
+    });
+
+    await expect(recoverDatabaseFromServer('01712345678', '1234')).rejects.toBeInstanceOf(StaleSessionError);
+
+    expect(mocks[next]).not.toHaveBeenCalled();
+    expect(mocks.activate).not.toHaveBeenCalled();
+    expect(mocks.completeKey).not.toHaveBeenCalled();
+    expect(mocks.releaseLocked).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().session).toMatchObject({ userId: 'user-2' });
   });
 
   test('keeps locked files if finalization fails after activation', async () => {

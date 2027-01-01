@@ -37,15 +37,22 @@ supersedes — `preserveUnsyncedPlaintextBackup` re-exports it encrypted first,
 because rows this device never pushed exist only there.
 
 **`finalizeUnusedStatementsBeforeClosing: false`.** Set in
-`MIGRATION_OPEN_OPTIONS` and applied ONLY to the short-lived
+`MIGRATION_OPEN_OPTIONS` and applied ONLY to the
 migration/recovery connections. expo-sqlite's `closeDatabase` runs
 `sqlite3_finalize_all_statement()` before `sqlite3_close()`, and on-device that
 walk never returned for the written, encrypted, checkpointed candidate.
-Skipping it is safe here and only here: `MigrationConnection` exposes just
-`execSync`/`getAllSync`/`getFirstSync`, each of which finalizes its statement
-in a `finally`, so nothing is left to sweep. The LIVE connection keeps expo's
-defaults — Drizzle sits on it and may hold prepared statements. Do not widen
-this; `tests/h3-sqlcipher-config.test.ts` pins the scope in both directions.
+Skipping it is safe only where nothing is left to sweep: `MigrationConnection`
+exposes just `execSync`/`getAllSync`/`getFirstSync`, each of which finalizes its
+statement in a `finally`. The LIVE connection keeps expo's defaults — Drizzle
+sits on it and may hold prepared statements. Do not widen this;
+`tests/h3-sqlcipher-config.test.ts` pins the scope in both directions.
+
+**The connection of a server restore** has Drizzle on it and still skips the
+walk. It is closed while the app goes on, after the search index has been used,
+and there the walk ended the app: it finalizes the statements FTS5 keeps for
+itself, and FTS5 finalizes them again. So `client.ts` gives Drizzle
+`finalizingClient.ts` on that connection, which finalizes every statement as
+soon as its rows are read. `recovery-connection.sqlite.test.ts` runs both.
 
 **Scope.** SQLite only. MMKV, exports/reports and attachments are not covered.
 

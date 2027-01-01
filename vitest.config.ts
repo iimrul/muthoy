@@ -269,6 +269,9 @@ export default defineConfig({
       "apps/mobile/db/production-client.test.ts",
       "apps/mobile/db/production-init.test.ts",
       "apps/mobile/db/database-recovery.test.ts",
+      // The connection of "Restore from server": no statement of drizzle stays
+      // open on it, and only it is opened without expo-sqlite's walk.
+      "apps/mobile/db/recovery-connection.sqlite.test.ts",
       // Static assertion that app.json really enables SQLCipher and disables
       // Android backup — the config is the whole mechanism, so a silent
       // revert there would un-encrypt the build with no other symptom.

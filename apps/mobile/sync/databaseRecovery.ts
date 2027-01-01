@@ -53,9 +53,11 @@ export async function recoverDatabaseFromServer(phone: string, pin: string): Pro
     // actor before marking key recovery complete; therefore pending=false also
     // proves activation succeeded if a crash strands locked cleanup.
     await activateHydratedDevice(local, undefined, guard);
-    guard.assertLive();
+    // Its last step was our own login(), which moves the session on: `guard`
+    // is stale from here on, whoever holds the phone, and must not be asked
+    // again. The new main already stands under the new key, so the recovery
+    // has to be completed in any case.
     await completeDatabaseKeyRecovery();
-    guard.assertLive();
 
     // No operation after the durable completion marker may turn this into a
     // second key rotation. Normal startup repeats bounded artifact cleanup.

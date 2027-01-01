@@ -7,7 +7,7 @@
 // device.
 
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
-import { openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
+import { openDatabaseSync, type SQLiteDatabase, type SQLiteOpenOptions } from 'expo-sqlite';
 
 import { atomicRenameDatabaseFileNative } from '../modules/muthoy-db-key';
 import { buildKeyPragma } from './databaseKey';
@@ -32,8 +32,9 @@ import type {
 const SQLITE_DIRECTORY = 'SQLite';
 
 /**
- * Open options for the SHORT-LIVED migration/recovery connections only. The
- * app's live connection (openKeyedDatabase) keeps expo-sqlite's defaults.
+ * Open options for the migration/recovery connections only. The connection of
+ * an ordinary start (openKeyedDatabase without options) keeps expo-sqlite's
+ * defaults.
  *
  * `useNewConnection` keeps these out of expo-sqlite's by-name cache so one can
  * never be handed back later as the app's live connection.
@@ -49,8 +50,14 @@ const SQLITE_DIRECTORY = 'SQLite';
  * statement it issues is already consumed, so there is nothing these
  * connections need that walk to clean up; if SQLite still considers one busy,
  * close reports it and `closeQuietly` keeps the original error authoritative.
+ *
+ * The connection a server restore works on is opened with these too, for a
+ * whole download rather than a moment. Drizzle sits on that one, so client.ts
+ * gives it a client that leaves no statement behind (finalizingClient.ts). If
+ * SQLite refused its close all the same, no file would have been moved yet and
+ * the restore would end with its usual "could not finish" message.
  */
-const MIGRATION_OPEN_OPTIONS = {
+export const MIGRATION_OPEN_OPTIONS = {
   useNewConnection: true,
   finalizeUnusedStatementsBeforeClosing: false,
 } as const;
@@ -131,8 +138,12 @@ function toMigrationConnection(database: SQLiteDatabase): MigrationConnection {
  * read before the key is applied fails, so `journal_mode` and `foreign_keys`
  * cannot come first the way they used to.
  */
-export function openKeyedDatabase(fileName: string, keyHex: string): SQLiteDatabase {
-  const database = openDatabaseSync(fileName);
+export function openKeyedDatabase(
+  fileName: string,
+  keyHex: string,
+  options?: SQLiteOpenOptions,
+): SQLiteDatabase {
+  const database = openDatabaseSync(fileName, options);
   try {
     applyKeyAndProbe(database, keyHex);
   } catch (error) {

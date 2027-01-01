@@ -258,6 +258,10 @@ describe('the close workaround stays scoped to throwaway connections', () => {
   // it and may hold prepared statements — so it must keep expo's defaults and
   // let the walk run.
   //
+  // The connection a server restore works on carries Drizzle too and still has
+  // to skip the walk (db/client.ts says why). It qualifies because Drizzle gets
+  // finalizingClient there; db/recovery-connection.sqlite.test.ts runs it.
+  //
   // Nothing at runtime would report that boundary being crossed: skipping the
   // walk only shows up as `sqlite3_close()` returning SQLITE_BUSY, which
   // closeQuietly deliberately swallows so the original error stays
@@ -309,9 +313,21 @@ describe('the close workaround stays scoped to throwaway connections', () => {
   test('the live connection does NOT use it', () => {
     const body = functionBody(environmentSource(), 'export function openKeyedDatabase');
 
-    expect(body).toContain('openDatabaseSync(fileName)');
+    expect(body).toContain('openDatabaseSync(fileName, options)');
     expect(body).not.toContain('MIGRATION_OPEN_OPTIONS');
     expect(body).not.toContain('finalizeUnusedStatementsBeforeClosing');
+    expect(codeOnly(readText('db/client.ts'))).toContain(
+      'openConfiguredDatabase(DATABASE_NAME, preparation.keyHex);',
+    );
+  });
+
+  test('db/client.ts passes it once, for the restore, together with finalizingClient', () => {
+    const client = codeOnly(readText('db/client.ts'));
+    const restore = functionBody(client, 'export function initializeDatabaseFileForRecovery');
+
+    expect(client.match(/\(.*MIGRATION_OPEN_OPTIONS\)/g)).toHaveLength(1);
+    expect(restore).toContain('openConfiguredDatabase(fileName, keyHex, MIGRATION_OPEN_OPTIONS)');
+    expect(restore).toContain("installDatabase(connection, 'fresh', finalizingClient(connection))");
   });
 
   test('no open site other than those three exists', () => {

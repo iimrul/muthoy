@@ -281,8 +281,8 @@ beforeEach(() => {
   deps.adjustBatchStock.mockResolvedValue(undefined);
   deps.updateBatch.mockResolvedValue(undefined);
   deps.updateMedicine.mockResolvedValue(undefined);
-  // An empty catalogue is the shipped state (gate E7: no licensed dataset),
-  // so that is the default every test starts from.
+  // A catalogue search finds nothing unless a test says what it finds, so that
+  // is the default every test starts from.
   catalogDeps.search.mockResolvedValue([]);
   catalogDeps.getCatalogEntry.mockResolvedValue(null);
 });
