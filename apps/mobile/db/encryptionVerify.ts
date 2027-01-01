@@ -224,12 +224,10 @@ export function verifyMedicinesFtsSearchable(connection: SqlConnection): Verific
     // cursor is exactly the kind of object that walk failed to get through.
     //
     // MIGRATION_OPEN_OPTIONS in encryptionEnvironment.ts now skips that walk,
-    // so the migration connections no longer depend on this. Avoiding the temp
-    // virtual table is still the right call, and not merely defensive:
-    // verifyHydratedDatabase runs this same function against the LIVE
-    // connection, which keeps expo's defaults and therefore still performs the
-    // walk. A real column value proves everything MATCH needs to prove without
-    // ever creating the cursor.
+    // on the migration connections and on the one a server restore works on,
+    // where verifyHydratedDatabase runs this same function. Avoiding the temp
+    // virtual table is still the right call: a real column value proves
+    // everything MATCH needs to prove without ever creating the cursor.
     const row = connection.getFirstSync<{ name: string }>(
       `SELECT name FROM medicines ORDER BY rowid LIMIT 1`,
     );

@@ -1,12 +1,16 @@
 import { drizzle, type ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
-import type { SQLiteDatabase } from 'expo-sqlite';
+import type { SQLiteDatabase, SQLiteOpenOptions } from 'expo-sqlite';
 
 import {
   getDatabaseKeyHex,
   hasDatabaseKey,
   hasPendingDatabaseKeyRecovery,
 } from './databaseKey';
-import { createEncryptionEnvironment, openKeyedDatabase } from './encryptionEnvironment';
+import {
+  createEncryptionEnvironment,
+  MIGRATION_OPEN_OPTIONS,
+  openKeyedDatabase,
+} from './encryptionEnvironment';
 import { DATABASE_FILE_NAME } from './encryptionPlan';
 import {
   prepareEncryptedDatabase,
@@ -16,6 +20,7 @@ import {
   type EncryptionOutcome,
 } from './encryptionMigration';
 import { DatabaseInitializationError, DatabaseNotReadyError } from './errors';
+import { finalizingClient } from './finalizingClient';
 import * as schema from './schema';
 import { ensureEnvironmentAllowed, assertEnvironmentAllowed } from './environmentBinding';
 
@@ -112,8 +117,12 @@ async function initializeDatabase(): Promise<InitializedDatabase> {
   }
 }
 
-function openConfiguredDatabase(fileName: string, keyHex: string): SQLiteDatabase {
-  const connection = openKeyedDatabase(fileName, keyHex);
+function openConfiguredDatabase(
+  fileName: string,
+  keyHex: string,
+  options?: SQLiteOpenOptions,
+): SQLiteDatabase {
+  const connection = openKeyedDatabase(fileName, keyHex, options);
 
   // ── PRAGMAs — both are required, for different reasons ──────────────────
   //
@@ -144,26 +153,37 @@ function openConfiguredDatabase(fileName: string, keyHex: string): SQLiteDatabas
 function installDatabase(
   connection: SQLiteDatabase,
   encryption: EncryptionOutcome,
+  drizzleClient: SQLiteDatabase = connection,
 ): InitializedDatabase {
   return {
-    drizzle: drizzle(connection, { schema }),
+    drizzle: drizzle(drizzleClient, { schema }),
     connection,
     encryption,
   };
 }
 
-/** Recovery-only: point db/ at an authenticated, isolated target file. */
+/**
+ * Recovery-only: point db/ at an authenticated, isolated target file.
+ *
+ * Unlike the connection of an ordinary start, this one is closed while the app
+ * goes on: before the files are swapped, and when the restore is finished. By
+ * then the search index has been used, and expo-sqlite's walk over every
+ * statement before a close also finalizes those FTS5 keeps for itself. FTS5
+ * then finalizes them again and the app dies without a message (DEV emulator,
+ * 2027-01-01: no restore could be finished). So the walk is off here, and
+ * drizzle gets a client that leaves no statement open.
+ */
 export function initializeDatabaseFileForRecovery(fileName: string, keyHex: string): void {
   assertEnvironmentAllowed();
   closeDatabaseForRecovery();
   let connection: SQLiteDatabase;
   try {
-    connection = openConfiguredDatabase(fileName, keyHex);
+    connection = openConfiguredDatabase(fileName, keyHex, MIGRATION_OPEN_OPTIONS);
   } catch {
     throw new DatabaseInitializationError('recovery-open-failed');
   }
   try {
-    const instance = installDatabase(connection, 'fresh');
+    const instance = installDatabase(connection, 'fresh', finalizingClient(connection));
     initialized = instance;
     initialization = Promise.resolve(instance);
   } catch {
