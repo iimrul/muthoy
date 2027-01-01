@@ -179,13 +179,16 @@ describe('negative control: a new batch opening with positive stock', () => {
 describe('negative control: remote batch stock is never authoritative', () => {
   it('discards a remote absolute and keeps the locally-projected quantity', () => {
     // The cloud says 999 with a newer timestamp, so plain LWW would take it.
+    // Newer than this run's clock, which has just stamped the local row: a
+    // fixed date stops being newer one day.
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
     applyRemoteRows([{
       tableName: 'batches',
       row: {
         id: BATCH_ID, shop_id: SHOP_ID, medicine_id: MEDICINE_ID,
         batch_no: 'B1', expiry_date: '2027-01-01', stock: 999, oversold_at: null,
         purchase_price: 500, sale_price: 1234, is_discounted: false, original_price: null,
-        created_at: NOW, updated_at: '2027-01-01T00:00:00.000Z',
+        created_at: NOW, updated_at: tomorrow,
         is_deleted: false, deleted_at: null, deleted_by: null,
       },
     }]);
